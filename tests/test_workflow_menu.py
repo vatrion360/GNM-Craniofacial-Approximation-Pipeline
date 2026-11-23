@@ -4,7 +4,7 @@ import pytest
 from cranio import workflow
 from cranio.io_csv import read_marker_csv
 from cranio.landmarks import LANDMARK_ORDER
-from conftest import placed_row, unplaced_row
+from conftest import placed_row, ready_state_data, unplaced_row
 from test_label_aliases import GEOM_SHA, MODEL_SHA, OLD, _row, _workflow_fixture, _write
 
 
@@ -118,11 +118,6 @@ def _exchange_fixture(tmp_path, spell, bare=()):
     return _write(tmp_path, rows, meta), case
 
 
-def ready_state_data():
-    from conftest import ready_state_data as build
-    return build()
-
-
 def test_exchange_accepts_placed_without_depth_as_unplaced_row(tmp_path):
     path, case = _exchange_fixture(tmp_path, lambda k: k, bare=('Bregma',))
     assert case['markers']['Bregma']['placed'] and case['markers']['Bregma']['depth'] is None
@@ -152,3 +147,35 @@ def test_old_48_label_state_still_ready(tmp_path):
     _, _, meta = read_marker_csv(path, {}, {})            # real validate_exchange, old spelling
     assert set(meta['marker_records']) == set(LANDMARK_ORDER)
     assert not set(meta['marker_records']) & set(OLD.values())
+
+
+def _bare_custom(vertex=None):
+    return placed_row(vertex, mapping_reviewed=False, sigma_n=None, sigma_t=None, direction='',
+                      source='', note='')
+
+
+def test_unbound_state_does_not_require_a_used_custom_marker_to_be_valued(ready_state):
+    ready_state['markers']['case:custom'] = _bare_custom()
+    assert ready_state['settings'].get('correspondence_revision') != 1
+    workflow.require_ready(ready_state, through=6)
+
+
+def test_bound_state_requires_a_used_custom_marker_to_be_valued(ready_state):
+    from cranio.mapping import OFFICIAL_V3_SHA256, correspondence_key
+    ready_state['settings']['correspondence_revision'] = 1
+    ready_state['case']['donor_hash'] = OFFICIAL_V3_SHA256
+    for label, row in ready_state['markers'].items():
+        row['mapping_receipt'] = correspondence_key(label, row['vertex'], OFFICIAL_V3_SHA256)
+    workflow.require_ready(ready_state, through=6)
+    ready_state['markers']['case:custom'] = _bare_custom()
+    with pytest.raises(ValueError, match='case:custom'):
+        workflow.require_ready(ready_state, through=6)
+
+
+def test_unbound_state_still_checks_a_used_catalog_marker_under_an_old_spelling(ready_state):
+    ready_state['markers']['Orbita_Dr_Ext'] = placed_row(200, mapping_reviewed=False)
+    with pytest.raises(ValueError, match='Orbita_Dr_Ext Review skin correspondence'):
+        workflow.require_ready(ready_state, through=6)
+    ready_state['markers']['Orbita_Dr_Ext'] = placed_row(200, sigma_n=None)
+    with pytest.raises(ValueError, match='Step 5.*Orbita_Dr_Ext'):
+        workflow.require_ready(ready_state, through=6)

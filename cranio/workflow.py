@@ -5,6 +5,7 @@ import json
 import math
 from dataclasses import dataclass
 
+from .catalog import MARKERS, canonical_label
 from .mapping import correspondence_key, GNM_V3_VERTEX_COUNT
 from . import donor_distances
 
@@ -67,6 +68,14 @@ def is_used(row):
     return bool(row.get('included', True) and row.get('placed') and depth_entered(row))
 
 
+_MENU = frozenset(lm.id for lm in MARKERS)
+
+
+def _carries_values(state, label):
+    """Unbound (pre-correspondence) states never required custom markers to be reviewed or valued."""
+    return state['settings'].get('correspondence_revision') == 1 or canonical_label(label) in _MENU
+
+
 def donor_checks(state):
     if not state['donor_verified']:
         yield Issue('Load and verify the GNM donor')
@@ -74,7 +83,7 @@ def donor_checks(state):
     vertices = set()
     bound = state['settings'].get('correspondence_revision') == 1
     for label, row in rows.items():
-        if not is_used(row):
+        if not is_used(row) or not _carries_values(state, label):
             continue
         if bound and row['vertex'] is not None and (
                 type(row['vertex']) is not int or not 0 <= row['vertex'] < GNM_V3_VERTEX_COUNT):
@@ -133,7 +142,7 @@ def value_checks(state):
     for label, row in state['markers'].items():
         if row.get('included', True) and row.get('placed') and not depth_entered(row):
             yield Issue('Enter depth to use this marker', label, warning=True)
-        elif is_used(row):
+        elif is_used(row) and _carries_values(state, label):
             errors = list(value_errors(row))
             if errors:
                 yield Issue(', '.join(errors), label)
