@@ -149,3 +149,30 @@ def test_required_full_qc_without_bone_retains_diagnostic_artifacts(tmp_path, mo
     assert report['status'] == 'completed' and Path(cfg.output).is_file()
     assert report['geometry_quality']['status'] == 'incomplete_checks'
     assert any('clearance was not assessed' in text for text in report['warnings'])
+
+
+def test_scalp_default_shared_and_explicit_case_override_retained():
+    from cranio.landmarks import SCALP_OFFSET_MM
+    from gnm_reconstruct import parse_args
+    assert SCALP_OFFSET_MM == 5.0
+    assert PipelineConfig().scalp_offset_mm == SCALP_OFFSET_MM
+    assert parse_args(['--input', 'case.csv']).scalp_offset_mm == SCALP_OFFSET_MM
+    assert parse_args(['--input', 'case.csv', '--scalp-offset-mm', '2.75']).scalp_offset_mm == 2.75
+
+
+@pytest.mark.parametrize('name', ['tissue/table.json', 'landmarks.json', 'dense_regions.json'])
+def test_bundled_data_changes_are_included_in_implementation_hash(tmp_path, monkeypatch, name):
+    from cranio import provenance
+    package = tmp_path/'cranio'
+    data = package/'data'
+    (data/'tissue').mkdir(parents=True)
+    (package/'provenance.py').write_text('# synthetic source fixture')
+    for fixture in ('tissue/table.json', 'landmarks.json', 'dense_regions.json'):
+        (data/fixture).write_text('{"revision":"before"}')
+    monkeypatch.setattr(provenance, '__file__', str(package/'provenance.py'))
+    before = provenance.implementation_manifest()
+    assert f'cranio/data/{name}' in before['files']
+    (data/name).write_text('{"revision":"after"}')
+    after = provenance.implementation_manifest()
+    assert before['source_sha256'] != after['source_sha256']
+    assert before['files']['cranio/provenance.py'] == after['files']['cranio/provenance.py']

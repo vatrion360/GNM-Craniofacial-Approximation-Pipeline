@@ -228,3 +228,19 @@ def test_huge_numbers_and_newline_id_are_rejected_cleanly():
     table['id'] += '\n'
     with pytest.raises(ValueError):
         tissue.validate_table(table)
+
+
+def test_table_io_does_not_mutate_case_marker_csv(tmp_path):
+    from cranio.io_csv import read_marker_csv, write_marker_csv_v3
+    path = tmp_path/'manual.csv'
+    rows = [dict(label='Nasion', vertex=1, placed=1, x=11., y=12., z=13., weight=.4,
+                 tissue_depth_mm=2.75, tissue_source='individual manual measurement')]
+    write_marker_csv_v3(path, rows, {})
+    before = path.read_bytes()
+    tissue.export_csv(tmp_path/'table.csv', sample())
+    assert path.read_bytes() == before
+    targets, _, metadata = read_marker_csv(path, {}, {})
+    assert targets[0].xyz.tolist() == [11., 12., 13.]
+    assert targets[0].weight == .4
+    assert metadata['marker_records']['Nasion']['tissue_depth_mm'] == 2.75
+    assert metadata['marker_records']['Nasion']['tissue_source'] == 'individual manual measurement'
