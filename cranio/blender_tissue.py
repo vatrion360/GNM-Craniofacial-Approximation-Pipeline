@@ -39,7 +39,7 @@ def apply_selected_table(addon, context, source, axis_acknowledged=False, direct
     selected = [m for m in context.scene.gnm_markers if m.adjust_depth_selected]
     if not selected:
         raise ValueError('Select at least one marker using the depth adjustment checkboxes')
-    targets, records = [], {}
+    targets, records, unaxed = [], {}, set()
     source_digests = {}  # Per-transaction only: evaluate each selected surface once.
     for i, item in enumerate(selected):
         if not item.is_placed:
@@ -58,7 +58,16 @@ def apply_selected_table(addon, context, source, axis_acknowledged=False, direct
                 raise ValueError(f'{item.label}: source changed since placement; review/re-place before applying directions')
         bone = np.asarray(item.bone_empty.matrix_world.translation, dtype=float)
         point = np.asarray(item.target_empty.matrix_world.translation, dtype=float)
-        targets.append(MarkerTarget(item.label, i, point, 1.))
+        planned_point = point
+        if direction_source is None and np.linalg.norm(point - bone) < 1e-9:
+            # No skin axis yet (no depth entered): the existing axis is the marker's recorded
+            # normal, the same fallback the depth transaction uses. The planner sees it as a unit offset.
+            normal = np.asarray(item.bone_empty.get('gnm_normal', (0., 0., 0.)), dtype=float)
+            if normal.shape != (3,) or not np.isfinite(normal).all() or np.linalg.norm(normal) < 1e-12:
+                raise ValueError(f'{item.label}: missing marker direction; re-place it first')
+            planned_point = bone + normal / np.linalg.norm(normal)
+            unaxed.add(item.label)
+        targets.append(MarkerTarget(item.label, i, planned_point, 1.))
         records[item.label] = dict(bone_xyz_mm=bone.tolist(), target_xyz_mm=point.tolist(),
             tissue_depth_mm=float(item.tissue_depth_mm), tissue_source=item.tissue_source,
             bone_source_geometry_sha256=item.bone_empty.get('gnm_source_sha256_at_placement', ''))
@@ -71,6 +80,10 @@ def apply_selected_table(addon, context, source, axis_acknowledged=False, direct
     _, _, plan = apply_table(targets, metadata, load_table(source),
                             [m.label for m in selected], 'source' if directions else 'existing', directions)
     by_label = {r['label']: r for r in plan['replacements']}
+    for label in unaxed:
+        # Audit the real starting point, not the planner's unit offset.
+        by_label[label].update(before_target_mm=records[label]['target_xyz_mm'], before_axis_length_mm=0.,
+                               axis_from='recorded marker normal; no previous skin axis')
     shared = {k: v for k, v in plan.items() if k != 'replacements'}
     json.dumps(shared, allow_nan=False)
     def audit_for(row, timestamp):

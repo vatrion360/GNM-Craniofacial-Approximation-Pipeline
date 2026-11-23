@@ -99,7 +99,8 @@ def _apply_changes(addon, context, selected, depth_for, audit_for, record_unchan
             if not all(math.isfinite(v) for v in direction) or direction.length < 1e-12:
                 raise ValueError(f'{item.label}: missing marker direction; re-place it first')
             direction.normalize()
-        if value == item.tissue_depth_mm and not record_unchanged:
+        # Unchanged means an already entered depth; a supplied value always enters a missing one.
+        if value == item.tissue_depth_mm and item.is_property_set('wf_depth') and not record_unchanged:
             continue
         planned.append(dict(item=item, value=value, direction=direction, history=records,
             old_depth=float(item.tissue_depth_mm), old_source=item.tissue_source,
