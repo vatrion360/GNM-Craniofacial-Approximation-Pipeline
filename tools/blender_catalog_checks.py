@@ -170,9 +170,11 @@ def check_export_reimport(addon, adapter, scene, directory):
         np.testing.assert_allclose(restored.bone_empty.matrix_world.translation, bone, atol=1e-6, rtol=0)
         assert restored.tissue_depth_mm == 0.0
         np.testing.assert_allclose(restored.target_empty.matrix_world.translation, bone, atol=1e-6, rtol=0)
-        # Placements return as bone points; depths come back only when the user enters them.
-        assert other.gnm_markers['Nasion'].is_placed and not other.gnm_markers['Nasion'].is_property_set('wf_depth')
-        assert _fit_labels(addon, other) == []
+        # B1 at the CSV boundary: a placed row with a documented source returns entered.
+        nasion = other.gnm_markers['Nasion']
+        assert nasion.is_placed and nasion.is_property_set('wf_depth') and nasion.wf_depth == 5.0
+        assert nasion.tissue_source == rows['Nasion']['tissue_source'] != ''
+        assert _fit_labels(addon, other) == ['Nasion']
         # A second import never replaces an existing placement.
         try:
             result = bpy.ops.gnm.import_marker_csv(filepath=str(path))
@@ -183,7 +185,8 @@ def check_export_reimport(addon, adapter, scene, directory):
     finally:
         bpy.context.window.scene = scene
         _remove(other)
-    print('BLENDER_CATALOG_EXPORT_REIMPORT_PASS: bone point without depth survives export and import')
+    print('BLENDER_CATALOG_EXPORT_REIMPORT_PASS: bone point without depth survives export and import; '
+          'a documented depth returns entered')
 
 
 def check_values_import(adapter, scene):
@@ -276,6 +279,287 @@ def check_reviewed_map_keys(addon, scene, directory):
     print('BLENDER_CATALOG_REVIEWED_MAP_PASS: exported map keys are catalog IDs')
 
 
+LEGACY_DIAGNOSTIC = 'Run diagnostics for the current inputs'
+
+
+def _place_rows(addon, scene, surface, labels):
+    """Rows exactly as an old scene stored them: old labels, objects named after them."""
+    for label in labels:
+        item = scene.gnm_markers.add()
+        item.name = item.label = label
+    # Adding rows can reallocate the collection; look the items up again.
+    for i, label in enumerate(labels):
+        addon._place_marker_at(bpy.context, scene.gnm_markers[label], Vector((-24. + 12. * i, -20., 0.)), surface)
+    bpy.context.view_layer.update()
+    return {label: scene.gnm_markers[label] for label in labels}
+
+
+def _old_depth(item, depth, source=None):
+    """The old add-on stored a depth by moving the target with it."""
+    item.tissue_depth_mm = depth
+    if source is not None:
+        item.tissue_source = source
+
+
+def _old_default_depth(item):
+    """A depth never written: the old default 5.0 mm placed the target; the property stays unset."""
+    item.tissue_depth_mm = 5.
+    item.property_unset('tissue_depth_mm')
+    assert not item.is_property_set('tissue_depth_mm')
+
+
+def _old_receipt(addon, item, vertex=None):
+    catalog, mapping = addon._core_module('catalog'), addon._core_module('mapping')
+    if vertex is None:
+        vertex = addon._VERTEX_DATA.LABEL_TO_VERTEX[catalog.canonical_label(item.label)]
+    item.mapping_receipt = mapping.correspondence_key(item.label, vertex, addon._VERTEX_DATA.OFFICIAL_V3_SHA256)
+
+
+def _store_diagnostic(adapter, scene, labels):
+    """A diagnostic, its acceptance, second review and export key, all current for the old state.
+
+    Its inputs come from the verified state, as diagnose() records them.
+    """
+    workflow = adapter.workflow
+    w = scene.workflow
+    zygion, orbit, alare = labels
+    diag = dict(inputs=workflow.input_digest(adapter.snapshot(scene, verify_placements=True)),
+                findings=[dict(label=zygion, message='Residual exceeds k × sigma'),
+                          dict(message='Synthetic unlabelled finding')],
+                markers={zygion: dict(residual_mm=1.)},
+                pairs={orbit: dict(partner='Orbita_St_Ext', reversed=False)},
+                protected_markers={alare: dict(vertex=1, sigma_units=0.)})
+    w.diagnostic = json.dumps(diag, sort_keys=True)
+    w.acknowledgement = 'Synthetic findings'
+    w.accepted_report = workflow.digest(diag)
+    w.reviewer = 'second'
+    w.reviewed_inputs = workflow.digest([w.reviewer, diag, w.acknowledgement])
+    w.export_key = workflow.digest(diag)
+    assert LEGACY_DIAGNOSTIC not in _step7(adapter, scene)
+
+
+def _step7(adapter, scene):
+    state = adapter.snapshot(scene, verify_placements=True)
+    return [issue.message for issue in adapter.workflow.evaluate(state)[6]]
+
+
+def _make_legacy(migration, scene):
+    """Placement stamps a scene as catalog-aware; an old file has no stamp."""
+    assert scene.get(migration.STAMP)
+    del scene[migration.STAMP]
+    scene.gnm_settings['tissue_table'] = 1  # the removed bundled table (Review focus 4)
+    assert scene.gnm_settings.get('tissue_table') == 1
+
+
+def check_migration_rename_only(addon, adapter, directory):
+    """Scene A: every marker has an entered depth, so the rename is the only change."""
+    migration = addon._core_module('blender_catalog_migration')
+    workflow = adapter.workflow
+    scene = _new_scene('Catalog legacy scene A')
+    try:
+        surface = _surface(addon, scene)
+        addon._case_token(scene)
+        case = scene.gnm_settings.case_id[:12]
+        old = ('Orbita_Dr_Ext', 'Suborbitale_St', 'Zygion_Dr', 'Alare_St')
+        new = ('Ectoconchion_Right', 'Orbitale_Left', 'Zygion_Right', 'Alare_Left')
+        items = _place_rows(addon, scene, surface, old)
+        w = scene.workflow
+        # The case's saved reviewed map, keyed by the old label, with a vertex of its own.
+        w.verified_path = str(directory/'synthetic-reviewed-map.json')
+        w.verified_vertices = json.dumps({'Orbita_Dr_Ext': 7427}, sort_keys=True)
+        for depth, label in zip((5.5, 6.2, 4., 3.), old):
+            adapter.set_entered_depth(items[label], depth)
+            _old_receipt(addon, items[label], 7427 if label == 'Orbita_Dr_Ext' else None)
+        # Unmigrated legacy labels already resolve like their catalog IDs.
+        assert all(items[label].mapping_reviewed for label in old)
+        ghost = bpy.data.objects.new(f'{addon.GNM_GHOST_PREFIX}Orbita_Dr_Ext_{case}', None)
+        scene.collection.objects.link(ghost)
+        point = scene.gnm_cranial_points.add()
+        point.name = point.code = 'zy_R'
+        point.linked_marker = point.copied_marker = 'Zygion_Dr'
+        binding = scene.gnm_cranial_bindings.add()
+        binding.name = binding.measurement = 'synthetic'
+        binding.marker_a, binding.marker_b = 'Orbita_Dr_Ext', 'Suborbitale_St'
+        scene.gnm_proposal_queue.rows.add().label = 'Alare_St'
+        scene.gnm_repeat_state = json.dumps(dict(phase='A', A=dict(
+            labels=list(old), points={'Zygion_Dr': dict(xyz_mm=[0., 0., 0.], source_id='s')})), sort_keys=True)
+        scene.gnm_guide_preview = json.dumps(dict(scenario='complete', custom=dict(
+            exclude=['Alare_St'], weights={'Zygion_Dr': .5})), sort_keys=True)
+        bone_name = items['Zygion_Dr'].bone_empty.name
+        assert bone_name == 'GNM_OS_Zygion_Dr'
+        signature = {bone_name: dict(matrix=[[1., 0., 0., 0.]]), 'Synthetic mandible': dict(matrix=[[1.]])}
+        scene.gnm_articulation.history = json.dumps([dict(before=signature, after=signature,
+                                                          reviews=[dict(current_signature=signature)])])
+        scene.gnm_articulation.record = json.dumps(dict(current_signature=signature))
+        _store_diagnostic(adapter, scene, ('Zygion_Dr', 'Orbita_Dr_Ext', 'Alare_St'))
+        _make_legacy(migration, scene)
+
+        counts = migration.migrate_scene(scene)
+        assert set(counts) == {'renamed', 'auto_entered', 'legacy_unconfirmed', 'digests_rewritten',
+                               'tissue_table_reset'}, counts
+        assert counts['renamed'] >= len(old) and counts['digests_rewritten'] == 4, counts
+        assert counts['auto_entered'] == counts['legacy_unconfirmed'] == 0 and counts['tissue_table_reset'] == 1, counts
+        assert [m.label for m in scene.gnm_markers] == list(new)
+        assert [m.name for m in scene.gnm_markers] == list(new)
+        for label in new:
+            item = scene.gnm_markers[label]
+            assert item.mapping_reviewed, label
+            assert item.bone_empty.name == 'GNM_OS_' + label and item.target_empty.name == 'GNM_PIELE_' + label
+            assert item.peg_object.name == 'GNM_BAT_' + label
+        assert addon._resolve_vertex(scene.gnm_markers['Ectoconchion_Right']) == 7427
+        assert ghost.name == f'{addon.GNM_GHOST_PREFIX}Ectoconchion_Right_{case}'
+        # The diagnostic stays current; acceptance, second review and export key stay valid.
+        diag = json.loads(w.diagnostic)
+        assert LEGACY_DIAGNOSTIC not in _step7(adapter, scene)
+        step7 = workflow.evaluate(adapter.snapshot(scene, verify_placements=True))[6]
+        assert step7 and all(issue.warning for issue in step7)
+        assert w.accepted_report == workflow.digest(diag) == w.export_key
+        assert w.reviewed_inputs == workflow.digest([w.reviewer, diag, w.acknowledgement])
+        assert [f.get('label') for f in diag['findings']] == ['Zygion_Right', None]
+        assert set(diag['markers']) == {'Zygion_Right'} and set(diag['protected_markers']) == {'Alare_Left'}
+        assert diag['pairs'] == {'Ectoconchion_Right': dict(partner='Ectoconchion_Left', reversed=False)}
+        # Other label-keyed stores in the scene.
+        assert json.loads(w.verified_vertices) == {'Ectoconchion_Right': 7427}
+        assert point.linked_marker == point.copied_marker == 'Zygion_Right'
+        assert (binding.marker_a, binding.marker_b) == ('Ectoconchion_Right', 'Orbitale_Left')
+        assert scene.gnm_proposal_queue.rows[0].label == 'Alare_Left'
+        repeat = json.loads(scene.gnm_repeat_state)['A']
+        assert repeat['labels'] == list(new) and set(repeat['points']) == {'Zygion_Right'}
+        guide = json.loads(scene.gnm_guide_preview)['custom']
+        assert guide == dict(exclude=['Alare_Left'], weights={'Zygion_Right': .5})
+        history = json.loads(scene.gnm_articulation.history)[0]
+        renamed = {'GNM_OS_Zygion_Right', 'Synthetic mandible'}
+        assert set(history['before']) == set(history['after']) == renamed
+        assert set(history['reviews'][0]['current_signature']) == renamed
+        assert set(json.loads(scene.gnm_articulation.record)['current_signature']) == renamed
+        assert scene.gnm_settings.tissue_table == 'NONE'
+        assert scene.get(migration.STAMP) == addon._core_module('catalog').REVISION
+        again = migration.migrate_scene(scene)
+        assert not any(again.values()), again
+    finally:
+        bpy.context.window.scene = bpy.data.scenes['Catalog checks']
+        _remove(scene)
+    print('BLENDER_CATALOG_MIGRATION_RENAME_PASS: labels, keys and objects renamed; reviews stay valid')
+
+
+def check_migration_legacy_depths(addon, adapter, directory):
+    """Scene B: B1 sorts old depths into entered, unconfirmed legacy and not entered."""
+    migration = addon._core_module('blender_catalog_migration')
+    scene = _new_scene('Catalog legacy scene B')
+    try:
+        surface = _surface(addon, scene)
+        old = ('Orbita_Dr_Ext', 'Suborbitale_St', 'Zygion_Dr', 'Alare_St', 'Supraorbitale_Dr')
+        items = _place_rows(addon, scene, surface, old)
+        adapter.set_entered_depth(items['Orbita_Dr_Ext'], 5.5)
+        _old_receipt(addon, items['Orbita_Dr_Ext'])
+        _old_depth(items['Suborbitale_St'], 6.2, 'legacy-unvalidated')
+        _old_depth(items['Zygion_Dr'], 4., 'CT manual')
+        # Review focus 5: an explicitly empty source and no entered depth.
+        _old_default_depth(items['Alare_St'])
+        items['Alare_St'].tissue_source = ''
+        assert items['Alare_St'].is_property_set('tissue_source')
+        # Ruling 2: depth and source never written carried the old defaults.
+        _old_default_depth(items['Supraorbitale_Dr'])
+        assert not items['Supraorbitale_Dr'].is_property_set('tissue_source')
+        _store_diagnostic(adapter, scene, ('Zygion_Dr', 'Orbita_Dr_Ext', 'Alare_St'))
+        _make_legacy(migration, scene)
+
+        counts = migration.migrate_scene(scene)
+        assert counts['renamed'] >= len(old) and counts['digests_rewritten'] >= 1, counts
+        assert counts['auto_entered'] == 1 and counts['legacy_unconfirmed'] == 2, counts
+        assert counts['tissue_table_reset'] == 1 and scene.gnm_settings.tissue_table == 'NONE', counts
+        markers = scene.gnm_markers
+        orbitale, zygion, alare = markers['Orbitale_Left'], markers['Zygion_Right'], markers['Alare_Left']
+        supra, ecto = markers['MidSupraorbital_Right'], markers['Ectoconchion_Right']
+        assert abs(adapter.legacy_depth(orbitale) - 6.2) < 1e-6 and not orbitale.is_property_set('wf_depth')
+        assert orbitale.tissue_source == 'legacy-unvalidated'
+        assert 'Orbitale_Left' not in _fit_labels(addon, scene)
+        status = adapter.marker_status(orbitale, adapter.marker_state(scene, orbitale))
+        assert status == 'Unconfirmed legacy depth', status
+        assert adapter.marker_colour(status) != adapter.marker_colour('Depth not entered')
+        assert zygion.is_property_set('wf_depth') and zygion.wf_depth == 4. and zygion.tissue_source == 'CT manual'
+        assert 'Zygion_Right' in _fit_labels(addon, scene)
+        assert adapter.legacy_depth(alare) is None and not alare.is_property_set('wf_depth')
+        assert alare.tissue_source == '' and 'Alare_Left' not in _fit_labels(addon, scene)
+        assert adapter.marker_status(alare, adapter.marker_state(scene, alare)) == 'Depth not entered'
+        assert adapter.legacy_depth(supra) == 5. and supra.tissue_source == 'legacy-unvalidated'
+        assert ecto.wf_depth == 5.5 and ecto.mapping_reviewed and adapter.legacy_depth(ecto) is None
+        # B1 changed an input after the digests were rewritten: the old result is stale again.
+        assert LEGACY_DIAGNOSTIC in _step7(adapter, scene)
+        # Confirm the selected marker, then all remaining legacy values.
+        scene.gnm_marker_active_index = markers.find('MidSupraorbital_Right')
+        assert bpy.ops.gnm.confirm_legacy_depth() == {'FINISHED'}
+        assert supra.wf_depth == 5. and adapter.legacy_depth(supra) is None
+        assert bpy.ops.gnm.confirm_all_legacy_depths() == {'FINISHED'}
+        assert abs(orbitale.wf_depth - 6.2) < 1e-6 and orbitale.tissue_source == 'legacy-unvalidated'
+        assert {'Orbitale_Left', 'MidSupraorbital_Right'} <= set(_fit_labels(addon, scene))
+        assert not any(adapter.legacy_depth(m) is not None for m in markers)
+        again = migration.migrate_scene(scene)
+        assert not any(again.values()), again
+        check_legacy_csv_import(addon, adapter, scene, directory)
+    finally:
+        bpy.context.window.scene = bpy.data.scenes['Catalog checks']
+        _remove(scene)
+    print('BLENDER_CATALOG_MIGRATION_B1_PASS: legacy depths unconfirmed, other sources entered, empty source not entered')
+
+
+def check_legacy_csv_import(addon, adapter, scene, directory):
+    """Rulings 1 and 3: a v3 CSV keeps every depth; only a documented source enters it."""
+    if not MODEL.is_file():
+        print('LEGACY CSV IMPORT NOT TESTED: set GNM_MODEL_PATH')
+        return
+    io_csv = addon._core_module('io_csv')
+    scene.gnm_live.npz_path = str(MODEL)
+    path = directory/'catalog-legacy-markers.csv'
+    addon._export_markers(scene, str(path))
+    _, _, meta = io_csv.read_marker_csv(path, {}, {})
+    assert set(meta['unused_bones_mm']) == {'Alare_Left'}
+    with open(path, encoding='utf-8', newline='') as stream:
+        rows = {row['label']: row for row in csv.DictReader(line for line in stream if not line.startswith('#'))}
+    assert set(rows) == {'Ectoconchion_Right', 'Orbitale_Left', 'Zygion_Right', 'Alare_Left', 'MidSupraorbital_Right'}
+    assert rows['Orbitale_Left']['tissue_source'] == 'legacy-unvalidated' and rows['Orbitale_Left']['placed'] == '1'
+    assert rows['Ectoconchion_Right']['tissue_source'] == '' and rows['Ectoconchion_Right']['placed'] == '1'
+    other = _new_scene('Catalog legacy reimport')
+    try:
+        assert bpy.ops.gnm.import_marker_csv(filepath=str(path)) == {'FINISHED'}
+        markers = other.gnm_markers
+        zygion, orbitale = markers['Zygion_Right'], markers['Orbitale_Left']
+        supra, ecto, alare = markers['MidSupraorbital_Right'], markers['Ectoconchion_Right'], markers['Alare_Left']
+        assert zygion.wf_depth == 4. and zygion.tissue_source == 'CT manual'
+        assert abs(adapter.legacy_depth(orbitale) - 6.2) < 1e-6 and not orbitale.is_property_set('wf_depth')
+        assert adapter.legacy_depth(supra) == 5. and not supra.is_property_set('wf_depth')
+        # An empty source stays not entered, and its depth is kept.
+        assert not ecto.is_property_set('wf_depth') and adapter.legacy_depth(ecto) is None
+        assert abs(ecto.tissue_depth_mm - 5.5) < 1e-6
+        assert alare.is_placed and not alare.is_property_set('wf_depth') and alare.tissue_depth_mm == 0.
+        for item in (zygion, orbitale, supra, ecto):
+            offset = item.target_empty.matrix_world.translation - item.bone_empty.matrix_world.translation
+            assert abs(offset.length - item.tissue_depth_mm) < 1e-4, item.label
+        assert _fit_labels(addon, other) == ['Zygion_Right']
+    finally:
+        bpy.context.window.scene = scene
+        _remove(other)
+    print('BLENDER_CATALOG_LEGACY_IMPORT_PASS: CSV depths kept; documented sources entered, legacy ones unconfirmed')
+
+
+def check_new_scene_untouched(addon, adapter, scene, surface):
+    """A scene written by this version never acquires a legacy depth on open."""
+    migration = addon._core_module('blender_catalog_migration')
+    fresh, glabella = scene.gnm_markers['Gnathion'], scene.gnm_markers['Glabella']
+    addon._place_marker_at(bpy.context, fresh, Vector((0., -25., 0.)), surface)
+    assert scene.get(migration.STAMP)
+    # Placed without depth: never written, or an entered depth removed again.
+    assert fresh.is_placed and not fresh.is_property_set('tissue_depth_mm')
+    assert glabella.is_placed and not glabella.is_property_set('wf_depth')
+    glabella.tissue_source = 'Typed without a depth'
+    counts = migration.migrate_scene(scene)
+    assert not any(counts.values()), counts
+    assert not fresh.is_property_set('tissue_depth_mm') and not fresh.is_property_set('tissue_source')
+    assert not glabella.is_property_set('wf_depth')
+    assert adapter.legacy_depth(fresh) is None and adapter.legacy_depth(glabella) is None
+    print('BLENDER_CATALOG_NEW_SCENE_PASS: catalog-aware scenes keep placed-without-depth markers')
+
+
 def run_catalog_checks(addon, directory):
     adapter = addon._core_module('blender_workflow')
     previous = bpy.context.window.scene
@@ -289,11 +573,72 @@ def run_catalog_checks(addon, directory):
         check_values_import(adapter, scene)
         check_table_enters_depth(addon, scene, surface, Path(directory))
         check_reviewed_map_keys(addon, scene, Path(directory))
+        check_migration_rename_only(addon, adapter, Path(directory))
+        check_migration_legacy_depths(addon, adapter, Path(directory))
+        check_new_scene_untouched(addon, adapter, scene, surface)
     finally:
         addon._stop_live()
         bpy.context.window.scene = previous
         _remove(scene)
     print('BLENDER_CATALOG_PASS')
+
+
+def _reviewed_legacy_scene(addon, adapter, migration, name):
+    """An old reviewed case whose only change on open is the rename."""
+    scene = _new_scene(name)
+    surface = _surface(addon, scene)
+    items = _place_rows(addon, scene, surface, ('Zygion_Dr', 'Alare_St'))
+    for depth, item in zip((4., 3.), items.values()):
+        adapter.set_entered_depth(item, depth)
+        _old_receipt(addon, item)
+    _store_diagnostic(adapter, scene, ('Zygion_Dr', 'Orbita_Dr_Ext', 'Alare_St'))
+    _make_legacy(migration, scene)
+    return scene
+
+
+def check_load_post(addon, directory):
+    """Opening a file migrates its old scenes through the add-on's load_post handler."""
+    assert any(getattr(h, '__name__', '') == '_gnm_live_on_load_post' for h in bpy.app.handlers.load_post)
+    adapter = addon._core_module('blender_workflow')
+    migration = addon._core_module('blender_catalog_migration')
+    old = _new_scene('Catalog legacy file')
+    surface = _surface(addon, old)
+    items = _place_rows(addon, old, surface, ('Suborbitale_St', 'Zygion_Dr'))
+    _old_depth(items['Suborbitale_St'], 6.2, 'legacy-unvalidated')
+    _old_depth(items['Zygion_Dr'], 4., 'CT manual')
+    _make_legacy(migration, old)
+    _reviewed_legacy_scene(addon, adapter, migration, 'Catalog legacy reviewed, inactive')
+    current = _new_scene('Catalog current file')
+    surface = _surface(addon, current)
+    _place_rows(addon, current, surface, ('Nasion',))
+    # Saved last, so it is the active scene of the file.
+    _reviewed_legacy_scene(addon, adapter, migration, 'Catalog legacy reviewed')
+    path = Path(directory)/'catalog-legacy.blend'
+    bpy.ops.wm.save_as_mainfile(filepath=str(path))
+    bpy.ops.wm.open_mainfile(filepath=str(path))
+    assert bpy.context.scene.name == 'Catalog legacy reviewed'
+    for name in ('Catalog legacy reviewed', 'Catalog legacy reviewed, inactive'):
+        reviewed = bpy.data.scenes[name]
+        assert [m.label for m in reviewed.gnm_markers] == ['Zygion_Right', 'Alare_Left'], name
+        assert all(m.mapping_reviewed for m in reviewed.gnm_markers), name
+        # The placement-hash cache is empty after opening; the rename alone keeps the reviews.
+        w, workflow = reviewed.workflow, adapter.workflow
+        diag = json.loads(w.diagnostic)
+        bpy.context.window.scene = reviewed
+        assert LEGACY_DIAGNOSTIC not in _step7(adapter, reviewed), name
+        assert w.accepted_report == workflow.digest(diag) == w.export_key, name
+        assert w.reviewed_inputs == workflow.digest([w.reviewer, diag, w.acknowledgement]), name
+    old, current = bpy.data.scenes['Catalog legacy file'], bpy.data.scenes['Catalog current file']
+    assert [m.label for m in old.gnm_markers] == ['Orbitale_Left', 'Zygion_Right']
+    assert abs(adapter.legacy_depth(old.gnm_markers['Orbitale_Left']) - 6.2) < 1e-6
+    assert old.gnm_markers['Zygion_Right'].wf_depth == 4.
+    assert old.gnm_settings.tissue_table == 'NONE'
+    nasion = current.gnm_markers['Nasion']
+    assert nasion.is_placed and not nasion.is_property_set('tissue_depth_mm')
+    assert adapter.legacy_depth(nasion) is None and nasion.tissue_source == ''
+    assert all(scene.get(migration.STAMP) for scene in bpy.data.scenes)
+    print('BLENDER_CATALOG_LOAD_POST_PASS: opening an old file migrates it and keeps its reviews; '
+          'a current file is unchanged')
 
 
 if __name__ == '__main__':
@@ -312,6 +657,8 @@ if __name__ == '__main__':
     try:
         with tempfile.TemporaryDirectory() as directory:
             run_catalog_checks(addon, directory)
+            # Last: opening a file replaces every scene of this session.
+            check_load_post(addon, directory)
     finally:
         addon.unregister()
         if extracted is not None:

@@ -697,6 +697,8 @@ def _place_marker_at(context, item, location, hit_object, face_index=None):
     module = _core_module('blender_marker_normals')
     record = module.calculate(scene, hit_object, location, context.evaluated_depsgraph_get(),
                               seed_polygon=face_index)
+    # A placement without depth from this version must never read as an old default depth.
+    _core_module('blender_catalog_migration').mark_current(scene)
     for obj in (item.bone_empty, item.target_empty, item.peg_object):
         if obj:
             bpy.data.objects.remove(obj, do_unlink=True)
@@ -1695,9 +1697,12 @@ def _resolve_vertex(item, reviewed_map=None):
         return vertex if vertex < _MAPPING.GNM_V3_VERTEX_COUNT else None
     if reviewed_map is None:
         reviewed_map = _case_vertices(item.id_data)
-    if reviewed_map and item.label in reviewed_map:
-        return reviewed_map[item.label]
-    vid = _label_to_vertex_map().get(item.label)
+    # A legacy label not yet migrated resolves like its catalog ID, as it did when saved.
+    label = _CATALOG.canonical_label(item.label)
+    for key in (item.label, label):
+        if reviewed_map and key in reviewed_map:
+            return reviewed_map[key]
+    vid = _label_to_vertex_map().get(label)
     if vid is not None:
         return int(vid)
     return None
@@ -1719,7 +1724,7 @@ def _weight_of(label, item=None):
     offline: cranio.landmarks.CONFIDENCE_WEIGHTS)."""
     if item is not None and item.fit_weight > 0:
         return float(item.fit_weight)
-    return float(_MARKER_DATA.CONFIDENCE_WEIGHTS.get(label, _MARKER_DATA.DEFAULT_CONFIDENCE))
+    return float(_MARKER_DATA.CONFIDENCE_WEIGHTS.get(_CATALOG.canonical_label(label), _MARKER_DATA.DEFAULT_CONFIDENCE))
 
 
 # -----------------------------------------------------------------------
@@ -2651,6 +2656,20 @@ def _gnm_live_on_load_post(_dummy):
     _LIVE.__init__()
     _core_module('blender_marker_normals').clear_preview()
     _core_module('blender_craniometry').clear_segment()
+    # Scenes saved before the unified catalog: catalog IDs and B1 legacy depths.
+    migration = _core_module('blender_catalog_migration')
+    for scene in bpy.data.scenes:
+        if scene.library is not None:
+            continue  # linked from another file: read-only here, migrated when that file opens
+        try:
+            counts = migration.migrate_scene(scene)
+        except Exception:  # opening a file must never fail on one scene
+            import traceback
+            print(f'GNM catalog migration stopped for scene {scene.name!r}; review it before casework')
+            traceback.print_exc()
+            continue
+        if any(counts.values()):
+            print(f'GNM catalog migration, scene {scene.name!r}: {counts}')
 
 
 def _add_live_handler():

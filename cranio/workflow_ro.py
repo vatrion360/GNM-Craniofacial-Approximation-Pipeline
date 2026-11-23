@@ -134,6 +134,13 @@ _ro = {
     'Import marker bone points (v3 CSV)': 'Importă punctele osoase ale markerilor (CSV v3)',
     'Depth not entered': 'Adâncime neintrodusă',
     'Enter depth to use this marker': 'Introdu adâncimea ca markerul să fie folosit',
+    'Unconfirmed legacy depth': 'Adâncime veche neconfirmată',
+    'Legacy value, unconfirmed': 'Valoare veche, neconfirmată',
+    'Confirm': 'Confirmă', 'Confirm all legacy values': 'Confirmă toate valorile vechi',
+    'Keep the legacy depth of the selected marker, and its source, as an entered value':
+        'Păstrează adâncimea veche a markerului selectat, împreună cu sursa ei, ca valoare introdusă.',
+    'Keep every unconfirmed legacy depth, and its source, as an entered value':
+        'Păstrează toate adâncimile vechi neconfirmate, împreună cu sursele lor, ca valori introduse.',
     'Load and verify the GNM donor': 'Încarcă și verifică donorul GNM',
     'Add the marker definitions': 'Adaugă definițiile markerilor',
     'Review skin correspondence': 'Verifică corespondența pe piele',

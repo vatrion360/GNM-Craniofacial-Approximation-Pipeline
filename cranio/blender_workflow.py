@@ -17,6 +17,7 @@ from mathutils.bvhtree import BVHTree
 
 from . import blender_mapping, blender_marker_normals, blender_placement, blender_postfit, blender_sources, donor_fit, workflow
 from .backend.gnm_backend import OFFICIAL_V3_SHA256
+from .catalog import LEGACY_AUTO_DEPTH_SOURCES
 from . import blender_export_paths
 from .export import atomic_text, export_obj, export_heatmap_ply
 from .validation import sha256_file
@@ -107,11 +108,46 @@ def restore_depth(item, entered, depth_mm):
         addon._MARKER_DEPTH_BATCH = batch
 
 
+def legacy_depth(item):
+    """A depth an older version filled in automatically, not yet confirmed (B1), else None.
+
+    It stays visible but outside the fit and the workflow state (snapshot).
+    """
+    if (item.is_placed and not item.is_property_set('wf_depth')
+            and item.tissue_source.strip() in LEGACY_AUTO_DEPTH_SOURCES):
+        return float(item.tissue_depth_mm)
+    return None
+
+
+def confirm_legacy(scene, items):
+    """Accept unconfirmed legacy depths as entered: value and source are kept."""
+    count = 0
+    for item in items:
+        if legacy_depth(item) is not None:
+            set_entered_depth(item, item.tissue_depth_mm)
+            count += 1
+    if count:
+        addon._refresh_marker_objects(scene)
+        addon._request_refit(scene)
+    return count
+
+
 def _edit(item, context):
     if not _batch and context:
         _follow_entered_depth(item)
         if item.is_placed:
             update_colour(item, context)
+
+
+LEGACY_STATUS = 'Unconfirmed legacy depth'
+
+
+def marker_status(item, row):
+    """workflow.marker_status, telling an unconfirmed legacy depth apart from no depth."""
+    status = workflow.marker_status(row)
+    if status == 'Depth not entered' and legacy_depth(item) is not None:
+        return LEGACY_STATUS
+    return status
 
 
 def marker_colour(status):
@@ -120,6 +156,7 @@ def marker_colour(status):
         'Excluded': (.32, .43, .60, .7),
         # Placed on bone, no depth entered yet: informative, outside the fit.
         'Depth not entered': (.85, .78, .30, .7),
+        LEGACY_STATUS: (1., .45, .05, .8),
         'Checking placement source': (1., .62, .12, .8),
         'Missing values': (1., .62, .12, .8),
         'Ready': (.25, .85, .35, .8),
@@ -128,7 +165,7 @@ def marker_colour(status):
 
 def paint_marker(item, row):
     scene = item.id_data
-    colour = marker_colour(workflow.marker_status(row))
+    colour = marker_colour(marker_status(item, row))
     ghost = (scene.objects.get(addon._case_name(addon.GNM_GHOST_PREFIX + item.label, scene))
              if scene.gnm_settings.case_id else None)
     for obj in (item.bone_empty, item.target_empty, item.peg_object, ghost):
@@ -384,12 +421,16 @@ class GNM_OT_workflow_values(Operator):
 
 
 def import_bone_points(context, path):
-    """Recreate bone placements from a v3 marker CSV, without skin target offset or depth.
+    """Recreate bone placements from a v3 marker CSV; every depth in the file is kept.
 
     Bone points come from the placed rows and from `unused_bones_mm` (placed without
-    depth). Depths, directions and reviews are entered again (or via the values CSV).
-    All rows are checked before the scene changes; existing placements are never replaced.
+    depth). A placed row's depth follows B1: a documented source makes it an entered
+    depth; an automatic legacy source keeps it as an unconfirmed legacy value; an empty
+    source keeps the value without entering it. Directions and reviews are entered
+    again (or via the values CSV). All rows are checked before the scene changes;
+    existing placements are never replaced.
     """
+    from .blender_catalog_migration import mark_current
     from .catalog import canonical_label, canonicalize_keys
     from .io_csv import read_marker_csv
     from .validation import finite_array
@@ -420,6 +461,7 @@ def import_bone_points(context, path):
     for label in points:
         if label not in items:
             addon._add_marker(scene, label)
+    mark_current(scene)
     # Adding rows can reallocate the collection; look the items up again.
     items = {canonical_label(m.label): m for m in scene.gnm_markers}
     for label, (bone, record) in points.items():
@@ -430,7 +472,7 @@ def import_bone_points(context, path):
             obj.location = bone.tolist()
             scene.collection.objects.link(obj)
             setattr(item, attr, obj)
-        axis = None
+        axis, depth, source = None, None, ''
         if record is not None:
             item.bone_status, item.marker_notes = record['bone_status'], record['marker_notes']
             for key, name in (('bone_source_id', 'gnm_bone_source_id'),
@@ -439,12 +481,26 @@ def import_bone_points(context, path):
                     item.bone_empty[name] = record[key]
             offset = Vector(record['target_xyz_mm']) - Vector(bone.tolist())
             axis = offset.normalized() if offset.length > 1e-9 else None
+            depth = record.get('tissue_depth_mm')
+            # The reader spells an empty source 'unspecified'.
+            source = '' if record['tissue_source'] == 'unspecified' else record['tissue_source'].strip()
+        if depth is not None:
+            # The file's value and source are kept as they are; no object moves yet.
+            batch, addon._MARKER_DEPTH_BATCH = addon._MARKER_DEPTH_BATCH, True
+            try:
+                item.tissue_depth_mm = depth
+                if source:
+                    item.tissue_source = source
+            finally:
+                addon._MARKER_DEPTH_BATCH = batch
         context.view_layer.update()
         if axis is not None or item.tissue_depth_mm > 0:
-            # Same rule as a fresh placement: the current depth (0.0 for a new marker) along the axis.
+            # Same rule as a fresh placement: the current depth (0.0 without one) along the axis.
             blender_marker_normals.set_direction(item, axis if axis is not None else
                                                  Vector(item.bone_empty.get('gnm_normal', (0, 0, 1))),
                                                  scene.gnm_settings.peg_thickness_mm)
+        if depth is not None and source and source not in LEGACY_AUTO_DEPTH_SOURCES:
+            set_entered_depth(item, depth)
         apply_target(item)
     addon._refresh_marker_objects(scene)
     addon._request_refit(scene)
@@ -454,8 +510,9 @@ def import_bone_points(context, path):
 class GNM_OT_import_marker_csv(Operator):
     bl_idname = 'gnm.import_marker_csv'
     bl_label = 'Import marker bone points (v3 CSV)'
-    bl_description = ('Place markers at the bone points of a v3 marker CSV, without skin targets or depths. '
-                      'Existing placements are kept; enter depths again or import the values CSV')
+    bl_description = ('Place markers at the bone points of a v3 marker CSV. A depth with a documented source '
+                      'returns as entered; an automatic legacy depth waits for confirmation in step 5. '
+                      'Existing placements are kept')
     bl_options = {'REGISTER', 'UNDO'}
     filepath: StringProperty(subtype='FILE_PATH')
     filter_glob: StringProperty(default='*.csv', options={'HIDDEN'})
@@ -470,7 +527,40 @@ class GNM_OT_import_marker_csv(Operator):
         except (ValueError, OSError, KeyError) as exc:
             self.report({'ERROR'}, str(exc))
             return {'CANCELLED'}
-        self.report({'INFO'}, f'Placed {count} bone points without depth; enter depths to use them')
+        self.report({'INFO'}, f'Placed {count} bone points; review their depths in step 5')
+        return {'FINISHED'}
+
+
+class GNM_OT_confirm_legacy_depth(Operator):
+    bl_idname = 'gnm.confirm_legacy_depth'
+    bl_label = 'Confirm'
+    bl_description = 'Keep the legacy depth of the selected marker, and its source, as an entered value'
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        item = selected(context.scene) if hasattr(context.scene, 'gnm_markers') else None
+        return item is not None and legacy_depth(item) is not None
+
+    def execute(self, context):
+        confirm_legacy(context.scene, [selected(context.scene)])
+        return {'FINISHED'}
+
+
+class GNM_OT_confirm_all_legacy_depths(Operator):
+    bl_idname = 'gnm.confirm_all_legacy_depths'
+    bl_label = 'Confirm all legacy values'
+    bl_description = 'Keep every unconfirmed legacy depth, and its source, as an entered value'
+    bl_options = {'REGISTER', 'UNDO'}
+
+    @classmethod
+    def poll(cls, context):
+        return (hasattr(context.scene, 'gnm_markers')
+                and any(legacy_depth(item) is not None for item in context.scene.gnm_markers))
+
+    def execute(self, context):
+        count = confirm_legacy(context.scene, list(context.scene.gnm_markers))
+        self.report({'INFO'}, f'Confirmed {count} legacy depths')
         return {'FINISHED'}
 
 
@@ -796,8 +886,8 @@ def geometry_changed(scene, graph):
         scene.workflow.diagnostic = ''
 
 
-CLASSES = (GNMWorkflow, GNM_OT_workflow_values, GNM_OT_import_marker_csv, GNM_OT_workflow_action,
-           GNM_OT_workflow_export)
+CLASSES = (GNMWorkflow, GNM_OT_workflow_values, GNM_OT_import_marker_csv, GNM_OT_confirm_legacy_depth,
+           GNM_OT_confirm_all_legacy_depths, GNM_OT_workflow_action, GNM_OT_workflow_export)
 
 
 def register(module):

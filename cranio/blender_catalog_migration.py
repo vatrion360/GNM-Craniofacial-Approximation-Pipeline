@@ -1,0 +1,328 @@
+"""Open-time migration of scenes saved before the unified landmark catalog.
+
+Called for every scene by the add-on's load_post handler. Marker labels, and the
+scene keys that refer to them, become catalog IDs; a review that was valid before
+the rename stays valid (spec 5.6). Depths filled automatically by older versions
+stay visible but unconfirmed until the user confirms them (B1, spec 5.4c). No
+value is deleted. Running it again changes nothing and returns only zeros.
+"""
+import json
+
+import bpy
+
+from . import blender_workflow as adapter, workflow
+from .backend.gnm_backend import OFFICIAL_V3_SHA256
+from .catalog import LEGACY_AUTO_DEPTH_SOURCES, REVISION, canonical_label
+from .mapping import correspondence_key
+
+# Scenes written by catalog-aware code carry this stamp. Only an unstamped scene can
+# hold depths and sources that older versions filled in automatically.
+STAMP = 'gnm_landmark_catalog'
+# Values a never-written marker property had in the versions before the catalog.
+LEGACY_DEFAULT_DEPTH_MM = 5.0
+LEGACY_DEFAULT_SOURCE = 'legacy-unvalidated'
+_MARKER_OBJECTS = (('bone_empty', 'GNM_OS_'), ('target_empty', 'GNM_PIELE_'), ('peg_object', 'GNM_BAT_'))
+# Exceptions that mean "the stored review state cannot be read", never a reason to stop opening a file.
+_UNREADABLE = (ValueError, TypeError, KeyError, AttributeError, IndexError, RuntimeError, ReferenceError)
+
+
+def mark_current(scene):
+    """Record that this scene is written by catalog-aware code (no automatic legacy depths)."""
+    if scene.get(STAMP) != REVISION:
+        scene[STAMP] = REVISION
+
+
+def migrate_scene(scene) -> dict:
+    """Bring one scene to catalog IDs and apply B1; idempotent (a second run returns zeros)."""
+    counts = dict(renamed=0, auto_entered=0, legacy_unconfirmed=0, digests_rewritten=0, tissue_table_reset=0)
+    legacy = STAMP not in scene
+    before = _review_state(scene)                                   # 1
+    kept, objects = _rename_markers(scene, counts)                  # 2
+
+    def rename(label):
+        return label if label in kept else canonical_label(label)
+    counts['renamed'] += _rename_stores(scene, rename, objects)     # 3
+    counts['digests_rewritten'] = _rewrite_digests(scene, before, rename)  # 4
+    if legacy:                                                      # 5 (B1)
+        _restore_legacy_defaults(scene)
+        for item in scene.gnm_markers:
+            if not item.is_placed or item.is_property_set('wf_depth'):
+                continue
+            source = item.tissue_source.strip()
+            if source in LEGACY_AUTO_DEPTH_SOURCES:
+                counts['legacy_unconfirmed'] += 1
+            elif source:
+                adapter.set_entered_depth(item, item.tissue_depth_mm)
+                counts['auto_entered'] += 1
+            # An empty source stays "not entered" (Review focus 5); its value is kept.
+    counts['tissue_table_reset'] = _reset_tissue_table(scene)      # 6
+    mark_current(scene)
+    return counts
+
+
+def _state(scene):
+    """The workflow state exactly as diagnose() records it.
+
+    Placement hashes are recomputed: load_post has just emptied their cache, so a plain
+    snapshot would read every placement as 'Checking placement source'. A scene that is
+    not the active one is evaluated in its own depsgraph.
+    """
+    if bpy.context.scene == scene:
+        return adapter.snapshot(scene, verify_placements=True)
+    with bpy.context.temp_override(scene=scene, view_layer=scene.view_layers[0]):
+        return adapter.snapshot(scene, verify_placements=True)
+
+
+def _review_state(scene):
+    """Step 1: which stored digests were valid for the scene as it was saved."""
+    w = scene.workflow
+    if not w.diagnostic:
+        return None
+    try:
+        diag = json.loads(w.diagnostic)
+        current = isinstance(diag, dict) and diag.get('inputs') == workflow.input_digest(_state(scene))
+        if not current:
+            return None
+        signed = workflow.digest(diag)
+        return dict(diag=diag, accepted=w.accepted_report == signed, exported=w.export_key == signed,
+                    reviewer=w.reviewed_inputs == workflow.digest([w.reviewer, diag, w.acknowledgement]))
+    except _UNREADABLE:
+        return None
+
+
+def _rename_markers(scene, counts):
+    """Step 2: labels, correspondence receipts and marker object names.
+
+    Returns the old labels left unchanged and the object renames {old name: new name}.
+    """
+    addon = adapter.addon
+    labels = {item.label for item in scene.gnm_markers}
+    case = scene.gnm_settings.case_id[:12]
+    kept, objects = set(), {}
+    for item in scene.gnm_markers:
+        old = item.label
+        new = canonical_label(old)
+        if new == old:
+            continue
+        if new in labels:
+            # Both spellings in one scene: renaming would merge two rows; keep this one as is.
+            kept.add(old)
+            print(f'GNM catalog migration: {scene.name!r} has {old!r} and {new!r}; {old!r} left unchanged')
+            continue
+        vertex = addon._resolve_vertex(item)
+        receipt_ok = bool(item.mapping_receipt) and item.mapping_receipt == correspondence_key(
+            old, vertex, OFFICIAL_V3_SHA256)
+        item.label = item.name = new
+        labels.discard(old)
+        labels.add(new)
+        if receipt_ok:
+            item.mapping_receipt = correspondence_key(new, vertex, OFFICIAL_V3_SHA256)
+        for attr, prefix in _MARKER_OBJECTS:
+            _rename_object(getattr(item, attr), prefix + old, prefix + new, objects)
+        if case:
+            suffix = '_' + case
+            for obj in list(scene.objects):
+                _rename_object(obj, addon.GNM_GHOST_PREFIX + old + suffix,
+                               addon.GNM_GHOST_PREFIX + new + suffix, objects)
+        counts['renamed'] += 1
+    return kept, objects
+
+
+def _rename_object(obj, old_name, new_name, objects):
+    if obj is None:
+        return
+    name = obj.name
+    if name == old_name or name.startswith(old_name + '.'):
+        obj.name = new_name + name[len(old_name):]
+        objects[name] = obj.name
+
+
+def _rename_stores(scene, rename, objects):
+    """Step 3: every other scene value keyed by, or holding, a marker label."""
+    count = 0
+    # The case's saved reviewed vertex map (_case_vertices).
+    w = scene.workflow
+    stored = _loads(w.verified_vertices)
+    if isinstance(stored, dict):
+        moved = {rename(k): v for k, v in stored.items()}
+        if len(moved) == len(stored) and moved != stored:
+            w.verified_vertices = json.dumps(moved, sort_keys=True)
+            count += sum(rename(k) != k for k in stored)
+    # Craniometry: step 4 links and skin-distance endpoints. case_marker is an enum
+    # stored by position; the old order is a prefix of the catalog order.
+    for point in getattr(scene, 'gnm_cranial_points', ()):
+        for name in ('linked_marker', 'copied_marker'):
+            count += _rename_attr(point, name, rename)
+    for binding in getattr(scene, 'gnm_cranial_bindings', ()):
+        for name in ('marker_a', 'marker_b'):
+            count += _rename_attr(binding, name, rename)
+    # Proposal review queue rows (the frozen proposal text is resolved when read).
+    queue = getattr(scene, 'gnm_proposal_queue', None)
+    for row in queue.rows if queue is not None else ():
+        count += _rename_attr(row, 'label', rename)
+    count += _rename_json(scene, 'gnm_repeat_state', lambda state: _repeat(state, rename),
+                          dict(allow_nan=False, sort_keys=True))
+    for name in ('gnm_guide_preview', 'gnm_guide_active'):
+        count += _rename_json(scene, name, lambda spec: _guide(spec, rename), dict(sort_keys=True, allow_nan=False))
+    # A recorded mandibular pose names the marker objects it moved.
+    articulation = getattr(scene, 'gnm_articulation', None)
+    if articulation is not None and objects:
+        style = dict(sort_keys=True, ensure_ascii=False, allow_nan=False)
+        count += _rename_json(articulation, 'history', lambda events: _pose_history(events, objects), style)
+        count += _rename_json(articulation, 'record', lambda record: _pose_record(record, objects), style)
+    return count
+
+
+def _loads(text):
+    try:
+        return json.loads(text) if text else None
+    except ValueError:
+        return None
+
+
+def _rename_attr(owner, name, rename):
+    value = getattr(owner, name)
+    if value and rename(value) != value:
+        setattr(owner, name, rename(value))
+        return 1
+    return 0
+
+
+def _rename_json(owner, name, transform, style):
+    """Rewrite one JSON string property through transform(document) -> (document, changes)."""
+    if not hasattr(owner, name):
+        return 0
+    document = _loads(getattr(owner, name))
+    if document is None:
+        return 0
+    try:
+        document, changes = transform(document)
+    except _UNREADABLE:
+        return 0
+    if changes:
+        setattr(owner, name, json.dumps(document, **style))
+    return changes
+
+
+def _rekey(mapping, rename):
+    moved = {rename(k): v for k, v in mapping.items()}
+    if len(moved) != len(mapping):
+        return mapping, 0
+    return moved, sum(rename(k) != k for k in mapping)
+
+
+def _repeat(state, rename):
+    changes = 0
+    for key in ('A', 'B'):
+        session = state.get(key)
+        if not isinstance(session, dict):
+            continue
+        labels = session.get('labels')
+        if isinstance(labels, list):
+            session['labels'] = [rename(label) for label in labels]
+            changes += sum(rename(label) != label for label in labels)
+        if isinstance(session.get('points'), dict):
+            session['points'], moved = _rekey(session['points'], rename)
+            changes += moved
+    return state, changes
+
+
+def _guide(spec, rename):
+    custom = spec.get('custom')
+    if not isinstance(custom, dict):
+        return spec, 0
+    changes = 0
+    if isinstance(custom.get('exclude'), list):
+        exclude = custom['exclude']
+        custom['exclude'] = [rename(label) for label in exclude]
+        changes += sum(rename(label) != label for label in exclude)
+    if isinstance(custom.get('weights'), dict):
+        custom['weights'], moved = _rekey(custom['weights'], rename)
+        changes += moved
+    return spec, changes
+
+
+def _pose_history(events, objects):
+    changes = 0
+    for event in events:
+        for key in ('before', 'after'):
+            event[key], moved = _rekey(event[key], lambda name: objects.get(name, name))
+            changes += moved
+        for review in event.get('reviews', []):
+            changes += _pose_record(review, objects)[1]
+    return events, changes
+
+
+def _pose_record(record, objects):
+    if not isinstance(record, dict) or not isinstance(record.get('current_signature'), dict):
+        return record, 0
+    record['current_signature'], moved = _rekey(record['current_signature'], lambda name: objects.get(name, name))
+    return record, moved
+
+
+def _rewrite_digests(scene, before, rename):
+    """Step 4: a diagnostic current before the rename stays current, with its signatures."""
+    if before is None:
+        return 0
+    diag = before['diag']
+    new = dict(diag)
+    if isinstance(diag.get('findings'), list):
+        new['findings'] = [dict(f, label=rename(f['label'])) if isinstance(f, dict) and f.get('label') else f
+                           for f in diag['findings']]
+    for key in ('markers', 'protected_markers'):
+        if isinstance(diag.get(key), dict):
+            new[key] = _rekey(diag[key], rename)[0]
+    if isinstance(diag.get('pairs'), dict):
+        new['pairs'] = {rename(label): (dict(pair, partner=rename(pair['partner']))
+                                        if isinstance(pair, dict) and isinstance(pair.get('partner'), str) else pair)
+                        for label, pair in diag['pairs'].items()}
+    try:
+        new['inputs'] = workflow.input_digest(_state(scene))
+    except _UNREADABLE:
+        return 0
+    if new == diag:
+        return 0
+    w = scene.workflow
+    w.diagnostic = json.dumps(new, sort_keys=True, allow_nan=False)
+    signed, count = workflow.digest(new), 1
+    if before['accepted']:
+        w.accepted_report = signed
+        count += 1
+    if before['reviewer']:
+        w.reviewed_inputs = workflow.digest([w.reviewer, new, w.acknowledgement])
+        count += 1
+    if before['exported']:
+        w.export_key = signed
+        count += 1
+    return count
+
+
+def _restore_legacy_defaults(scene):
+    """Before B1: a never-written depth or source of a placed marker held the old default.
+
+    Written without moving any object: the saved target already sits at that depth.
+    An explicitly empty source is a value and stays empty.
+    """
+    addon = adapter.addon
+    batch, addon._MARKER_DEPTH_BATCH = addon._MARKER_DEPTH_BATCH, True
+    try:
+        for item in scene.gnm_markers:
+            if not item.is_placed or item.is_property_set('wf_depth'):
+                continue
+            if not item.is_property_set('tissue_depth_mm'):
+                item.tissue_depth_mm = LEGACY_DEFAULT_DEPTH_MM
+            if not item.is_property_set('tissue_source'):
+                item.tissue_source = LEGACY_DEFAULT_SOURCE
+    finally:
+        addon._MARKER_DEPTH_BATCH = batch
+
+
+def _reset_tissue_table(scene):
+    """Step 6: a removed bundled table (former values 1 and 2) opens as 'NONE' (Review focus 4)."""
+    settings = scene.gnm_settings
+    stored = settings.get('tissue_table')
+    valid = {item.value for item in settings.bl_rna.properties['tissue_table'].enum_items}
+    if stored is None or stored in valid:
+        return 0
+    settings.tissue_table = 'NONE'
+    return 1

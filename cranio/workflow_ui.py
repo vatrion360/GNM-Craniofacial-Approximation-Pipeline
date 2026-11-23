@@ -52,8 +52,9 @@ class GNM_UL_workflow(UIList):
         if scene.workflow.step == 3:
             status = 'Reviewed' if item.mapping_reviewed else 'Review correspondence'
         else:
-            status = workflow.marker_status(adapter.marker_state(scene, item))
-        row.label(text=status, icon='CHECKMARK' if status in ('Ready', 'Reviewed') else 'DOT')
+            status = adapter.marker_status(item, adapter.marker_state(scene, item))
+        row.label(text=status, icon='CHECKMARK' if status in ('Ready', 'Reviewed') else
+                  'ERROR' if status == adapter.LEGACY_STATUS else 'DOT')
 
 
 def case(layout, context):
@@ -165,8 +166,13 @@ def marker_values(layout, item):
     col = layout.column()
     col.use_property_split = True
     col.prop(item, 'wf_depth')
-    if not item.is_property_set('wf_depth') and item.tissue_source.strip() not in ('', 'unspecified'):
-        col.label(text=f'Existing depth: {item.tissue_depth_mm:g} mm')
+    legacy = adapter.legacy_depth(item)
+    if legacy is not None:
+        # B1: shown with its value, outside the fit until confirmed or edited.
+        row = col.row(align=True)
+        row.label(text=f"{bpy.app.translations.pgettext_iface('Legacy value, unconfirmed')}: {legacy:g} mm",
+                  icon='ERROR')
+        row.operator('gnm.confirm_legacy_depth')
     col.prop(item, 'wf_direction')
     if item.wf_direction == 'VECTOR':
         col.prop(item, 'wf_vector')
@@ -181,6 +187,10 @@ def marker_values(layout, item):
 
 def manual_values(layout, context):
     s = context.scene
+    legacy = sum(adapter.legacy_depth(m) is not None for m in s.gnm_markers)
+    if legacy:
+        title = bpy.app.translations.pgettext_iface('Confirm all legacy values', 'Operator')
+        layout.operator('gnm.confirm_all_legacy_depths', text=f'{title} ({legacy})', icon='CHECKMARK')
     item = table(layout, s)
     if item:
         marker_values(layout, item)

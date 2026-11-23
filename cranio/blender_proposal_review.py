@@ -8,6 +8,7 @@ from bpy.props import (CollectionProperty, EnumProperty, FloatProperty, IntPrope
 import numpy as np
 
 from . import blender_proposals as proposals
+from .catalog import canonical_label
 
 RECEIPT = 'gnm_bone_proposal_review'
 
@@ -65,7 +66,8 @@ def _selection(context):
     if _hash(q.text) != q.digest:
         raise ValueError('Proposal text has changed; regenerate the queue')
     record = json.loads(q.text.as_string())
-    site = record['sites'].get(row.label, {})
+    # A snapshot frozen before the catalog names its sites with the old labels.
+    site = {canonical_label(label): value for label, value in record['sites'].items()}.get(row.label, {})
     if site.get('status') != 'needs_review':
         raise ValueError('Unsupported or missing proposal; no placement possible')
     return q, row, record, site
