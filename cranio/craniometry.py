@@ -11,6 +11,7 @@ import numpy as np
 from .validation import finite_array, has_documented_tissue_source
 from .landmarks import BONE_REFERENCE_EXTENSIONS, FEATURE_REFERENCE_EXTENSIONS, REFERENCE_EXTENSIONS
 from . import donor_distances
+from .catalog import CATALOG
 from .mapping import GNM_V3_VERTEX_COUNT
 
 ANCHOR_LIMIT_MM = 1.0
@@ -52,11 +53,7 @@ ALL_POINTS.update({code: (entry['name'], entry['definition_text'] or
 
 # Equivalence concerns the bone placement only. Orbital soft-tissue sites
 # and points on the nasal wing have different localization protocols.
-BONE_EQUIVALENTS = dict(n='Nasion', g='Glabella', ns='Nasospinale_BazaNas',
-    d_R='Orbita_Dr_Int', d_L='Orbita_St_Int',
-    eu_R='Eurion_Dr', eu_L='Eurion_St', zy_R='Zygion_Dr', zy_L='Zygion_St')
-BONE_EQUIVALENTS.update({code: row['existing_marker'] for code, row in REFERENCE_EXTENSIONS.items()
-                         if row['existing_marker']})
+BONE_EQUIVALENTS = {lm.craniometry_code: lm.id for lm in CATALOG if lm.bone_equivalent}
 
 
 def case_reference(code):

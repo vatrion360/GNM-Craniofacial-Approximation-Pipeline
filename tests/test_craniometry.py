@@ -326,3 +326,12 @@ def test_offline_document_report_and_active_control_roundtrip(tmp_path, model_fi
     assert 'P1' in [row[0] for row in report['auto_excluded']]
     assert not report['craniometry']['controls']
     assert report['craniometry']['skipped_controls'][0]['measurement'] == 'eu-eu'
+
+
+def test_bone_equivalents_are_todays_set_renamed():
+    from cranio.craniometry import BONE_EQUIVALENTS
+    assert BONE_EQUIVALENTS == {'n': 'Nasion', 'g': 'Glabella', 'ns': 'Nasospinale',
+        'd_R': 'Dacryon_Right', 'd_L': 'Dacryon_Left', 'eu_R': 'Eurion_Right', 'eu_L': 'Eurion_Left',
+        'zy_R': 'Zygion_Right', 'zy_L': 'Zygion_Left', 'sm': 'Supramentale', 'id': 'Infradentale', 'me': 'Menton',
+        'or_R': 'Orbitale_Right', 'or_L': 'Orbitale_Left', 'pr': 'Prosthion', 'pg': 'Pogonion',
+        'go_R': 'Gonion_Right', 'go_L': 'Gonion_Left'}
