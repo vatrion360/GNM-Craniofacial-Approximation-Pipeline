@@ -304,7 +304,7 @@ Lăsate implementatorului: mecanismul concret „fără adâncime” (5.4), inve
 | Zygomaxillare_Right / Zygomaxillare_Left | zm | III | 7540 / 1412 | — | nou |
 | Zygoorbitale_Right / Zygoorbitale_Left | zo | II | 10878 / 4750 | — | nou |
 
-Plus un rând cu rol „referință osoasă”: Condylion (`co_R` / `co_L`, cod neschimbat), fără vârf GNM. Coronale are abrevierea afișată `co` (din tabel), dar codul de craniometrie `cor_R` / `cor_L` (5.2).
+Plus un rând cu rol „referință osoasă”: Condylion (`co_R` / `co_L`, cod neschimbat), fără vârf GNM. Coronale are abrevierea afișată `co` (din tabel), dar nu are cod de craniometrie (5.2, 5.6b).
 
 ## Anexa B. Regulile de alegere a vârfurilor noi
 
