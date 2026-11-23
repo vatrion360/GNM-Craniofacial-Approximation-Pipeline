@@ -76,6 +76,26 @@ def test_craniometry_codes_and_equivalents():
         'n','g','ns','d_R','d_L','eu_R','eu_L','zy_R','zy_L','sm','id','me','or_R','or_L','pr','pg','go_R','go_L'}
 
 
+OLD_48_VERTICES = {  # legacy label -> GNM vertex, frozen from base 653e180 (Pogonion at its 12261 override)
+    'Nasion': 12319, 'Rhinion': 12310, 'Glabella': 12337,
+    'Pogonion': 12261, 'Gnathion': 12258, 'Gonion_Dr': 8737,
+    'Gonion_St': 2609, 'Orbita_Dr_Ext': 7426, 'Orbita_St_Ext': 1298,
+    'Orbita_Dr_Int': 11027, 'Orbita_St_Int': 4899, 'Supraorbitale_Dr': 7566,
+    'Supraorbitale_St': 1438, 'Infraorbitale_Dr': 9903, 'Infraorbitale_St': 3775,
+    'Zygion_Dr': 10002, 'Zygion_St': 3874, 'Alare_Dr': 10105,
+    'Alare_St': 3977, 'Eurion_Dr': 7765, 'Eurion_St': 1637,
+    'Vertex_VarfCap': 12398, 'Nasospinale_BazaNas': 12298, 'Prosthion_BuzaSup': 12276,
+    'Acanthion': 12297, 'Piriform_Dr': 10215, 'Piriform_St': 4087,
+    'Supraglabella': 12335, 'Midphiltrum': 12274, 'Infradentale_BuzaInf': 12284,
+    'Supramentale': 12266, 'Menton': 12346, 'FrontalEminence_Dr': 7073,
+    'FrontalEminence_St': 945, 'Suborbitale_Dr': 10880, 'Suborbitale_St': 4752,
+    'InferiorMalar_Dr': 7529, 'InferiorMalar_St': 1401, 'LateralOrbit_Dr': 7600,
+    'LateralOrbit_St': 1472, 'Supraglenoid_Dr': 11114, 'Supraglenoid_St': 4986,
+    'SupraM2_Dr': 7491, 'SupraM2_St': 1363, 'Midmasseter_Dr': 11258,
+    'Midmasseter_St': 5130, 'SubM2_Dr': 10025, 'SubM2_St': 3897,
+}
+
+
 def test_weights_and_old_values_preserved():
     from cranio.backend import gnm_backend as G
     old_mandibular = {'Pogonion', 'Gnathion', 'Menton', 'Infradentale_BuzaInf', 'Supramentale', 'Gonion_Dr', 'Gonion_St',
@@ -83,8 +103,11 @@ def test_weights_and_old_values_preserved():
     assert C.BY_ID['Infraorbitale_Right'].weight == 0.7 and C.BY_ID['Asterion_Left'].weight == 0.5
     assert C.BY_ID['Condylion_Left'].weight is None
     assert len(G.LABEL_TO_VERTEX) == 80
+    assert len(OLD_48_VERTICES) == 48
+    assert len({C.canonical_label(old) for old in OLD_48_VERTICES}) == 48
+    for old, vertex in OLD_48_VERTICES.items():
+        assert C.BY_ID[C.canonical_label(old)].gnm_vertex == vertex, old
     for lm in C.MARKERS[:48]:
-        assert G.LABEL_TO_VERTEX[lm.id] == lm.gnm_vertex
         assert lm.mandibular == (any(a in old_mandibular for a in lm.aliases) or lm.id in old_mandibular)
         assert lm.vertex_rule == 'inherited gnm-v3-candidates-15'
     assert {lm.vertex_status for lm in C.MARKERS[48:]} == {'candidate_needs_review'}
