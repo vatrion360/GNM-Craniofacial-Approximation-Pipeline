@@ -29,14 +29,14 @@ def test_official_asset_end_to_end(tmp_path):
     assert report['metrics']['final_fit']['rmse_mm'] < .001
     assert len(report['landmarks']) == 48
     mapping = GNMBackend(model_path).landmark_vertex_map
-    assert len(set(mapping.values())) == 48
+    assert len(mapping) == 80 and len(set(mapping.values())) == 80
     assert not model.group_mask('lower_lip')[mapping['Pogonion']]
-    assert model.group_mask('lower_lip')[mapping['Infradentale_BuzaInf']]
+    assert model.group_mask('lower_lip')[mapping['Infradentale']]
     for label, index in mapping.items():
         assert model.group_mask('skin_exterior')[index]
     from cranio.landmarks import bilateral_pairs
     import numpy as np
-    assert len(bilateral_pairs()) == 17
+    assert len(bilateral_pairs()) == 29
     for right, left in bilateral_pairs():
         assert model.mirror_indices[mapping[right]] == mapping[left]
         # Pinned asset: max bilateral landmark deviation is 0.2341 mm.
@@ -57,7 +57,7 @@ def test_official_head_pipeline_preview_and_replay(tmp_path):
     ids = np.array(list(backend.landmark_vertex_map.values()))
     labels = list(backend.landmark_vertex_map)
     # Perturbation exercises the engineering path, not reconstruction accuracy.
-    targets = model.mu[ids].astype(float)+np.random.default_rng(1901).normal(size=(48, 3))
+    targets = model.mu[ids].astype(float)+np.random.default_rng(1901).normal(size=(len(ids), 3))
     path = tmp_path/'synthetic.csv'
     write_marker_csv_v3(path, [dict(label=label, vertex=int(vid), placed=1,
         x=float(p[0]), y=float(p[1]), z=float(p[2]), weight=1, tissue_source='synthetic test')
@@ -71,7 +71,7 @@ def test_official_head_pipeline_preview_and_replay(tmp_path):
     assert report['config']['identity_subspace'] == 'head'
     info = report['solver']['identity_fit']
     assert info['active_components'] == 170 and info['inactive_policy'] == 'zero'
-    live = fit_preview(model, dict(labels=labels, verts=ids, targets=targets, weights=np.ones(48)),
+    live = fit_preview(model, dict(labels=labels, verts=ids, targets=targets, weights=np.ones(len(ids))),
                        3., {'identity_subspace': 'head'})
     np.testing.assert_allclose(coefficients, live.coefficients, atol=1e-12)
     transform = report['transform']

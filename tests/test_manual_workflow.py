@@ -224,7 +224,17 @@ def test_official_donor_protected_lips_and_tangential_pogonion():
     for label, row in rows.items():
         vertex = backend.landmark_vertex_map[label]
         row.update(vertex=vertex, target=model.mu[vertex].tolist(), normal=[0., 0., 1.], weight=1.)
-    lips = {'Prosthion_BuzaSup', 'Infradentale_BuzaInf'}
+    # Exercise the original 48-marker case (the example CSV, old labels via aliases): with all 80
+    # catalog markers pinned at the mean, the 32 extra anchors resist the free-lip displacement.
+    from pathlib import Path
+    from cranio.catalog import canonical_label
+    sample = Path(__file__).resolve().parents[1] / 'examples' / 'synthetic_markers.csv'
+    with open(sample, encoding='utf-8', newline='') as stream:
+        legacy = {canonical_label(r['label']) for r in csv.DictReader(l for l in stream if not l.startswith('#'))}
+    assert len(legacy) == 48
+    for label in set(rows) - legacy:
+        del rows[label]
+    lips = {'Prosthion', 'Infradentale'}
     for label in lips:
         rows[label]['constraint'] = 'NORMAL'
         rows[label]['target'][2] += 10.
