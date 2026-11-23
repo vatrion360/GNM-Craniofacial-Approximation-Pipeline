@@ -111,10 +111,12 @@ def restore_depth(item, entered, depth_mm):
 def legacy_depth(item):
     """A depth an older version filled in automatically, not yet confirmed (B1), else None.
 
-    It stays visible but outside the fit and the workflow state (snapshot).
+    Automatic: its source is a legacy automatic one, or it was the never-written old
+    default (legacy_default_depth). It stays visible but outside the fit and the
+    workflow state (snapshot).
     """
     if (item.is_placed and not item.is_property_set('wf_depth')
-            and item.tissue_source.strip() in LEGACY_AUTO_DEPTH_SOURCES):
+            and (item.legacy_default_depth or item.tissue_source.strip() in LEGACY_AUTO_DEPTH_SOURCES)):
         return float(item.tissue_depth_mm)
     return None
 
@@ -424,11 +426,11 @@ def import_bone_points(context, path):
     """Recreate bone placements from a v3 marker CSV; every depth in the file is kept.
 
     Bone points come from the placed rows and from `unused_bones_mm` (placed without
-    depth). A placed row's depth follows B1: a documented source makes it an entered
-    depth; an automatic legacy source keeps it as an unconfirmed legacy value; an empty
-    source keeps the value without entering it. Directions and reviews are entered
-    again (or via the values CSV). All rows are checked before the scene changes;
-    existing placements are never replaced.
+    depth). A placed row's depth follows B1 (spec 5.4c): it is entered, whatever its
+    source, unless the source is an automatic legacy one that `confirmed_legacy_depths`
+    does not list; that value and source are kept as an unconfirmed legacy value.
+    Directions and reviews are entered again (or via the values CSV). All rows are
+    checked before the scene changes; existing placements are never replaced.
     """
     from .blender_catalog_migration import mark_current
     from .catalog import canonical_label, canonicalize_keys
@@ -450,6 +452,13 @@ def import_bone_points(context, path):
             raise ValueError(f'{label}: listed as placed and as unused')
         record = meta['marker_records'][label]
         points[label] = (np.asarray(bone, dtype=float), record)
+    confirmed = meta.get('confirmed_legacy_depths') or []
+    if not isinstance(confirmed, list) or not all(isinstance(label, str) for label in confirmed):
+        raise ValueError('confirmed_legacy_depths must list marker labels')
+    confirmed = {canonical_label(label) for label in confirmed}
+    stray = sorted(label for label in confirmed if points.get(label, (None, None))[1] is None)
+    if stray:
+        raise ValueError('Confirmed legacy depths without a placed row: ' + ', '.join(stray))
     items = {canonical_label(m.label): m for m in scene.gnm_markers}
     occupied = [label for label in points if label in items and
                 (items[label].bone_empty or items[label].target_empty or items[label].peg_object)]
@@ -499,7 +508,7 @@ def import_bone_points(context, path):
             blender_marker_normals.set_direction(item, axis if axis is not None else
                                                  Vector(item.bone_empty.get('gnm_normal', (0, 0, 1))),
                                                  scene.gnm_settings.peg_thickness_mm)
-        if depth is not None and source and source not in LEGACY_AUTO_DEPTH_SOURCES:
+        if depth is not None and (source not in LEGACY_AUTO_DEPTH_SOURCES or label in confirmed):
             set_entered_depth(item, depth)
         apply_target(item)
     addon._refresh_marker_objects(scene)
@@ -510,8 +519,8 @@ def import_bone_points(context, path):
 class GNM_OT_import_marker_csv(Operator):
     bl_idname = 'gnm.import_marker_csv'
     bl_label = 'Import marker bone points (v3 CSV)'
-    bl_description = ('Place markers at the bone points of a v3 marker CSV. A depth with a documented source '
-                      'returns as entered; an automatic legacy depth waits for confirmation in step 5. '
+    bl_description = ('Place markers at the bone points of a v3 marker CSV. Depths return as entered, except '
+                      'automatic legacy depths never confirmed, which wait for confirmation in step 5. '
                       'Existing placements are kept')
     bl_options = {'REGISTER', 'UNDO'}
     filepath: StringProperty(subtype='FILE_PATH')

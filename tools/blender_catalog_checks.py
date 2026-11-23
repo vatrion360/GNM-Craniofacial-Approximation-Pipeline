@@ -289,7 +289,7 @@ def _place_rows(addon, scene, surface, labels):
         item.name = item.label = label
     # Adding rows can reallocate the collection; look the items up again.
     for i, label in enumerate(labels):
-        addon._place_marker_at(bpy.context, scene.gnm_markers[label], Vector((-24. + 12. * i, -20., 0.)), surface)
+        addon._place_marker_at(bpy.context, scene.gnm_markers[label], Vector((-24. + 8. * i, -20., 0.)), surface)
     bpy.context.view_layer.update()
     return {label: scene.gnm_markers[label] for label in labels}
 
@@ -448,7 +448,8 @@ def check_migration_legacy_depths(addon, adapter, directory):
     scene = _new_scene('Catalog legacy scene B')
     try:
         surface = _surface(addon, scene)
-        old = ('Orbita_Dr_Ext', 'Suborbitale_St', 'Zygion_Dr', 'Alare_St', 'Supraorbitale_Dr')
+        old = ('Orbita_Dr_Ext', 'Suborbitale_St', 'Zygion_Dr', 'Alare_St', 'Supraorbitale_Dr', 'Gonion_Dr',
+               'Infraorbitale_Dr')
         items = _place_rows(addon, scene, surface, old)
         adapter.set_entered_depth(items['Orbita_Dr_Ext'], 5.5)
         _old_receipt(addon, items['Orbita_Dr_Ext'])
@@ -461,16 +462,27 @@ def check_migration_legacy_depths(addon, adapter, directory):
         # Ruling 2: depth and source never written carried the old defaults.
         _old_default_depth(items['Supraorbitale_Dr'])
         assert not items['Supraorbitale_Dr'].is_property_set('tissue_source')
+        # Revised ruling 2: depth never written (old 5.0 default) but a source typed by the user.
+        _old_default_depth(items['Gonion_Dr'])
+        items['Gonion_Dr'].tissue_source = 'Observer typed source'
+        # A written depth whose source was never written: the old 'legacy-unvalidated'.
+        _old_depth(items['Infraorbitale_Dr'], 5.8)
+        assert not items['Infraorbitale_Dr'].is_property_set('tissue_source')
         _store_diagnostic(adapter, scene, ('Zygion_Dr', 'Orbita_Dr_Ext', 'Alare_St'))
         _make_legacy(migration, scene)
 
         counts = migration.migrate_scene(scene)
         assert counts['renamed'] >= len(old) and counts['digests_rewritten'] >= 1, counts
-        assert counts['auto_entered'] == 1 and counts['legacy_unconfirmed'] == 2, counts
+        assert counts['auto_entered'] == 1 and counts['legacy_unconfirmed'] == 4, counts
         assert counts['tissue_table_reset'] == 1 and scene.gnm_settings.tissue_table == 'NONE', counts
         markers = scene.gnm_markers
         orbitale, zygion, alare = markers['Orbitale_Left'], markers['Zygion_Right'], markers['Alare_Left']
-        supra, ecto = markers['MidSupraorbital_Right'], markers['Ectoconchion_Right']
+        supra, ecto, gonion = markers['MidSupraorbital_Right'], markers['Ectoconchion_Right'], markers['Gonion_Right']
+        assert adapter.legacy_depth(gonion) == 5. and not gonion.is_property_set('wf_depth')
+        assert gonion.tissue_source == 'Observer typed source' and 'Gonion_Right' not in _fit_labels(addon, scene)
+        assert adapter.marker_status(gonion, adapter.marker_state(scene, gonion)) == 'Unconfirmed legacy depth'
+        infra = markers['Infraorbitale_Right']
+        assert abs(adapter.legacy_depth(infra) - 5.8) < 1e-6 and infra.tissue_source == 'legacy-unvalidated'
         assert abs(adapter.legacy_depth(orbitale) - 6.2) < 1e-6 and not orbitale.is_property_set('wf_depth')
         assert orbitale.tissue_source == 'legacy-unvalidated'
         assert 'Orbitale_Left' not in _fit_labels(addon, scene)
@@ -492,7 +504,9 @@ def check_migration_legacy_depths(addon, adapter, directory):
         assert supra.wf_depth == 5. and adapter.legacy_depth(supra) is None
         assert bpy.ops.gnm.confirm_all_legacy_depths() == {'FINISHED'}
         assert abs(orbitale.wf_depth - 6.2) < 1e-6 and orbitale.tissue_source == 'legacy-unvalidated'
-        assert {'Orbitale_Left', 'MidSupraorbital_Right'} <= set(_fit_labels(addon, scene))
+        assert gonion.wf_depth == 5. and gonion.tissue_source == 'Observer typed source'
+        assert {'Orbitale_Left', 'MidSupraorbital_Right', 'Gonion_Right', 'Infraorbitale_Right'} <= set(
+            _fit_labels(addon, scene))
         assert not any(adapter.legacy_depth(m) is not None for m in markers)
         again = migration.migrate_scene(scene)
         assert not any(again.values()), again
@@ -500,11 +514,36 @@ def check_migration_legacy_depths(addon, adapter, directory):
     finally:
         bpy.context.window.scene = bpy.data.scenes['Catalog checks']
         _remove(scene)
-    print('BLENDER_CATALOG_MIGRATION_B1_PASS: legacy depths unconfirmed, other sources entered, empty source not entered')
+    print('BLENDER_CATALOG_MIGRATION_B1_PASS: legacy depths and old default depths unconfirmed, other sources '
+          'entered, empty source not entered')
+
+
+def _with_metadata(path, target, **changes):
+    """A copy of a v3 CSV with edited metadata; a value of None removes the key."""
+    lines = path.read_bytes().decode('utf-8').splitlines(keepends=True)
+    meta = json.loads(lines[1][1:])
+    for key, value in changes.items():
+        if value is None:
+            meta.pop(key, None)
+        else:
+            meta[key] = value
+    lines[1] = '# ' + json.dumps(meta, sort_keys=True, ensure_ascii=False) + '\n'
+    target.write_bytes(''.join(lines).encode('utf-8'))
+    return target
+
+
+def _reimport(scene, path, check):
+    other = _new_scene('Catalog legacy reimport')
+    try:
+        assert bpy.ops.gnm.import_marker_csv(filepath=str(path)) == {'FINISHED'}
+        check(other)
+    finally:
+        bpy.context.window.scene = scene
+        _remove(other)
 
 
 def check_legacy_csv_import(addon, adapter, scene, directory):
-    """Rulings 1 and 3: a v3 CSV keeps every depth; only a documented source enters it."""
+    """Rulings 1, 3, 4 and 5: every depth is kept and entered, except an unconfirmed automatic one."""
     if not MODEL.is_file():
         print('LEGACY CSV IMPORT NOT TESTED: set GNM_MODEL_PATH')
         return
@@ -514,32 +553,71 @@ def check_legacy_csv_import(addon, adapter, scene, directory):
     addon._export_markers(scene, str(path))
     _, _, meta = io_csv.read_marker_csv(path, {}, {})
     assert set(meta['unused_bones_mm']) == {'Alare_Left'}
+    # Confirmation is recorded: automatic sources with an entered depth.
+    assert meta['confirmed_legacy_depths'] == ['Orbitale_Left', 'MidSupraorbital_Right', 'Infraorbitale_Right']
     with open(path, encoding='utf-8', newline='') as stream:
         rows = {row['label']: row for row in csv.DictReader(line for line in stream if not line.startswith('#'))}
-    assert set(rows) == {'Ectoconchion_Right', 'Orbitale_Left', 'Zygion_Right', 'Alare_Left', 'MidSupraorbital_Right'}
+    assert set(rows) == {'Ectoconchion_Right', 'Orbitale_Left', 'Zygion_Right', 'Alare_Left', 'MidSupraorbital_Right',
+                         'Gonion_Right', 'Infraorbitale_Right'}
     assert rows['Orbitale_Left']['tissue_source'] == 'legacy-unvalidated' and rows['Orbitale_Left']['placed'] == '1'
     assert rows['Ectoconchion_Right']['tissue_source'] == '' and rows['Ectoconchion_Right']['placed'] == '1'
-    other = _new_scene('Catalog legacy reimport')
-    try:
-        assert bpy.ops.gnm.import_marker_csv(filepath=str(path)) == {'FINISHED'}
+    depths = dict(Ectoconchion_Right=5.5, Orbitale_Left=6.2, Zygion_Right=4., MidSupraorbital_Right=5.,
+                  Gonion_Right=5., Infraorbitale_Right=5.8)
+    sources = dict(Ectoconchion_Right='', Orbitale_Left='legacy-unvalidated', Zygion_Right='CT manual',
+                   MidSupraorbital_Right='legacy-unvalidated', Gonion_Right='Observer typed source',
+                   Infraorbitale_Right='legacy-unvalidated')
+
+    def round_trip(other):
+        # Confirmed legacy values, an empty source (ruling 4) and documented sources: all entered.
         markers = other.gnm_markers
-        zygion, orbitale = markers['Zygion_Right'], markers['Orbitale_Left']
-        supra, ecto, alare = markers['MidSupraorbital_Right'], markers['Ectoconchion_Right'], markers['Alare_Left']
-        assert zygion.wf_depth == 4. and zygion.tissue_source == 'CT manual'
-        assert abs(adapter.legacy_depth(orbitale) - 6.2) < 1e-6 and not orbitale.is_property_set('wf_depth')
-        assert adapter.legacy_depth(supra) == 5. and not supra.is_property_set('wf_depth')
-        # An empty source stays not entered, and its depth is kept.
-        assert not ecto.is_property_set('wf_depth') and adapter.legacy_depth(ecto) is None
-        assert abs(ecto.tissue_depth_mm - 5.5) < 1e-6
-        assert alare.is_placed and not alare.is_property_set('wf_depth') and alare.tissue_depth_mm == 0.
-        for item in (zygion, orbitale, supra, ecto):
+        for label, depth in depths.items():
+            item = markers[label]
+            assert item.is_property_set('wf_depth') and abs(item.wf_depth - depth) < 1e-6, label
+            assert item.tissue_source == sources[label] and adapter.legacy_depth(item) is None, label
             offset = item.target_empty.matrix_world.translation - item.bone_empty.matrix_world.translation
-            assert abs(offset.length - item.tissue_depth_mm) < 1e-4, item.label
-        assert _fit_labels(addon, other) == ['Zygion_Right']
+            assert abs(offset.length - item.tissue_depth_mm) < 1e-4, label
+        alare = markers['Alare_Left']
+        assert alare.is_placed and not alare.is_property_set('wf_depth') and alare.tissue_depth_mm == 0.
+        assert set(_fit_labels(addon, other)) == set(depths)
+    _reimport(scene, path, round_trip)
+
+    # As an older export: no confirmation recorded, except one listed under its old label.
+    older = _with_metadata(path, directory/'catalog-legacy-older.csv', confirmed_legacy_depths=['Suborbitale_St'])
+
+    def unconfirmed(other):
+        markers = other.gnm_markers
+        assert abs(markers['Orbitale_Left'].wf_depth - 6.2) < 1e-6
+        for label in ('MidSupraorbital_Right', 'Infraorbitale_Right'):
+            item = markers[label]
+            assert not item.is_property_set('wf_depth') and item.tissue_source == 'legacy-unvalidated', label
+            assert abs(adapter.legacy_depth(item) - depths[label]) < 1e-6, label
+        assert set(_fit_labels(addon, other)) == set(depths) - {'MidSupraorbital_Right', 'Infraorbitale_Right'}
+    _reimport(scene, older, unconfirmed)
+
+    def no_record(other):
+        # Without the key, every automatic source stays unconfirmed; other depths are entered.
+        legacy = {label for label, source in sources.items() if source == 'legacy-unvalidated'}
+        for label in legacy:
+            assert abs(adapter.legacy_depth(other.gnm_markers[label]) - depths[label]) < 1e-6, label
+        assert set(_fit_labels(addon, other)) == set(depths) - legacy
+    _reimport(scene, _with_metadata(path, directory/'catalog-legacy-oldest.csv', confirmed_legacy_depths=None),
+              no_record)
+    # A confirmation must name a placed row; the file is refused before the scene changes.
+    stray = _with_metadata(path, directory/'catalog-legacy-stray.csv', confirmed_legacy_depths=['Alare_St'])
+    other = _new_scene('Catalog legacy refused')
+    try:
+        try:
+            result = bpy.ops.gnm.import_marker_csv(filepath=str(stray))
+        except RuntimeError as exc:
+            assert 'without a placed row: Alare_Left' in str(exc), str(exc)
+        else:
+            assert result == {'CANCELLED'}
+        assert not any(m.is_placed for m in other.gnm_markers)
     finally:
         bpy.context.window.scene = scene
         _remove(other)
-    print('BLENDER_CATALOG_LEGACY_IMPORT_PASS: CSV depths kept; documented sources entered, legacy ones unconfirmed')
+    print('BLENDER_CATALOG_LEGACY_IMPORT_PASS: CSV depths entered; confirmed legacy values survive export and '
+          'import; unconfirmed automatic ones stay unconfirmed')
 
 
 def check_new_scene_untouched(addon, adapter, scene, surface):

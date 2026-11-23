@@ -444,6 +444,9 @@ class GNMMarkerItem(PropertyGroup):
         description='Select this row for the bulk depth edit; independent of Include in fit')
     depth_adjustment_history: StringProperty(default='[]', options={'HIDDEN'})
     tissue_source: StringProperty(name="Tissue source / method", default='', update=_marker_fit_changed)
+    # Set only when an old scene opens: the depth was never written, so it held the old
+    # automatic 5.0 mm default, although a source was typed. Unconfirmed until confirmed (B1).
+    legacy_default_depth: BoolProperty(options={'HIDDEN'})
     use_for_fit: BoolProperty(name="Include in fit", default=True, update=_marker_fit_changed)
     fit_weight: FloatProperty(name="Weight (0 = preset)", default=0.0, min=0.0, max=1.0, update=_marker_fit_changed)
     mapping_receipt: StringProperty(options={'HIDDEN'})
@@ -3486,6 +3489,10 @@ def _export_markers(scene, path, *, workflow_state=None):
             "requested_identity_subspace": scene.gnm_live.identity_subspace,
             "marker_count": len(scene.gnm_markers),
             "unused_bones_mm": unused_bones,
+            # Automatic legacy depths the user confirmed (B1): entered again on import.
+            "confirmed_legacy_depths": [item.label for item in scene.gnm_markers
+                                        if item.is_placed and item.is_property_set('wf_depth')
+                                        and item.tissue_source.strip() in _CATALOG.LEGACY_AUTO_DEPTH_SOURCES],
             "marker_depth_adjustments": {item.label: _core_module('blender_marker_depths').history(item)
                                          for item in scene.gnm_markers if item.depth_adjustment_history != '[]'},
             "marker_orientation": {item.label: _core_module('blender_marker_normals').export_record(item)

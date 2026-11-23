@@ -12,7 +12,7 @@ import bpy
 
 from . import blender_workflow as adapter, workflow
 from .backend.gnm_backend import OFFICIAL_V3_SHA256
-from .catalog import LEGACY_AUTO_DEPTH_SOURCES, REVISION, canonical_label
+from .catalog import REVISION, canonical_label
 from .mapping import correspondence_key
 
 # Scenes written by catalog-aware code carry this stamp. Only an unstamped scene can
@@ -48,10 +48,9 @@ def migrate_scene(scene) -> dict:
         for item in scene.gnm_markers:
             if not item.is_placed or item.is_property_set('wf_depth'):
                 continue
-            source = item.tissue_source.strip()
-            if source in LEGACY_AUTO_DEPTH_SOURCES:
+            if adapter.legacy_depth(item) is not None:
                 counts['legacy_unconfirmed'] += 1
-            elif source:
+            elif item.tissue_source.strip():
                 adapter.set_entered_depth(item, item.tissue_depth_mm)
                 counts['auto_entered'] += 1
             # An empty source stays "not entered" (Review focus 5); its value is kept.
@@ -300,8 +299,11 @@ def _rewrite_digests(scene, before, rename):
 def _restore_legacy_defaults(scene):
     """Before B1: a never-written depth or source of a placed marker held the old default.
 
+    A never-written depth was the automatic 5.0 mm default: it stays an unconfirmed
+    legacy value whatever source was typed (legacy_default_depth), and is never
+    entered automatically. A never-written source was 'legacy-unvalidated'. An
+    explicitly empty source is a value: that marker stays not entered (Review focus 5).
     Written without moving any object: the saved target already sits at that depth.
-    An explicitly empty source is a value and stays empty.
     """
     addon = adapter.addon
     batch, addon._MARKER_DEPTH_BATCH = addon._MARKER_DEPTH_BATCH, True
@@ -309,10 +311,14 @@ def _restore_legacy_defaults(scene):
         for item in scene.gnm_markers:
             if not item.is_placed or item.is_property_set('wf_depth'):
                 continue
-            if not item.is_property_set('tissue_depth_mm'):
+            default_depth = not item.is_property_set('tissue_depth_mm')
+            if default_depth:
                 item.tissue_depth_mm = LEGACY_DEFAULT_DEPTH_MM
             if not item.is_property_set('tissue_source'):
                 item.tissue_source = LEGACY_DEFAULT_SOURCE
+            elif default_depth and item.tissue_source.strip():
+                # The user's source is kept; only the depth is marked as the old default.
+                item.legacy_default_depth = True
     finally:
         addon._MARKER_DEPTH_BATCH = batch
 
