@@ -8,6 +8,7 @@ import copy
 import hashlib
 from pathlib import Path
 import numpy as np
+from .catalog import canonical_label, canonicalize_keys
 from .tissue import _json
 from .validation import finite_array
 
@@ -60,6 +61,7 @@ def load_directions(path) -> DirectionManifest:
         raise ValueError('Direction manifest requires landmarks object')
     if 'frame' in data and data['frame'] is not None:
         _object(data['frame'], {'vertical_world', 'sagittal_normal_world', 'reviewed', 'definition'}, 'frame')
+    data['landmarks'] = canonicalize_keys(data['landmarks'])
     return DirectionManifest(copy.deepcopy(data), hashlib.sha256(raw).hexdigest())
 
 
@@ -72,6 +74,7 @@ def resolve_direction(manifest, table, label, bone, marker_record):
     Machine-precision checks below are algebraic, not anatomical thresholds.
     """
     data = manifest.document
+    label = canonical_label(label)
     if table.sha256 not in data['table_sha256s']:
         raise ValueError('Direction manifest is not reviewed for this exact tissue table hash')
     kind = table.document['landmarks'][label]['measurement_direction']
@@ -116,6 +119,9 @@ def make_template(marker_path, table, labels):
     if meta['version'] != 3 or not labels or len(set(labels)) != len(labels):
         raise ValueError('Template requires v3 and distinct explicit labels')
     targets = {t.label: t for t in targets}
+    labels = [canonical_label(x) for x in labels]
+    if len(set(labels)) != len(labels):
+        raise ValueError('Template requires v3 and distinct explicit labels')
     rows = {}
     for label in labels:
         row = meta['marker_records'].get(label, {})

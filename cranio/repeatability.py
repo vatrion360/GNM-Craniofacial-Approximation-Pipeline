@@ -5,6 +5,7 @@ import re
 
 import numpy as np
 
+from .catalog import canonical_label
 from .validation import finite_array
 
 SCHEMA = 'gnm.paired-bone-placement.v1'
@@ -90,16 +91,21 @@ def for_uncertainty(document, labels, metadata, rationale):
         raise ValueError('CSV source manifest differs from repeat-session bone geometry')
     key = hashlib.sha256(json.dumps(document,sort_keys=True,allow_nan=False).encode()).hexdigest()
     placement = {}
+    # The session is digest-bound, so it keeps its own spelling; match by catalog ID.
+    spelled = {canonical_label(k): k for k in result['landmarks']}
+    reviewed = {canonical_label(k) for k in metadata.get('proposal_reviews_at_placement', {})}
     for label in labels:
-        row = result['landmarks'].get(label)
+        label = canonical_label(label)
+        session_label = spelled.get(label, label)
+        row = result['landmarks'].get(session_label)
         reason = row['status'] if row else 'not measured'
         sd = None
         if reason == 'paired':
             record = metadata.get('marker_records',{}).get(label,{})
-            uid = a['points'][label]['source_id']
+            uid = a['points'][session_label]['source_id']
             if (record.get('bone_source_id') != uid or record.get('bone_source_geometry_sha256') != a['sources'][uid]):
                 raise ValueError(label+': marker and repeat-session bone source or geometry differ')
-            if (record.get('bone_status') != 'observed' or label in metadata.get('proposal_reviews_at_placement',{})):
+            if (record.get('bone_status') != 'observed' or label in reviewed):
                 reason = 'not an unassisted observed placement'
             elif row['distance_mm'] == 0.:
                 reason = 'coincident repeats do not establish zero uncertainty'

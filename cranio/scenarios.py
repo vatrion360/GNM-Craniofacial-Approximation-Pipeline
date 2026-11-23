@@ -4,6 +4,7 @@ import hashlib
 from pathlib import Path
 import re
 
+from .catalog import canonical_label, canonicalize_keys
 from .landmarks import LANDMARK_ORDER, MANDIBULAR_LANDMARKS
 from .tissue import _json
 
@@ -29,8 +30,21 @@ def _labels(seq):
     return isinstance(seq,list) and all(_text(k) and k.strip()==k for k in seq) and len(seq)==len(set(seq))
 
 
+def _canonical_custom(custom):
+    """Resolve legacy marker aliases in a customization; other fields are untouched."""
+    if not isinstance(custom,dict):
+        return custom
+    out=dict(custom)
+    if isinstance(out.get('exclude'),list) and all(isinstance(k,str) for k in out['exclude']):
+        out['exclude']=[canonical_label(k) for k in out['exclude']]
+    if isinstance(out.get('weights'),dict):
+        out['weights']=canonicalize_keys(out['weights'])
+    return out
+
+
 def configure(profile,case_id,note='',custom=None):
     doc,digest = catalog()
+    custom=_canonical_custom(custom)
     if not isinstance(profile,str) or profile not in PROFILE_IDS or not _text(case_id) or not isinstance(note,str):
         raise ValueError('Select a recognized scenario and a nonempty case ID')
     policy = doc['profiles'][profile]
@@ -56,16 +70,19 @@ def configure(profile,case_id,note='',custom=None):
 
 
 def validate(spec):
-    if not isinstance(spec,dict) or configure(spec.get('scenario'),spec.get('case_id'),
-            spec.get('note'),spec.get('custom')) != spec:
+    if not isinstance(spec,dict):
         raise ValueError('Scenario snapshot differs from the supported catalogue or schema')
-    return spec
+    canonical={**spec,'custom':_canonical_custom(spec.get('custom'))}
+    if configure(spec.get('scenario'),spec.get('case_id'),spec.get('note'),spec.get('custom')) != canonical:
+        raise ValueError('Scenario snapshot differs from the supported catalogue or schema')
+    return canonical
 
 
 def decision(spec,label,bone_status,included,weight):
     """Effective marker only. Never re-enable a manually excluded site."""
     profile=catalog()[0]['profiles'][spec['scenario']]
-    custom=spec['custom'] or {}
+    custom=_canonical_custom(spec['custom']) or {}
+    label=canonical_label(label)
     if not included:
         return False,weight,'manually excluded'
     if profile['exclude_mandible'] and label in MANDIBULAR_LANDMARKS:

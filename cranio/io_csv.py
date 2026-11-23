@@ -5,6 +5,7 @@ import json
 from typing import NamedTuple
 
 import numpy as np
+from .catalog import canonical_label, canonicalize_keys
 from .landmarks import CONFIDENCE_WEIGHTS, DEFAULT_CONFIDENCE
 from .validation import finite_array
 from .export import atomic_text
@@ -55,6 +56,12 @@ def read_marker_csv(csv_path, index_to_label, label_to_vertex):
             origin_policy=origin.policy(metadata['face_origin_policy'])
             if origin_policy['case_id']!=metadata.get('case_id') or not isinstance(metadata.get('face_origin_base_weights'),dict):
                 raise ValueError('Origin factors require matching case and pre-factor weights')
+    face_origins = metadata.get('face_origins', {})
+    face_base_weights = metadata.get('face_origin_base_weights', {})
+    if isinstance(face_origins, dict):
+        face_origins = canonicalize_keys(face_origins)
+    if isinstance(face_base_weights, dict):
+        face_base_weights = canonicalize_keys(face_base_weights)
     start = 2 if version > 1 else 0
     while start < len(lines) and (lines[start].lstrip().startswith('#') or not lines[start].strip()):
         start += 1
@@ -81,13 +88,13 @@ def read_marker_csv(csv_path, index_to_label, label_to_vertex):
                 label = row["label"].strip()
                 if not label:
                     raise ValueError("empty label")
-                if label in seen_labels:
+                if canonical_label(label) in seen_labels:
                     raise ValueError(f"duplicate label {label}")
-                seen_labels.add(label)
+                seen_labels.add(canonical_label(label))
                 if row["placed"] not in ("0", "1"):
                     raise ValueError("placed must be 0 or 1")
                 if row["placed"] == "0":
-                    skipped.append((label, "not placed"))
+                    skipped.append((canonical_label(label), "not placed"))
                     continue
                 vertex = int(row["vertex"])
                 weight = float(row["weight"])
@@ -149,26 +156,27 @@ def read_marker_csv(csv_path, index_to_label, label_to_vertex):
                 if 'guided_scenario' in metadata:
                     record['csv_base_weight'] = weight
                 if 'face_origins' in metadata or 'face_origin_policy' in metadata:
-                    origins = metadata.get('face_origins',{})
+                    origins = face_origins
                     if not isinstance(origins,dict):
                         raise ValueError('Face origins must be an object keyed by marker label')
-                    if label in origins:
-                        record['face_origin']=origin.validate_receipt(origins[label],record)
+                    cl = canonical_label(label)
+                    if cl in origins:
+                        record['face_origin']=origin.validate_receipt(origins[cl],record)
                     if origin_policy and use_for_fit:
-                        if label not in origins:
+                        if cl not in origins:
                             raise ValueError('Active provenance policy requires a face receipt for each included marker')
                         kind=record['face_origin']['origin']
                         f=1. if kind=='original' else origin_policy[kind]['weight_factor']
-                        base=metadata['face_origin_base_weights'].get(label)
+                        base=face_base_weights.get(cl)
                         if f is None or type(base) not in (int,float) or not 0<base<=1 or weight!=base*f:
                             raise ValueError('CSV weight differs from the configured origin factor')
                         record.update(weight_before_origin_factor=base,origin_weight_factor=f)
                 records[label] = record
             if not use_for_fit:
-                skipped.append((label, 'documentation only (use_for_fit=0)'))
+                skipped.append((canonical_label(label), 'documentation only (use_for_fit=0)'))
                 continue
             seen_vertices.add(vertex)
-            targets.append(MarkerTarget(label, vertex, xyz, weight))
+            targets.append(MarkerTarget(canonical_label(label), vertex, xyz, weight))
         except (TypeError, KeyError, ValueError) as exc:
             raise ValueError(f"CSV data row {line_number}: {exc}") from exc
     metadata["bone_positions_mm"] = bones
@@ -176,6 +184,14 @@ def read_marker_csv(csv_path, index_to_label, label_to_vertex):
     if 'workflow' in metadata:
         from .workflow import validate_exchange
         validate_exchange(metadata, parsed, records)
+    # Legacy aliases are resolved only after the stored digests have been checked.
+    bones = canonicalize_keys(bones)
+    records = canonicalize_keys(records)
+    metadata["bone_positions_mm"] = bones
+    metadata["marker_records"] = records
+    for key in ('face_origins', 'face_origin_base_weights'):
+        if isinstance(metadata.get(key), dict):
+            metadata[key] = canonicalize_keys(metadata[key])
     from .marker_audit import require_unique_landmarks, audit_landmarks
     labels, vertices = [t.label for t in targets], [t.vertex for t in targets]
     require_unique_landmarks(labels, vertices, [t.xyz for t in targets])

@@ -14,6 +14,8 @@ import math
 from pathlib import Path
 import re
 
+from .catalog import canonicalize_keys
+
 DATA_DIR = Path(__file__).resolve().parent / 'data' / 'tissue'
 CSV_MAGIC = '# gnm-tissue-table-csv v1'
 ROW_DEFAULTS = dict(estimator=None, sd_mm=None, p10_mm=None, p90_mm=None,
@@ -114,6 +116,8 @@ def validate_table(document: dict) -> tuple[dict, tuple[str, ...]]:
     schema = _json((DATA_DIR / 'schema.json').read_text(encoding='utf-8'))
     _validate(document, schema, schema)
     result = copy.deepcopy(document)
+    # Legacy marker aliases resolve to catalog IDs; regions are not marker labels.
+    result['landmarks'] = canonicalize_keys(result['landmarks'])
     warnings = []
     for key in ('citation', 'doi', 'measurement_method', 'posture', 'sex', 'age_range_years', 'ancestry_label', 'n'):
         if result[key] is None:
