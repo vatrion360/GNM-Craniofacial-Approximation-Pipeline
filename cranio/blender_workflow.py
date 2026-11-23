@@ -1,0 +1,695 @@
+"""Scene adapter, manual input operators, diagnostics and reviewed case export."""
+import csv
+import json
+import os
+from pathlib import Path
+import tempfile
+import time
+from zipfile import ZipFile, ZIP_DEFLATED
+
+import bpy
+import numpy as np
+from bpy.props import (BoolProperty, EnumProperty, FloatProperty, FloatVectorProperty,
+                       IntProperty, PointerProperty, StringProperty)
+from bpy.types import Operator, PropertyGroup
+from mathutils import Matrix, Vector
+from mathutils.bvhtree import BVHTree
+
+from . import blender_mapping, blender_marker_normals, blender_placement, blender_postfit, blender_sources, donor_fit, workflow
+from .backend.gnm_backend import OFFICIAL_V3_SHA256
+from . import blender_export_paths
+from .export import atomic_text, export_obj, export_heatmap_ply
+from .validation import sha256_file
+
+
+addon = None
+_batch = False
+_preview_key = None
+
+
+def selected(scene):
+    idx = scene.gnm_marker_active_index
+    return scene.gnm_markers[idx] if 0 <= idx < len(scene.gnm_markers) else None
+
+
+def surface_axis(item):
+    if item.is_placed:
+        bone = item.bone_empty
+        record = blender_marker_normals.receipt(bone.get('gnm_normal_record', '{}'))
+        fallback = bone.get('gnm_workflow_surface', bone.get('gnm_normal', (0, 0, 0)))
+        vector = blender_marker_normals.vector3(record.get('normal', fallback))
+        if vector is not None:
+            return vector.normalized()
+    return Vector((0, 0, 0))
+
+
+def normal_key(item, surface=None):
+    if not item.is_placed:
+        return ''
+    return workflow.digest([list(item.bone_empty.matrix_world.translation), list(surface_axis(item) if surface is None else surface),
+                            item.bone_empty.get('gnm_normal_record', '')])
+
+
+def apply_target(item):
+    if not item.is_placed or not item.is_property_set('wf_depth') or item.wf_direction == 'NONE':
+        return
+    axis = surface_axis(item) if item.wf_direction == 'NORMAL' else Vector(item.wf_vector)
+    if axis.length < 1e-8:
+        return
+    # Retain a legacy/manual normal before set_direction writes the chosen axis.
+    if 'gnm_normal_record' not in item.bone_empty and 'gnm_workflow_surface' not in item.bone_empty:
+        item.bone_empty['gnm_workflow_surface'] = list(surface_axis(item))
+    item.tissue_depth_mm = item.wf_depth
+    blender_marker_normals.set_direction(item, axis, item.id_data.gnm_settings.peg_thickness_mm)
+    item.bone_empty['gnm_manual_anchor'] = list(item.bone_empty.matrix_world.translation)
+    item.bone_empty['gnm_manual_target'] = list(item.target_empty.matrix_world.translation)
+
+
+def _edit(item, context):
+    if not _batch and context and item.is_placed:
+        apply_target(item)
+        update_colour(item, context)
+
+
+def marker_colour(status):
+    return {
+        'Unplaced': (.45, .48, .53, .6),
+        'Excluded': (.32, .43, .60, .7),
+        'Checking placement source': (1., .62, .12, .8),
+        'Missing values': (1., .62, .12, .8),
+        'Ready': (.25, .85, .35, .8),
+    }.get(status, (.95, .32, .22, .8))
+
+
+def paint_marker(item, row):
+    scene = item.id_data
+    colour = marker_colour(workflow.marker_status(row))
+    ghost = (scene.objects.get(addon._case_name(addon.GNM_GHOST_PREFIX + item.label, scene))
+             if scene.gnm_settings.case_id else None)
+    for obj in (item.bone_empty, item.target_empty, item.peg_object, ghost):
+        if obj and any(abs(a-b) > 1e-6 for a, b in zip(obj.color, colour)):
+            obj.color = colour
+
+
+def update_colour(item, context):
+    if not _batch and addon is not None and context:
+        paint_marker(item, marker_state(item.id_data, item))
+
+
+def sync_colours(scene, hashes, rows=None):
+    for item in scene.gnm_markers:
+        paint_marker(item, rows[item.label] if rows is not None else marker_state(scene, item, hashes))
+
+
+def marker_properties():
+    return dict(
+        wf_depth=FloatProperty(name='Manual depth (mm)', min=0., update=_edit,
+            description='Distance from the bone marker to the skin target along the chosen direction'),
+        wf_direction=EnumProperty(name='Direction', items=[('NONE', 'Choose direction', ''),
+            ('NORMAL', 'Surface normal', 'Place the target along the local perpendicular to the bone surface'),
+            ('VECTOR', 'World vector', 'Place the target along the supplied Blender world direction')], update=_edit),
+        wf_vector=FloatVectorProperty(name='World direction', size=3, update=_edit,
+            description='Enter a nonzero XYZ vector in Blender world axes. Depth sets the length'),
+        wf_sigma_n=FloatProperty(name='Normal σ (mm)', min=0., update=update_colour,
+            description='Positive uncertainty scale for error perpendicular to the local bone surface'),
+        wf_sigma_t=FloatProperty(name='Tangent σ (mm)', min=0., update=update_colour,
+            description='Positive uncertainty scale shared by the two directions in the local tangent plane'),
+        wf_source=StringProperty(name='Value source', update=update_colour),
+        wf_note=StringProperty(name='Value note', update=update_colour),
+        wf_kind=EnumProperty(name='Landmark type', description='How the protocol locates this point on the bone',
+            items=[('NONE', 'Choose type', ''),
+                   ('I', 'I · Anatomical junction', 'A meeting of anatomical structures, such as a suture intersection'),
+                   ('II', 'II · Local curvature', 'A point located by local shape, such as the tip of a cusp'),
+                   ('III', 'III · Relative position', 'A point located relative to a reference, such as an endpoint of maximum width')],
+            update=update_colour),
+        wf_constraint=EnumProperty(name='Constraint', items=[
+            ('FULL', 'Full 3D', 'Fit the skin to the target along the normal and in the tangent plane'),
+            ('NORMAL', 'Normal only', 'Fit the signed position along the normal. Tangential movement is free at this marker'),
+            ('MINIMUM', 'Minimum along normal', 'Penalize only a shortfall along the normal. The skin may extend beyond the target')]),
+        wf_normal_review=StringProperty(options={'HIDDEN'}, update=update_colour),
+        wf_exclusion=StringProperty(name='Exclusion reason'))
+
+
+class GNMWorkflow(PropertyGroup):
+    step: IntProperty(name='Step', min=1, max=8, default=1)
+    expert: BoolProperty(name='Expert')
+    modality: StringProperty(name='Scan modality')
+    age_range: StringProperty(name='Declared age interval')
+    sex_range: StringProperty(name='Declared sex assessment')
+    donor_id: StringProperty(name='Donor ID', default='GNM Head v3')
+    donor_hash: StringProperty(name='Expected donor SHA-256', default=OFFICIAL_V3_SHA256)
+    verified_path: StringProperty()
+    verified_map_path: StringProperty()
+    verified_vertices: StringProperty(default='{}', options={'HIDDEN'})
+    topology_hash: StringProperty(name='Topology SHA-256')
+    known_mm: FloatProperty(name='Known length (mm)', min=0.)
+    tolerance_mm: FloatProperty(name='Length tolerance (mm)', min=0., default=0.5)
+    length_a: PointerProperty(name='Measurement endpoint A', type=bpy.types.Object)
+    length_b: PointerProperty(name='Measurement endpoint B', type=bpy.types.Object)
+    laterality: BoolProperty(name='Reviewed anatomical left and right')
+    protect: BoolProperty(name='Protect eye, lip and mouth regions', default=True)
+    exact_tips: BoolProperty(name='Fit skin to marker tips', default=True,
+        description='Manual donor: meet full 3D targets exactly and enforce normal-only and minimum constraints along the normal')
+    radius_mm: FloatProperty(name='RBF radius (mm)', min=0.1, default=35.)
+    field_sigma_mm: FloatProperty(name='RBF field scale (mm)', min=0.01, default=10.)
+    k_sigma: FloatProperty(name='Residual limit (σ)', min=0.1, default=3.)
+    preview: BoolProperty(name='Live donor preview', default=True)
+    preview_status: StringProperty(options={'SKIP_SAVE'})
+    preview_pairs: StringProperty(options={'SKIP_SAVE'})
+    preview_protection: StringProperty(options={'SKIP_SAVE'})
+    preview_object: PointerProperty(type=bpy.types.Object)
+    diagnostic: StringProperty(options={'HIDDEN'})
+    acknowledgement: StringProperty(name='Reason for accepting findings')
+    accepted_report: StringProperty(options={'HIDDEN'})
+    reviewer: StringProperty(name='Second reviewer ID')
+    reviewed_inputs: StringProperty(options={'HIDDEN'})
+    export_key: StringProperty(options={'HIDDEN'})
+    expand_issues: BoolProperty(name='Show all affected markers')
+
+
+def values(item):
+    vector = item.wf_vector
+    return dict(depth=item.wf_depth if item.is_property_set('wf_depth') else None,
+                direction='' if item.wf_direction == 'NONE' else item.wf_direction,
+                dx=vector[0], dy=vector[1], dz=vector[2],
+                sigma_n=item.wf_sigma_n or None, sigma_t=item.wf_sigma_t or None,
+                source=item.wf_source, note=item.wf_note)
+
+
+def marker_state(scene, item, hashes=None):
+    row = values(item)
+    vertex = addon._resolve_vertex(item)
+    if vertex is None and item.gnm_vertex_override >= 0:
+        vertex = item.gnm_vertex_override
+    surface = surface_axis(item)
+    axis = surface if row['direction'] == 'NORMAL' else Vector(item.wf_vector).normalized()
+    placed = item.is_placed
+    bone = item.bone_empty.matrix_world.translation if placed else None
+    target = item.target_empty.matrix_world.translation if placed else None
+    included, weight, reason = addon._marker_terms(scene, item)
+    issue = (blender_placement.placement_issue(item, hashes if hashes is not None else blender_placement.source_hashes(scene))
+             if placed and included else '')
+    return dict(row, vertex=vertex, included=included, weight=float(weight),
+                placement_issue=issue,
+                placement_sha256=item.bone_empty.get('gnm_source_sha256_at_placement', '') if placed else '',
+                exclusion=item.wf_exclusion or (reason if item.use_for_fit and not included else ''),
+                mapping_reviewed=item.mapping_reviewed, mapping_receipt=item.mapping_receipt,
+                normal_reviewed=bool(placed and not issue and
+                item.wf_normal_review == normal_key(item, surface) and surface.length > 0.9),
+                kind='' if item.wf_kind == 'NONE' else item.wf_kind, constraint=item.wf_constraint,
+                placement_note=item.marker_notes, bone_status=item.bone_status,
+                bone_source_id=item.bone_empty.get('gnm_bone_source_id', '') if placed else '',
+                placed=placed, bone=list(bone) if placed else None, target=list(target) if placed else None,
+                axis=list(axis), normal=list(surface), target_consistent=bool(placed and row['depth'] is not None
+                and axis.length > .9 and (target - bone - axis * row['depth']).length <= .05))
+
+
+def snapshot(scene, *, verify_placements=False, verify_donor=False):
+    w, settings = scene.workflow, scene.gnm_settings
+    case = {key: getattr(settings, key) if hasattr(settings, key) else getattr(w, key)
+            for key, _ in workflow.CASE_FIELDS}
+    case.update(notes=settings.case_notes, cranial_modification=settings.cranial_modification)
+    registered = {r.source_object for r in scene.gnm_bone_sources if r.source_object
+                  and r.source_object.name in scene.objects}
+    sources = {r.source_object for r in scene.gnm_bone_sources if r.enabled and r.source_object in registered}
+    regions = {r.result_object for r in scene.gnm_restoration_regions if r.enabled}
+    missing = [obj.name for obj in scene.objects if
+               (obj.get('gnm_acquisition_sha256') and obj not in registered) or
+               (obj.get('gnm_region_patch') and obj not in regions)]
+    for region in scene.gnm_restoration_regions:
+        if region.enabled and region.action != 'DONOR' and region.source_object not in sources:
+            missing.append(region.name)
+    if any(r.enabled and r.source_object not in sources for r in scene.gnm_bone_sources):
+        missing.append('Missing bone source')
+    endpoints = [obj for obj in (w.length_a, w.length_b) if obj and obj.name in scene.objects]
+    measured = ((endpoints[0].matrix_world.translation - endpoints[1].matrix_world.translation).length
+                if len(endpoints) == 2 else None)
+    verified = bool(w.verified_path and w.donor_hash == OFFICIAL_V3_SHA256 and
+                    bpy.path.abspath(scene.gnm_live.npz_path) == w.verified_path and
+                    scene.gnm_live.json_path == w.verified_map_path and w.topology_hash)
+    if verified:
+        donor = scene.objects.get(addon._case_name(addon.GNM_MESH_NAME, scene))
+        verified = blender_mapping.topology_matches(donor, w.topology_hash, force=verify_donor or verify_placements)
+    skull = dict(metric=addon._is_mm_scene(scene), measured_mm=measured, known_mm=w.known_mm,
+                 tolerance_mm=w.tolerance_mm, laterality=w.laterality, unregistered=sorted(missing),
+                 sources=sorted((r.uid, r.source_object.name, r.flip_normals, r.normals_reviewed,
+                                 list(sum((list(v) for v in r.source_object.matrix_world), [])))
+                                for r in scene.gnm_bone_sources if r.enabled and r.source_object in sources))
+    diag = json.loads(w.diagnostic) if w.diagnostic else None
+    hashes = blender_placement.source_hashes(scene, force=verify_placements)
+    if getattr(scene, 'gnm_donor_distances', None):
+        distances = addon._core_module('blender_craniometry').distance_rows(scene, hashes)
+        if distances:
+            skull['donor_distances'] = distances
+    return dict(schema=1, method='manual_donor', step=w.step, case=case, skull=skull,
+                donor_verified=verified, topology_hash=w.topology_hash,
+                markers={m.label: marker_state(scene, m, hashes) for m in scene.gnm_markers},
+                settings=dict(donor_revision=(workflow.EXACT_DONOR_REVISION if w.exact_tips else
+                                              workflow.DISTANCE_DONOR_REVISION if 'donor_distances' in skull
+                                              else workflow.DONOR_REVISION), diagnostic_revision=3, placement_revision=1,
+                              correspondence_revision=1,
+                              **{k: getattr(w, k) for k in ('protect', 'radius_mm', 'field_sigma_mm', 'k_sigma')}),
+                diagnostic=diag, acknowledgement=w.acknowledgement, accepted_report=w.accepted_report,
+                reviewer=w.reviewer, reviewed_inputs=w.reviewed_inputs)
+
+
+def toggle_review(scene, action):
+    w, item = scene.workflow, selected(scene)
+    if action == 'NORMAL':
+        if not item or not item.is_placed or surface_axis(item).length < .9:
+            raise ValueError('Place the selected marker before reviewing its normal')
+        issue = blender_placement.placement_issue(item, blender_placement.source_hashes(scene, force=True))
+        if issue:
+            raise ValueError(f'{item.label}: {issue}')
+        item.wf_normal_review = normal_key(item)
+    elif action == 'ACCEPT':
+        if not w.acknowledgement.strip() or not w.diagnostic:
+            raise ValueError('Enter a reason and run diagnostics')
+        report = json.loads(w.diagnostic)
+        if any(finding.get('blocking') for finding in report['findings']):
+            raise ValueError('Resolve protected target conflicts in step 6')
+        w.accepted_report = workflow.digest(report)
+    elif action == 'REVIEWER':
+        state = snapshot(scene, verify_placements=True)
+        workflow.require_ready(state)
+        if not w.reviewer.strip() or w.reviewer.strip() == scene.gnm_settings.observer_id.strip():
+            raise ValueError('Enter a distinct second reviewer ID')
+        w.reviewed_inputs = workflow.digest([w.reviewer, state['diagnostic'], w.acknowledgement])
+
+
+def assign_values(item, row):
+    if row['depth'] is None:
+        item.property_unset('wf_depth')
+    else:
+        item.wf_depth = row['depth']
+    item.wf_direction = row['direction'] or 'NONE'
+    item.wf_vector = tuple(row[k] or 0. for k in ('dx', 'dy', 'dz'))
+    item.wf_sigma_n, item.wf_sigma_t = row['sigma_n'] or 0., row['sigma_t'] or 0.
+    item.wf_source, item.wf_note = row['source'], row['note']
+
+
+def set_rows(scene, rows):
+    global _batch
+    items = {m.label: m for m in scene.gnm_markers}
+    for label in rows:
+        item = items[label]
+        for obj in (item.target_empty, item.peg_object):
+            if obj and (obj.constraints or obj.parent or obj.animation_data):
+                raise ValueError(f'{label}: detach constrained marker geometry before importing')
+    _batch = True
+    try:
+        for label, row in rows.items():
+            assign_values(items[label], row)
+            apply_target(items[label])
+    finally:
+        _batch = False
+    for label in rows:
+        update_colour(items[label], bpy.context)
+
+
+class GNM_OT_workflow_values(Operator):
+    bl_idname = 'gnm.workflow_values'
+    bl_label = 'Marker values CSV'
+    bl_options = {'REGISTER', 'UNDO'}
+    filepath: StringProperty(subtype='FILE_PATH', default='marker_values.csv')
+    importing: BoolProperty()
+    check_existing: BoolProperty(default=True, options={'HIDDEN'})
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {'RUNNING_MODAL'}
+
+    def execute(self, context):
+        scene = context.scene
+        try:
+            if self.importing:
+                with open(self.filepath, encoding='utf-8-sig', newline='') as stream:
+                    rows = workflow.read_values(stream, {m.label for m in scene.gnm_markers})
+                set_rows(scene, rows)
+            else:
+                with atomic_text(self.filepath) as stream:
+                    writer = csv.DictWriter(stream, ('label', *workflow.VALUE_FIELDS), lineterminator='\n')
+                    writer.writeheader()
+                    writer.writerows(dict(label=m.label, **values(m)) for m in scene.gnm_markers)
+        except (ValueError, OSError, csv.Error) as exc:
+            self.report({'ERROR'}, str(exc))
+            return {'CANCELLED'}
+        return {'FINISHED'}
+
+
+def loaded_model(scene):
+    if (addon._LIVE.model is None or addon._LIVE.case_token != addon._case_token(scene)
+            or not scene.workflow.verified_path or scene.workflow.verified_path != bpy.path.abspath(scene.gnm_live.npz_path)):
+        raise ValueError('Load the GNM model for this scene')
+    return addon._LIVE.model
+
+
+def show_result(scene, model, vertices):
+    w = scene.workflow
+    obj = w.preview_object
+    if not obj or obj.name not in scene.objects:
+        mesh = bpy.data.meshes.new('GNM donor preview')
+        mesh.from_pydata(vertices.tolist(), [], model.triangles.tolist())
+        obj = bpy.data.objects.new('GNM donor preview', mesh)
+        obj['gnm_generated'] = True
+        addon._gnm_collection().objects.link(obj)
+        w.preview_object = obj
+        addon._sync_gnm_to_right_local_view(bpy.context)
+    obj.data.vertices.foreach_set('co', np.asarray(vertices, dtype=np.float32).ravel())
+    obj.data.update()
+    obj.matrix_world = Matrix.Identity(4)
+    obj.hide_set(False)
+    donor = scene.objects.get(addon._case_name(addon.GNM_MESH_NAME, scene))
+    if donor and not donor.hide_get():
+        donor.hide_set(True)
+        donor['gnm_hidden_for_donor_preview'] = True
+    addon._update_ghosts_from_fit(scene, vertices, 1., np.eye(3), np.zeros(3))
+    return obj
+
+
+def hide_preview(scene):
+    obj = scene.workflow.preview_object
+    if obj and obj.name in bpy.context.view_layer.objects and not obj.hide_get():
+        obj.hide_set(True)
+    if scene.gnm_settings.case_id:
+        donor = scene.objects.get(addon._case_name(addon.GNM_MESH_NAME, scene))
+        if donor and donor.get('gnm_hidden_for_donor_preview') and donor.name in bpy.context.view_layer.objects:
+            donor.hide_set(False)
+            del donor['gnm_hidden_for_donor_preview']
+            if addon._LIVE.model and not scene.gnm_live.live_active:
+                addon._ensure_ghosts(bpy.context)
+
+
+def preview_tick():
+    global _preview_key
+    scene = bpy.context.scene
+    if scene is None or not hasattr(scene, 'workflow'):
+        return .5
+    w = scene.workflow
+    if w.verified_path and scene.gnm_settings.case_id:
+        donor = scene.objects.get(addon._case_name(addon.GNM_MESH_NAME, scene))
+        blender_mapping.topology_matches(donor, w.topology_hash, refresh=True)
+    hashes = blender_placement.source_hashes(scene, refresh=True)
+    if not w.preview or w.step not in (4, 5, 6) or scene.gnm_live.live_active:
+        sync_colours(scene, hashes)
+        if w.preview_object and ((not w.preview and w.step in (4, 5, 6)) or w.step <= 3 or scene.gnm_live.live_active):
+            hide_preview(scene)
+        _preview_key = None
+        return .35
+    key = None
+    try:
+        for item in scene.gnm_markers:
+            if item.is_placed and 'gnm_manual_anchor' in item.bone_empty:
+                bone = item.bone_empty
+                moved = (bone.matrix_world.translation - Vector(bone['gnm_manual_anchor'])).length > 1e-5
+                unchanged_target = (item.target_empty.matrix_world.translation - Vector(bone['gnm_manual_target'])).length < 1e-5
+                if moved and unchanged_target:
+                    apply_target(item)
+        state = snapshot(scene)
+        sync_colours(scene, hashes, state['markers'])
+        model = loaded_model(scene)
+        if not state['donor_verified']:
+            raise ValueError('Load and verify the GNM donor')
+        for label, row in state['markers'].items():
+            if row['included'] and row['placed'] and not row['mapping_reviewed']:
+                raise ValueError(f'{label}: Review skin correspondence')
+            if row['placement_issue']:
+                raise ValueError(f"{label}: {row['placement_issue']}")
+        key = (scene.as_pointer(), workflow.input_digest(state))
+        if key != _preview_key:
+            _preview_key = key
+            addon._refresh_ghosts(scene, colours_synced=True)
+            start = time.perf_counter()
+            vertices, _, report = donor_fit.deform(model, state)
+            show_result(scene, model, vertices)
+            w.preview_pairs = json.dumps(report['pairs'])
+            w.preview_protection = json.dumps({'inputs': key[1], 'markers': report['protected_markers']})
+            w.preview_status = f'{(time.perf_counter() - start) * 1000:.0f} ms'
+    except (ValueError, RuntimeError, np.linalg.LinAlgError) as exc:
+        # Retry when a stale placement recovers, but do not repeatedly solve
+        # identical validly placed inputs that the numerical solver rejected.
+        _preview_key = key
+        if w.preview_object:
+            hide_preview(scene)
+        if w.preview_pairs:
+            w.preview_pairs = ''
+        if w.preview_protection:
+            w.preview_protection = ''
+        if w.preview_status != str(exc):
+            w.preview_status = str(exc)
+    return .08
+
+
+def geometry_receipt(scene):
+    manifest = addon._source_manifest(scene, bpy.context.evaluated_depsgraph_get())
+    return {r['id']: r['geometry_sha256'] for r in manifest}
+
+
+def exterior_clearance(scene, skin):
+    """Assign each exterior vertex to its nearest enabled observed source before using its normal."""
+    graph = bpy.context.evaluated_depsgraph_get()
+    minimum = np.full(len(skin), np.inf)
+    owner = np.full(len(skin), -1, dtype=int)
+    signed = np.full(len(skin), np.nan)
+    hashes = {}
+    sources = []
+    for source_index, row in enumerate(addon._bone_sources(scene)):
+        points, triangles, sha, _ = blender_sources.source_geometry(row.source_object, graph, row.flip_normals)
+        hashes[row.uid] = sha
+        sources.append(dict(id=row.uid, name=row.source_object.name, anatomy=row.anatomy,
+                            normals_reviewed=row.normals_reviewed))
+        tree = BVHTree.FromPolygons(points.tolist(), triangles.tolist(), all_triangles=True)
+        for index, point in enumerate(skin):
+            closest, normal, _, distance = tree.find_nearest(point)
+            if closest is None:
+                continue
+            # For coincident fragments, an unreviewed normal must not acquire a
+            # sign merely because its source happened to be registered second.
+            if distance < minimum[index] or (distance == minimum[index] and not row.normals_reviewed):
+                minimum[index] = distance
+                owner[index] = source_index
+                signed[index] = (Vector(point) - closest).dot(normal) if row.normals_reviewed and normal.length_squared else np.nan
+    tested = np.isfinite(signed)
+    negative = signed < -.05
+    for index, source in enumerate(sources):
+        assigned = owner == index
+        source.update(nearest_vertices=int(assigned.sum()), tested_vertices=int((assigned & tested).sum()),
+                      negative_vertices=int((assigned & negative).sum()))
+    tested_count = int(tested.sum())
+    status = 'not_assessed' if not tested_count else 'assessed'
+    if tested_count and (tested_count != len(skin) or any(not s['normals_reviewed'] for s in sources)):
+        status = 'partial'
+    return dict(status=status, surface='skin_exterior', exterior_vertices=len(skin), tested_vertices=tested_count,
+                negative_vertices=int(negative.sum()) if tested_count else None, tolerance_mm=.05, sources=sources,
+                method='Signed local distance to the nearest enabled observed bone surface',
+                interpretation='Vertex counts describe the distance queries. Anatomical coverage and solid containment are unverified.'), hashes
+
+
+def diagnose(scene):
+    state = snapshot(scene, verify_placements=True)
+    workflow.require_ready(state, through=6)
+    model = loaded_model(scene)
+    donor = scene.objects.get(addon._case_name(addon.GNM_MESH_NAME, scene))
+    if not donor or not np.array_equal(blender_postfit.topology(donor.data), model.triangles):
+        raise ValueError('GNM mesh topology differs from the loaded asset')
+    vertices, _, report = donor_fit.deform(model, state, diagnostic=True)
+    clearance, hashes = exterior_clearance(scene, vertices[model.group_mask('skin_exterior')])
+    for source in clearance['sources']:
+        if not source['normals_reviewed']:
+            report['findings'].append(dict(message=f"Review exterior normals: {source['name']}"))
+    if clearance['tested_vertices'] < clearance['exterior_vertices']:
+        report['findings'].append(dict(message='Bone clearance unassessed for part or all of the exterior skin'))
+    penetrations = clearance['negative_vertices']
+    report.update(inputs=workflow.input_digest(state), geometry=hashes,
+                  bone_clearance=clearance,
+                  tested_skin_vertices=clearance['tested_vertices'], negative_clearance_vertices=penetrations)
+    if penetrations:
+        report['findings'].append(dict(message=f'{penetrations} skin vertices behind nearest bone surface'))
+    if scene.gnm_live.live_active:
+        addon._stop_live()
+    show_result(scene, model, vertices)
+    scene.workflow.diagnostic = json.dumps(report, sort_keys=True, allow_nan=False)
+    return report
+
+
+def checked_state(scene):
+    state = snapshot(scene, verify_placements=True)
+    workflow.require_ready(state)
+    if state['diagnostic']['geometry'] != geometry_receipt(scene):
+        raise ValueError('Bone geometry changed. Run diagnostics again')
+    donor = scene.objects.get(addon._case_name(addon.GNM_MESH_NAME, scene))
+    if donor is None or not np.array_equal(blender_postfit.topology(donor.data), loaded_model(scene).triangles):
+        raise ValueError('Reload the verified donor topology')
+    state['second_reviewed'] = bool(state['reviewer'].strip() and state['reviewed_inputs'] ==
+        workflow.digest([state['reviewer'], state['diagnostic'], state['acknowledgement']]))
+    return state
+
+
+class GNM_OT_workflow_action(Operator):
+    bl_idname = 'gnm.workflow_action'
+    bl_label = 'Workflow action'
+    bl_options = {'REGISTER', 'UNDO'}
+    action: StringProperty()
+    step: IntProperty(min=1, max=8)
+    label: StringProperty()
+
+    @classmethod
+    def description(cls, context, properties):
+        if properties.action == 'GO':
+            title = bpy.app.translations.pgettext_iface(workflow.STEPS[properties.step - 1].title)
+            return f'{title} · {properties.label}' if properties.label else title
+        if properties.action == 'PAIR' and context:
+            item = selected(context.scene)
+            if item and item.wf_direction == 'VECTOR':
+                return bpy.app.translations.pgettext_iface(
+                    'Copy the same world vector to the partner. Check its direction on the opposite side')
+        return bpy.app.translations.pgettext_iface({
+            'NEXT': 'Next step', 'NORMAL': 'Review surface normal', 'ACCEPT': 'Accept listed findings',
+            'REVIEWER': 'Record second review', 'DIAGNOSE': 'Run donor diagnostics',
+            'PAIR': 'Copy values to partner', 'TARGET': 'Apply manual target'}.get(properties.action, 'Review'))
+
+    def execute(self, context):
+        scene = context.scene
+        try:
+            if self.action == 'GO':
+                scene.workflow.step = self.step
+                index = scene.gnm_markers.find(self.label)
+                if index >= 0:
+                    scene.gnm_marker_active_index = index
+                    obj = scene.gnm_markers[index].bone_empty
+                    if obj and obj.visible_get():
+                        context.view_layer.objects.active = obj
+                        obj.select_set(True)
+            elif self.action == 'BONE_POINT':
+                index = scene.gnm_cranial_points.find(self.label)
+                if index < 0:
+                    raise ValueError('Cranial point is missing')
+                scene.gnm_craniometry.active_point = index
+                scene.workflow.step = 2
+            elif self.action == 'MANUAL_PREVIEW':
+                if scene.gnm_live.live_active:
+                    addon._stop_live()
+                scene.workflow.preview = True
+                preview_tick()
+            elif self.action == 'NEXT':
+                step = scene.workflow.step
+                workflow.require_ready(snapshot(scene, verify_placements=step >= 4, verify_donor=step >= 3), through=step)
+                if scene.workflow.step == 8:
+                    result = bpy.ops.gnm.workflow_export('INVOKE_DEFAULT')
+                    return {'CANCELLED'} if 'CANCELLED' in result else {'FINISHED'}
+                scene.workflow.step += 1
+            elif self.action == 'DIAGNOSE':
+                diagnose(scene)
+            elif self.action == 'PAIR':
+                item = selected(scene)
+                pair = addon._pair_label(item.label) if item else None
+                if not pair or not scene.gnm_markers.get(pair):
+                    raise ValueError('Select a bilateral marker with a defined partner')
+                set_rows(scene, {pair: values(item)})
+            elif self.action == 'TARGET':
+                apply_target(selected(scene))
+            else:
+                toggle_review(scene, self.action)
+        except (ValueError, OSError, RuntimeError, np.linalg.LinAlgError) as exc:
+            self.report({'ERROR'}, str(exc))
+            return {'CANCELLED'}
+        return {'FINISHED'}
+
+
+class GNM_OT_workflow_export(Operator):
+    bl_idname = 'gnm.workflow_export'
+    bl_label = 'Export reviewed donor bundle'
+    filepath: StringProperty(subtype='FILE_PATH', default='gnm_case.zip')
+    check_existing: BoolProperty(default=True, options={'HIDDEN'})
+
+    def invoke(self, context, event):
+        try:
+            self.filepath = str(blender_export_paths.export_file(context.scene, self.filepath, 'gnm_case.zip'))
+        except (ValueError, OSError) as exc:
+            self.report({'ERROR'}, blender_export_paths.error_message(exc, self.filepath))
+            return {'CANCELLED'}
+        context.window_manager.fileselect_add(self)
+        return {'RUNNING_MODAL'}
+
+    def execute(self, context):
+        scene = context.scene
+        try:
+            state = checked_state(scene)
+            path = blender_export_paths.export_file(scene, self.filepath, 'gnm_case.zip')
+            model = loaded_model(scene)
+            vertices, magnitudes, _ = donor_fit.deform(model, state)
+            with tempfile.TemporaryDirectory(dir=path.parent) as directory:
+                folder = Path(directory)
+                addon._export_markers(scene, str(folder/'markers.csv'), workflow_state=state)
+                export_obj(folder/'face.obj', vertices, model.triangles)
+                export_heatmap_ply(folder/'displacement.ply', vertices, model.triangles, magnitudes)
+                (folder/'review.json').write_text(json.dumps(state, indent=2, ensure_ascii=False,
+                                                            allow_nan=False), encoding='utf8')
+                files = sorted(folder.iterdir())
+                checklist = dict(donor_revision=state['settings']['donor_revision'],
+                                 steps=[s.title for s in workflow.STEPS], reviewer=state['reviewer'],
+                                 second_reviewed=state['second_reviewed'],
+                                 accepted_findings=state['acknowledgement'],
+                                 bone_clearance_status=state['diagnostic']['bone_clearance']['status'],
+                                 self_contact_status=state['diagnostic']['self_contacts']['status'],
+                                 sha256={p.name: sha256_file(p) for p in files})
+                manifest = folder/'checklist.json'
+                manifest.write_text(json.dumps(checklist, indent=2, ensure_ascii=False), encoding='utf8')
+                archive = folder/'bundle.tmp'
+                with ZipFile(archive, 'w', ZIP_DEFLATED) as out:
+                    for p in [*files, manifest]:
+                        out.write(p, p.name)
+                os.replace(archive, path)
+            scene.workflow.export_key = workflow.digest(state['diagnostic'])
+        except (ValueError, OSError, RuntimeError, np.linalg.LinAlgError) as exc:
+            self.report({'ERROR'}, blender_export_paths.error_message(exc, self.filepath))
+            return {'CANCELLED'}
+        return {'FINISHED'}
+
+
+@bpy.app.handlers.persistent
+def geometry_changed(scene, graph):
+    blender_mapping.invalidate(graph)
+    blender_placement.invalidate(graph)
+    if not hasattr(scene, 'workflow') or not scene.workflow.diagnostic:
+        return
+    tracked = {r.source_object for r in scene.gnm_bone_sources if r.enabled and r.source_object}
+    tracked.update(obj.data for obj in list(tracked))
+    if any(update.is_updated_geometry and update.id.original in tracked for update in graph.updates):
+        scene.workflow.diagnostic = ''
+
+
+CLASSES = (GNMWorkflow, GNM_OT_workflow_values, GNM_OT_workflow_action, GNM_OT_workflow_export)
+
+
+def register(module):
+    global addon
+    from . import workflow_ui
+    addon = module
+    for cls in CLASSES:
+        bpy.utils.register_class(cls)
+    bpy.types.Scene.workflow = PointerProperty(type=GNMWorkflow)
+    workflow_ui.register()
+    bpy.app.handlers.depsgraph_update_post.append(geometry_changed)
+    for handlers in (bpy.app.handlers.load_post, bpy.app.handlers.undo_post, bpy.app.handlers.redo_post):
+        handlers.append(blender_placement.reset)
+        handlers.append(blender_mapping.reset)
+    bpy.app.timers.register(preview_tick, first_interval=.5, persistent=True)
+
+
+def unregister():
+    global addon, _preview_key
+    from . import workflow_ui
+    if bpy.app.timers.is_registered(preview_tick):
+        bpy.app.timers.unregister(preview_tick)
+    bpy.app.handlers.depsgraph_update_post.remove(geometry_changed)
+    for handlers in (bpy.app.handlers.load_post, bpy.app.handlers.undo_post, bpy.app.handlers.redo_post):
+        handlers.remove(blender_placement.reset)
+        handlers.remove(blender_mapping.reset)
+    blender_mapping.reset()
+    blender_placement.reset()
+    workflow_ui.unregister()
+    del bpy.types.Scene.workflow
+    for cls in reversed(CLASSES):
+        bpy.utils.unregister_class(cls)
+    addon, _preview_key = None, None

@@ -1,0 +1,178 @@
+00:03.828  render           | Saved: 'C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_\rapoarte și imagini\.gnm-captures-3m32galp\Craniu_șablon_test_front.png'
+00:03.859  render           | Saved: 'C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_\rapoarte și imagini\.gnm-captures-3m32galp\Craniu_șablon_test_3quarter.png'
+00:03.891  render           | Saved: 'C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_\rapoarte și imagini\.gnm-captures-3m32galp\Craniu_șablon_test_profile.png'
+D:\GNM20\GNM-Craniofacial-Approximation-Pipeline-release-t-final-5.1.0rc1\v21\tools\blender_profile_checks.py:39: RuntimeWarning: GNMSettings.profile_path: does not support blend relative "//" prefix
+  settings.profile_path = '//missing.json'
+BLENDER_TISSUE_SCHEMA_PASS
+BLENDER_TISSUE_DATA_PASS
+BLENDER_RULE_REGISTRY_PASS
+BLENDER_RULE_CONTRACTS_PASS
+BLENDER_RULE_COMPARISON_PASS
+Error: Mandible left: use a mandibular reference plane or confirm reviewed articulation with the cranium
+Info: 2 regions; 2 inferred faces; 0 faces near preserved surfaces. Inspect seams; originals retained.
+Info: 2 regions; 2 inferred faces; 0 faces near preserved surfaces. Inspect seams; originals retained.
+Error: Donor spans both sides of the plane. Select a one-sided vertex group or separate the fragments; preserve the other anatomy
+Info: 2 regions; 1 inferred faces; 0 faces near preserved surfaces. Inspect seams; originals retained.
+Info: Recentering complete: 12 objects moved by 7.87 mm (plane RMS error: 0.000 mm).
+BLENDER_MIXED_FRAGMENTS_PRESERVED_PASS
+Error: Classify bones and review mandibular articulation before dense fitting
+Info: 2 observed objects imported in mm. Review normals and articulation
+BLENDER_OBSERVED_SOURCES_TRANSFORMS_PROVENANCE_PASS
+Info: Preview snapshot. Local plane: 989 faces; change 16.5 deg
+Info: Applied. Local plane: 989 faces; change 16.5 deg
+Info: Applied. Face normal: 1 faces; change 0.0 deg
+Error: Source changed since placement; review and re-place this marker first
+Warning: Applied. Local plane: 989 faces; change 16.5 deg. Inferred bone: this is not observed surface evidence
+Warning: Preview snapshot. Local plane: 989 faces; change 16.5 deg. Inferred bone: this is not observed surface evidence
+GNM NORMAL CHECKS PASSED: placement, preview, reorientation, depth, parity, provenance
+Info: Exported 14 bone measurements: C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_\craniometry.json
+Info: Placed 3 missing step 4 markers. 
+Info: Placed 0 missing step 4 markers. 
+BLENDER_CRANIOMETRY_PASS: 22 points, 14 chords, controls, units, missing/inferred/stale, CSV parity
+Error: po_R: supply documented definition_text before confirming this reference
+Error: po_R: supply documented definition_source before confirming this reference
+Error: Extended references do not create new skin markers. Use the existing marker list when a catalogued counterpart is available.
+Error: This reference can link only its catalogued existing marker; otherwise place it as a separate bone reference
+Error: Extended references do not create new skin markers. Use the existing marker list when a catalogued counterpart is available.
+Info: Exported 14 bone measurements: C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_\extended-references.json
+BLENDER_EXTENDED_REFERENCES_PASS: opt-in 34, unchanged 48 skin catalogue, definition gates, reuse, CSV/JSON
+Info: Exported 14 bone measurements: C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_\frame-bones.json
+Info: Session report saved: C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_\rapoarte și imagini\raport.txt
+Error: Access denied: C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_\rapoarte și imagini\raport.txt. Choose a writable export folder or close the destination file if it is open.
+Info: 3 captures saved in C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_\rapoarte și imagini (front/three-quarter/profile).
+Error: C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_\rapoarte și imagini: Access denied: C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_\rapoarte și imagini\Craniu_șablon_test_profile.png. Choose a writable export folder or close the destination file if it is open.
+Error: Reference frame missing/stale: recompute after reviewing references and configuration
+Error: C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_: Synthetic render failure
+BLENDER_REFERENCE_FRAME_PASS: geometry, review, stale sources/config, CSV/JSON, capture camera roll
+BLENDER_STEP8_FILES_PASS: report, locked destination, unsaved scene and three rendered PNGs
+Error: Confirm mandibular articulation in the scene before using a reviewed mandibular protocol
+Error: Output exists: C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_\skull_features.json. Choose another output or use --overwrite
+BLENDER_FEATURES_PASS: 22/34/38 opt-in, review, pose gate, partial anatomy, safe export, unchanged geometry
+Error: Output exists: C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_\rule-snapshot.json. Choose another output or use --overwrite
+Error: Use metric scene scale 0.001 for world-mm measurements
+Error: Select the original neutral fit, not a presentation copy
+Error: Use an Object-mode neutral mesh without modifiers, shape keys, animation, constraints or parent
+Error: Fit metadata does not match the selected model
+Error: Mapping model_sha256 does not match model
+Error: An output would overwrite an input: C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_\rule-map.json
+BLENDER_RULE_PANEL_PASS: catalogue, snapshot parity, world mm, review gates, no redraw I/O, safe export
+BLENDER_PROFILE_OPTIONS_PASS
+Info: Session report generated - see Text Editor > GNM_Session_Report.
+Error: Output exists: C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_\mandible-session.json. Choose another output or use --overwrite
+BLENDER_ARTICULATION_PASS: fragments, cancel/apply, record, stale gates, rollback, BVH overlap/containment
+Error: Output exists: C:\Users\Admin\AppData\Local\Temp\tmp1kakfsz_\sensitivity.json. Choose another output or use --overwrite
+Error: Review baseline mandibular articulation before sensitivity analysis
+BLENDER_SENSITIVITY_PASS: template, ranges, missing thresholds, review gate, unchanged scene, safe export
+BLENDER_CRANIOMETRY_DIAGNOSTICS_PASS: endpoint RNA controls, both blockers, no geometry reads or metadata changes
+BLENDER_PREVIEW_RESPONSIVENESS_PASS: redraw, debounce, latest edit, disabled controls, hash, stop
+Info: Updated 2 depths; current values are shown in the marker list. Undo restores the edit.
+BLENDER_MARKER_DEPTH_ADJUSTMENT_PASS
+Warning: Tissue posture comparison unavailable: case and/or table posture is unknown; no posture inferred or correction applied.
+BLENDER_TISSUE_APPLICATION_PASS
+Warning: Tissue posture mismatch: case label 'supine', table label 'upright'. Review source applicability; no posture correction applied.
+Info: Replaced 1 selected depths
+Warning: Soft-tissue ageing is not modelled. No age parameter is inferred for GNM. Age-range overlap alone does not establish table applicability or accuracy; no table is selected and no target or fit is changed by this audit.
+Warning: Age assessment: outside_reported_range; review case estimate and tissue-table source. No age correction applied.; Soft-tissue ageing is not modelled. No age parameter is inferred for GNM. Age-range overlap alone does not establish table applicability or accuracy; no table is selected and no target or fit is changed by this audit.
+Error: Age case document must contain age_at_death_estimate
+BLENDER_AGE_CONTEXT_PASS
+BLENDER_TISSUE_CONTEXT_PASS
+BLENDER_UNCERTAINTY_NUMPY_PASS
+BLENDER_UNCERTAINTY_SUMMARY_PASS
+BLENDER_LINEAR_COVARIANCE_PASS
+BLENDER_CALIBRATION_NUMPY_PASS
+Info: Added 27; 27 markers. Existing case data preserved.
+Info: Added 21; 48 markers. Existing case data preserved.
+Info: Added 0; 48 markers. Existing case data preserved.
+Info: Added 32; 32 markers. Existing case data preserved.
+Error: Review correspondences or pick model vertices before export
+Info: 1 manual picks saved to reviewed-map.json (.bak backup).
+BLENDER_REVIEWED_MAP_CASE_ISOLATION_PASS
+BLENDER_ICP_COVERAGE_SCORE_PASS
+Info: Session report generated - see Text Editor > GNM_Session_Report.
+BLENDER_ATOMIC_MARKER_EXPORT_PASS
+Info: Updated 32 Table 2 sites; review study applicability and placement direction.
+BLENDER_DUPLICATE_AND_LAMBDA_PASS
+Info: GNM model loaded: loaded (17821v, 0.7s, JSON:21)
+BLENDER_HEAD_ONLY_LIVE_PASS
+BLENDER_SHARED_FIT_TIMER_STALE_RESULT_PASS
+Error: gnm_reconstruct.py is not a Python executable. On Windows select .venv/Scripts/python.exe; put no script or command arguments in this field.
+BLENDER_BAD_INTERPRETER_PREVENTED
+Info: Python 3.12.5, 64-bit; numpy/scipy/trimesh OK
+BLENDER_HEAD_ONLY_EXTERNAL_PASS
+Info: Created dental sites template: dental-sites.json
+Info: Measured 0 of 12 dental sites. Text Editor: GNM_Dental_Comparison
+Warning: Cannot complete dental comparison step: Dental output exists; choose a new file
+BLENDER_DENTAL_SAVED_FIT_PASS
+Error: Cannot export: Select both an uncertainty JSON and an explicit prior scenario
+Error: Cannot export: gnm_reconstruct.py is not a Python executable. On Windows select .venv/Scripts/python.exe; put no script or command arguments in this field.
+BLENDER_EXPLICIT_CHECK_POLICY_PASS
+BLENDER_DECLARED_VALIDITY_DOMAIN_BANNER_PASS
+Error: Cannot export: Select scientific or illustrative export explicitly
+BLENDER_GATED_SAVED_FIT_EXPORT_PASS
+BLENDER_SAVED_FIT_CONSISTENCY_PASS
+BLENDER_APPROXIMATION_RECORD_EXPORT_CANCEL_LIFECYCLE_PASS
+BLENDER_STANDARDIZED_CAPTURE_RENDER_PASS
+BLENDER_NUMPY_SPLINE_PARITY_PASS: centres=700 vertices=17821 max_mm=3.14901830863e-11 seconds=0.525668
+BLENDER_LOCAL_PREPARATION_PASS: centres=748 vertices=17821 max_mm=2.32531317266e-11
+Error: Select a tissue table
+Error: Select a local tissue table JSON file
+Error: table: missing fields ['age_range_years', 'ancestry_label', 'citation', 'doi', 'id', 'landmarks', 'measurement_method', 'n', 'notes', 'posture', 'provenance', 'regions', 'revision', 'schema_version', 'sex', 'units']
+BLENDER_OFFLINE_TISSUE_WEIGHTING_PASS
+BLENDER_PROFILE_EXTERNAL_PASS: copied manifest, fixed-pose refinement, report and imported mesh
+Error: Select an explicit experimental prior before comparison
+Error: Prior comparison requires a documented prior justification
+BLENDER_PRIOR_AUDIT_PASS
+BLENDER_EXTERNAL_FIT_IMPORT_CANCEL_PASS
+BLENDER_POSTFIT_PRESENTATION_PASS: final residual, native UV, cap, reset, persistence, texture, offline report
+BLENDER_ARTICULATION_UNDO_PASS
+Info: Updated 1 depths; current values are shown in the marker list. Undo restores the edit.
+BLENDER_MARKER_DEPTH_UNDO_PASS
+Warning: Tissue posture comparison unavailable: case and/or table posture is unknown; no posture inferred or correction applied.
+BLENDER_TISSUE_UNDO_PASS
+Warning: Tissue posture comparison unavailable: case and/or table posture is unknown; no posture inferred or correction applied.
+BLENDER_TISSUE_SOURCE_DIRECTIONS_PASS
+Warning: No reference skull selected; use the text card
+Warning: No reviewed reference vertex for Nasion; use the text card
+Warning: A reviewed site group must contain exactly one positively weighted vertex
+Warning: Use a separate reference mesh outside this case scene, in Object Mode, without modifiers or shape keys
+BLENDER_PLACEMENT_ATLAS_PASS: text fallback, reviewed vertex, visible/occluded views, unchanged case
+Warning: Set all three positive review limits in mm
+Info: 1 proposals; see Text Editor: GNM Landmark Proposals.json. No markers placed.
+Warning: Stale or missing observed-bone geometry signature: Bregma
+BLENDER_FRAGMENT_PROPOSALS_PASS: held-out site, absent patch, open boundary, stale source, unchanged markers
+Info: 2 proposals; see Text Editor: GNM Landmark Proposals.json. No markers placed.
+Warning: Proposal text has changed; regenerate the queue
+Warning: Registration inputs changed; generate new proposals
+Warning: Registration inputs changed; generate new proposals
+Info: 2 proposals; see Text Editor: GNM Landmark Proposals.json.001. No markers placed.
+Warning: Point is off the observed patch; put the cursor on its surface
+Warning: Exterior normal sign is not reviewed; inspect source normals
+Warning: Marker is already occupied; no existing placement will be replaced
+Warning: Exterior normal sign is not reviewed; inspect source normals
+Warning: This proposal has already been reviewed
+BLENDER_PROPOSAL_QUEUE_PASS: inspect, reject, confirm, adjust, stale/occupied guards and manual CSV parity
+Warning: Capture at least one bone site before closing this session
+Warning: Repeat session changed: sources; restore the original setup or start a new study
+Warning: Repeat session changed: observer_id; restore the original setup or start a new study
+Info: Compared 1/3 sites
+Warning: Output exists: C:\Users\Admin\AppData\Local\Temp\tmp9ye13wt5\placement_error.json. Choose another output or use --overwrite
+BLENDER_PAIRED_REPEATABILITY_PASS: two independent ray captures, 5 mm known distance, changed-pose/observer refusal, no fit markers
+Warning: Preview the current choices before applying them
+Warning: Preview the current choices before applying them
+Warning: Preview the current choices before applying them
+Warning: Preview the current choices before applying them
+Warning: Preview the current choices before applying them
+BLENDER_GUIDED_SCENARIOS_PASS: four profiles, mixed sides, frozen rules, live/CSV parity and clear restores defaults
+Warning: Cannot complete dental comparison step: Select a static registered preserved fragment stamped as original, in the current case
+Info: Observed point in Text Editor: GNM_Observed_Tooth_Point
+BLENDER_DENTAL_PICK_PASS
+Info: 1 regions; 1 inferred faces; 0 faces near preserved surfaces. Inspect seams; originals retained.
+BLENDER_FACE_ORIGIN_PASS: original, mirror and distinct donor faces, reviewed weight factors, CSV and stale-source refusal
+Info: GNM model loaded: loaded (17821v, 0.7s, JSON:21)
+Warning: GNM_HEAD_LIVE_580d3e8fc239_Finalized: needs_review; full contact and bone clearance not assessed
+BLENDER_LOCAL_FINALIZE_PASS: vertices=17821 max_cli_mm=1.73961832217e-05; rollback and undo/redo
+BLENDER_SMOKE_PASS
+Blender 5.0.1 (hash a3db93c5b259 built 2025-12-16 01:32:30)
+OBJ import of 'fragments.obj' took 0.15 ms
+
+Blender quit

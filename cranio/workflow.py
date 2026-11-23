@@ -1,0 +1,296 @@
+"""Data-only predicates shared by Blender, CSV interchange and diagnostics."""
+import csv
+import hashlib
+import json
+import math
+from dataclasses import dataclass
+
+from .landmarks import LANDMARK_ORDER
+from .mapping import correspondence_key, GNM_V3_VERTEX_COUNT
+from . import donor_distances
+
+DONOR_REVISION = 2
+DISTANCE_DONOR_REVISION = 3
+EXACT_DONOR_REVISION = 4
+
+
+def digest(value):
+    data = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+    return hashlib.sha256(data.encode('utf8')).hexdigest()
+
+
+@dataclass(frozen=True)
+class Issue:
+    message: str
+    label: str = ''
+    warning: bool = False
+
+
+def case_checks(state):
+    for key, title in CASE_FIELDS:
+        if not state['case'].get(key, '').strip():
+            yield Issue(title)
+
+
+CASE_FIELDS = (
+    ('case_id', 'Case ID'), ('protocol_id', 'Protocol / revision'), ('observer_id', 'Operator'),
+    ('modality', 'Scan modality'), ('acquisition_posture', 'Acquisition posture'),
+    ('sex_range', 'Declared sex assessment'), ('age_range', 'Declared age interval'),
+    ('donor_id', 'Donor ID'), ('donor_hash', 'Donor SHA-256'))
+
+
+def skull_checks(state):
+    skull = state['skull']
+    if not skull['metric']:
+        yield Issue('Set metric scale to 0.001')
+    if not skull['sources']:
+        yield Issue('Register the observed skull')
+    for fragment in skull['unregistered']:
+        yield Issue('Register fragment: ' + fragment)
+    length = skull['measured_mm']
+    if length is None or skull['known_mm'] <= 0 or abs(length - skull['known_mm']) > skull['tolerance_mm']:
+        yield Issue('Check the known length')
+    if not skull['laterality']:
+        yield Issue('Review anatomical left and right')
+    for row in skull.get('donor_distances', []):
+        problem = donor_distances.issue(row, GNM_V3_VERTEX_COUNT)
+        if problem:
+            yield Issue(f"{row['name']}: {problem}")
+
+
+def donor_checks(state):
+    if not state['donor_verified']:
+        yield Issue('Load and verify the GNM donor')
+    rows = state['markers']
+    vertices = set()
+    bound = state['settings'].get('correspondence_revision') == 1
+    labels = dict.fromkeys((*LANDMARK_ORDER, *rows)) if bound else LANDMARK_ORDER
+    for label in labels:
+        row = rows.get(label)
+        if label not in LANDMARK_ORDER and not row['included']:
+            continue
+        if row is None:
+            yield Issue('Add the marker definitions', label)
+        elif bound and row['vertex'] is not None and (
+                type(row['vertex']) is not int or not 0 <= row['vertex'] < GNM_V3_VERTEX_COUNT):
+            yield Issue('Vertex outside the GNM donor', label)
+        elif (row['vertex'] is None or not row['mapping_reviewed'] or
+              (bound and row.get('mapping_receipt') != correspondence_key(label, row['vertex'], state['case']['donor_hash']))):
+            yield Issue('Review skin correspondence', label)
+        elif row['vertex'] in vertices:
+            yield Issue('Duplicate donor vertex', label)
+        else:
+            vertices.add(row['vertex'])
+
+
+def placement_errors(row):
+    if not row.get('included', True):
+        return
+    if not row.get('placed'):
+        yield 'Place marker'
+    elif row.get('placement_issue'):
+        yield row['placement_issue']
+    elif not row['normal_reviewed']:
+        yield 'Review surface normal'
+    if row and not row['kind']:
+        yield 'Choose landmark type'
+
+
+def marker_checks(state):
+    for label in dict.fromkeys((*LANDMARK_ORDER, *state['markers'])):
+        for reason in placement_errors(state['markers'].get(label, {})):
+            yield Issue(reason, label)
+
+
+VALUE_FIELDS = ('depth', 'direction', 'dx', 'dy', 'dz', 'sigma_n', 'sigma_t', 'source', 'note')
+
+
+def value_errors(row):
+    for field, title in [('depth', 'Enter depth'), ('sigma_n', 'Enter positive normal sigma'),
+                         ('sigma_t', 'Enter positive tangent sigma')]:
+        value = row.get(field)
+        if value is None or not math.isfinite(value) or value < 0 or (field != 'depth' and value == 0):
+            yield title
+    if row.get('direction') not in ('NORMAL', 'VECTOR'):
+        yield 'Choose direction'
+    elif row['direction'] == 'VECTOR':
+        vector = [row.get(k) for k in ('dx', 'dy', 'dz')]
+        if any(v is None or not math.isfinite(v) for v in vector) or math.hypot(*vector) < 1e-8:
+            yield 'Enter a nonzero world direction'
+    if not row.get('source', '').strip():
+        yield 'Enter tissue source'
+    if not row.get('note', '').strip():
+        yield 'Enter value note'
+
+
+def value_checks(state):
+    labels = (dict.fromkeys((*LANDMARK_ORDER, *state['markers']))
+              if state['settings'].get('correspondence_revision') == 1 else LANDMARK_ORDER)
+    for label in labels:
+        row = state['markers'].get(label, {})
+        if row.get('included', True):
+            errors = list(value_errors(row))
+            if errors:
+                yield Issue(', '.join(errors), label)
+
+
+def marker_status(row):
+    """First actionable marker status shared by the list and viewport objects."""
+    if not row['included']:
+        return 'Excluded'
+    reason = next(placement_errors(row), '')
+    if reason == 'Place marker':
+        return 'Unplaced'
+    if row.get('placement_issue'):
+        return 'Checking placement source' if reason == 'Checking placement source' else 'Check placement'
+    if reason:
+        return reason
+    if not row['mapping_reviewed']:
+        return 'Review correspondence'
+    if any(value_errors(row)):
+        return 'Missing values'
+    if not row['target_consistent']:
+        return 'Check target'
+    return 'Ready'
+
+
+def review_checks(state):
+    for label, row in state['markers'].items():
+        if not row['included'] and not row['exclusion'].strip():
+            yield Issue('Document exclusion', label)
+        if row['included'] and row['placed'] and not row['target_consistent']:
+            yield Issue('Reapply depth and direction to target', label)
+    placed = [r for r in state['markers'].values() if r['included'] and r['placed']]
+    if len(placed) < 4:
+        yield Issue('At least four placed constraints are required')
+    elif sum(r['constraint'] == 'FULL' for r in placed) < 3:
+        yield Issue('Pose needs three full-position constraints')
+
+
+def diagnostic_checks(state):
+    report = state.get('diagnostic') or {}
+    if not report or report.get('inputs') != input_digest(state):
+        yield Issue('Run diagnostics for the current inputs')
+        return
+    for finding in report['findings']:
+        yield Issue(finding['message'], finding.get('label', ''),
+                    warning=bool(not finding.get('blocking') and state.get('acknowledgement', '').strip()
+                                 and state.get('accepted_report') == digest(report)))
+
+
+def input_digest(state):
+    return digest({k: state[k] for k in ('case', 'skull', 'donor_verified', 'markers', 'settings')})
+
+
+@dataclass(frozen=True)
+class Step:
+    title: str
+    check: object
+
+
+STEPS = (Step('Case and protocol', case_checks), Step('Skull', skull_checks),
+         Step('Donor and definitions', donor_checks), Step('Markers', marker_checks),
+         Step('Values', value_checks), Step('Review', review_checks),
+         Step('Result and diagnostics', diagnostic_checks),
+         Step('Export', lambda state: ()))
+
+
+def evaluate(state):
+    issues = [list(step.check(state)) for step in STEPS]
+    earlier = next((i for group in issues[:-1] for i in group if not i.warning), None)
+    if earlier:
+        issues[-1].append(earlier)
+    return issues
+
+
+def require_ready(state, through=7):
+    for n, group in enumerate(evaluate(state)[:through], 1):
+        for issue in group:
+            if not issue.warning:
+                raise ValueError(f'Step {n} — {issue.label} {issue.message}'.strip())
+
+
+def read_values(stream, labels):
+    """Validate the entire label-keyed edit before Blender mutates any RNA."""
+    reader = csv.DictReader(stream)
+    fields = ('label', *VALUE_FIELDS)
+    if sorted(reader.fieldnames or []) != sorted(fields):
+        raise ValueError('Unexpected values CSV header')
+    rows = {}
+    for line, row in enumerate(reader, 2):
+        label = row.pop('label')
+        if label not in labels or label in rows or None in row or None in row.values():
+            raise ValueError(f'Invalid or duplicate row at line {line}: {label}')
+        for key in ('depth', 'dx', 'dy', 'dz', 'sigma_n', 'sigma_t'):
+            value = float(row[key]) if row[key].strip() else None
+            if value is not None and (not math.isfinite(value) or abs(value) > 1e30 or
+                    (key == 'depth' and value < 0) or (key.startswith('sigma') and value <= 0)):
+                raise ValueError(f'{label}: invalid {key}')
+            row[key] = value
+        if row['direction'] not in ('', 'NORMAL', 'VECTOR'):
+            raise ValueError(f'{label}: unknown direction')
+        if row['direction'] == 'VECTOR' and any('world direction' in e for e in value_errors(row)):
+            raise ValueError(f'{label}: invalid world direction')
+        rows[label] = row
+    if not rows:
+        raise ValueError('Empty values CSV')
+    return rows
+
+
+def validate_exchange(meta, csv_rows, records):
+    """A reviewed workflow and its ordinary v3 rows describe the same fit."""
+    state = meta['workflow']
+    try:
+        if (meta['version'] != 3 or state['schema'] != 1 or state['method'] != 'manual_donor'
+                or state['case']['donor_hash'] != meta['model_sha256']
+                or any(state['case'][k] != meta[k] for k in ('case_id', 'observer_id', 'protocol_id'))
+                or set(state['markers']) != {r['label'] for r in csv_rows}
+                or state['diagnostic']['geometry'] != {s['id']: s['geometry_sha256'] for s in meta['bone_sources']}):
+            raise ValueError('Inconsistent workflow metadata')
+        require_ready(state)
+        distances = state['skull'].get('donor_distances', [])
+        document = meta.get('craniometry', {})
+        if distances != document.get('donor_distances', []):
+            raise ValueError('Donor distances differ from the craniometry record')
+        if distances:
+            points = {point['code']: point for point in document['points']}
+            for control in distances:
+                a, b = control['endpoints']
+                if not math.isclose(math.dist(a['xyz_mm'], b['xyz_mm']), control['bone_mm'], abs_tol=1e-7):
+                    raise ValueError('Donor distance differs from the measured chord')
+                for endpoint in (a, b):
+                    point = points[endpoint['code']]
+                    if (point['status'] != 'observed' or not point['definition_reviewed']
+                            or any(point[key] != endpoint[key] for key in ('xyz_mm', 'source_id', 'source_geometry_sha256'))
+                            or state['diagnostic']['geometry'].get(point['source_id']) != point['source_geometry_sha256']):
+                        raise ValueError('Donor distance endpoint differs from reviewed bone geometry')
+        for csv_row in csv_rows:
+            label = csv_row['label']
+            row = state['markers'][label]
+            record = records.get(label)
+            if row['placed'] != (record is not None):
+                raise ValueError(f'{label}: workflow placement differs from CSV')
+            if (row['included'] != (csv_row['use_for_fit'] == '1')
+                    or row['weight'] != float(csv_row['weight'])
+                    or row['vertex'] != (int(csv_row['vertex']) if csv_row['vertex'] else None)
+                    or (state['settings'].get('correspondence_revision') == 1 and
+                        row['mapping_reviewed'] != (csv_row['mapping_reviewed'] == '1'))):
+                raise ValueError(f'{label}: workflow constraints differ from CSV')
+            if record is None:
+                continue
+            if state['settings'].get('placement_revision') == 1 and row['included']:
+                uid, placed_hash = row['bone_source_id'], row['placement_sha256']
+                geometry = state['diagnostic']['geometry']
+                if (not uid or not placed_hash or record['bone_source_id'] != uid
+                        or record['bone_status'] != row['bone_status']
+                        or record['bone_source_geometry_sha256'] != placed_hash
+                        or ((row['bone_status'] == 'observed' or uid in geometry) and geometry.get(uid) != placed_hash)):
+                    raise ValueError(f'{label}: placement differs from reviewed source geometry')
+            if (row['included'] != record['use_for_fit'] or row['vertex'] != record['vertex']
+                    or row['bone'] != record['bone_xyz_mm'] or row['target'] != record['target_xyz_mm']
+                    or row['mapping_reviewed'] != record['mapping_reviewed']
+                    or (row['included'] and (row['depth'] != record['tissue_depth_mm']
+                                             or row['source'] != record['tissue_source']))):
+                raise ValueError(f'{label}: workflow inputs differ from CSV')
+    except (AttributeError, TypeError, KeyError, IndexError) as exc:
+        raise ValueError('Malformed manual donor workflow metadata') from exc

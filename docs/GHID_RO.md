@@ -1,0 +1,176 @@
+# Ghid rapid în română: 5.1.0rc1 / addon 20.0.0
+
+Addon-ul oferă **48 de markeri**, pipeline offline și verificarea mediului Python înainte de calcul. Tabelul 2 din PDF are 21 de tipuri anatomice, adică **32 de poziții**: 10 mediane și 11 perechi bilaterale. Reunirea lor cu cei 27 de markeri anteriori adaugă 21 de poziții noi.
+
+Versiunea 18 adaugă separat **22 de repere osoase pentru cele 14 măsurători din Table 3**. Nu le adaugă automat ca ținte cutanate la cei 48 de markeri.
+
+## Expresie, dantură, ochi și textură după fit (19.0.0)
+
+După finalizarea și verificarea aproximării, deschide **Post-fit Presentation /
+GNM UV**, selectează mesh-ul final la **Fitted source** și apasă **Create
+Presentation Copy**. Se păstrează suprafața finală, inclusiv corecția locală
+offline. Originalul rămâne în scenă, ascuns în viewport și randare; îl poți
+reafișa din Outliner. Live se oprește. Într-o scenă live din versiuni mai vechi,
+rulează un refit înainte de creare; un rezultat offline trebuie să aibă raportul
+JSON complet accesibil.
+
+Alege categoria de controale: expresie/limbă/pupile, forma dinților sau forma
+ochilor. Sunt componentele statistice native numerotate ale GNM, nu emoții
+denumite. Poți modifica și rotația fiecărui ochi, prin vector axă-unghi în radiani.
+**Apply Preview** calculează rezultatul; simpla deplasare a sliderelor nu rulează
+fitul. **Max combined shift (mm)** limitează deplasarea totală față de suprafața
+neutră salvată, implicit la 3 mm. Identitatea capului și rotația cap/gât sunt
+blocate. **Reset to Frozen Neutral** revine la coordonatele neutre salvate.
+
+Pentru textură: **Texture region → Load GNM UV Texture**, apoi alege o imagine
+adaptată UV-urilor GNM. Sunt materiale separate pentru piele, dinți/gingii,
+limbă și componentele ochilor. UV-urile sunt transferate automat, cu păstrarea
+cusăturilor. Poți exporta șablonul din UV Editing → **UV → Export UV Layout**.
+Nu este inclusă și nu se generează automat o textură. Salvează `.blend`; pentru
+transferul imaginilor folosește Pack Resources. Actualizează **Presentation
+model** dacă fișierul GNM a fost mutat.
+
+Limita în mm este tehnică: nu împiedică automat intersecțiile buze–dinți și nu
+garantează păstrarea reziduurilor la markeri pe fața expresivă. Markerii și
+măsurătorile originale nu sunt modificați. Pentru validare folosește mesh-ul
+neutru; pentru prezentare exportă separat copia evaluată din Blender. Mesh-urile
+remesh/decimate sau cu ordinea vertecșilor schimbată nu sunt acceptate. Detalii
+și limite: [POSTFIT_PRESENTATION](POSTFIT_PRESENTATION.md).
+
+## Diagnosticul perechilor în 18.0.2
+
+Mesajul vechi `needs observed bone, reviewed mapping and a tissue source` nu
+preciza care condiție lipsea. Acum sunt enumerate problemele concrete pentru
+ambii markeri ai perechii. În **Cranial Measurements (Table 3)**, după alegerea
+markerilor perechii, secțiunea **Endpoint marker review** afișează direct
+**Bone provenance**, **Skin correspondence reviewed** și **Tissue source / method**.
+Sunt aceleași proprietăți din panoul principal, nu confirmări noi și independente.
+Confirmarea reperului osos și a relației perechii nu confirmă automat markerii.
+
+La Eurion, sursa inițială este `legacy-unvalidated`, iar cei 5 mm sunt o valoare
+moștenită, fără sursă individuală documentată în registru. **Apply Table 2 Tissue
+Depths** nu include Eurion. Completează metoda/sursa folosită efectiv și confirmă
+corespondența numai după verificare. Actualizarea nu inventează surse și nu
+marchează automat osul sau corespondențele drept verificate.
+
+Pentru a continua numai cu măsurarea osului, dezactivează **Use skin-distance
+control** pentru perechea incomplet documentată sau setează global
+**Skin-distance strength = 0**. Punctele și măsurătorile se păstrează. Afișarea
+diagnosticelor nu recitește mesh-ul sau modelul GNM; verificarea sursei și a
+ancorării se execută la cererea unui fit.
+
+## Corecția de performanță 18.0.1
+
+V18 construia un snapshot complet la fiecare redesenare a panoului pentru a afișa numărul de markeri și lambda. Cu **Skin-distance strength > 0**, această operație recitea geometria osului și calcula amprenta fișierului GNM, inclusiv cu Live oprit. În 18.0.1, afișarea numărului de markeri este o operație simplă, fără aceste citiri.
+
+Fitul automat pornește după **0,35 s fără modificări**; opțiunea **Refit after idle (s)** controlează pauza. Mutarea reperelor exclusiv osoase nu declanșează fitul când ponderea distanțelor cutanate este zero. LOO reutilizează descompunerile numerice între valorile lambda, cu aceeași funcție obiectiv și aceeași grilă.
+
+Salvează proiectul, oprește Live, dezactivează addon-ul vechi, instalează ZIP-ul complet 20.0.0 și repornește Blender. Încarcă din nou modelul GNM. Pentru editare fluentă, începe cu **Conditional LOO tuning** și **Dense on each refit** oprite; activarea lor schimbă timpul de calcul și trebuie consemnată în protocolul final. **Stop Live** permite plasarea reperelor fără refit automat; **Run Offline Fit and Import** rulează separat de interfață.
+
+Fitul live folosește CPU prin NumPy, nu placa RTX. Mai multă RAM/VRAM nu elimină blocajele de pe firul principal. Dacă problema persistă după actualizare, notează versiunea Blender, procesorul, numărul de triunghiuri, setările LOO/dense și timpul afișat la **Fit**. Măsurătorile de performanță pe un caz sintetic sunt în [PERFORMANCE](PERFORMANCE.md); nu reprezintă o măsurare pe stația ta Windows.
+
+## Măsurătorile craniene din Table 3
+
+În **Cranial Measurements (Table 3)**, apasă **Add 22 Bone References / 14 Measurements**. Selectează reperul, apoi **Place Bone Reference** și clic pe osul înregistrat. **Link Selected Marker** permite reutilizarea punctului osos al markerului selectat în panoul principal. Verifică definiția, statutul osului și poziția, apoi **Confirm Definition / Position**. Deplasarea punctului invalidează verificarea acelei poziții.
+
+Lista afișează distanțele în mm; **Show / Hide Selected Chord** arată segmentul selectat. Dacă lipsește un capăt, valoarea este indisponibilă. Osul reconstruit rămâne etichetat ca atare. **Export Measurements JSON** salvează reperele, statutul și toate cele 14 rezultate; acestea sunt incluse și în CSV-ul markerilor și în rapoartele offline.
+
+Pentru condiționarea opțională a feței, activează **Use skin-distance control**, selectează markerii cutanați ancorați la cele două repere osoase, documentează metoda și confirmă corespondența. Apoi setează **Skin-distance strength** peste 0. Implicit este dezactivat. Poți utiliza distanța dintre țintele cutanate deja verificate sau o predicție cutanată explicită, cu metodă și toleranță. Distanța osoasă nu devine automat distanță pe piele. Basion și opisthion rămân numai pentru măsurare; reperele reconstruite nu sunt acceptate în acest termen de fit.
+
+Pentru un reper fără marker cutanat existent, **Create a custom skin control** cere vertex GNM, grosime pozitivă și sursă. Markerul nou pornește exclus și nerevizuit: verifică-l în panoul principal înainte de includere. Lambda continuă să depindă de numărul markerilor cutanați efectiv incluși, fără a număra din nou cele 14 distanțe.
+
+**Bregma nu este Vertex; `o` este opisthion, iar `op` opisthocranion.** `ftm` din articol este păstrat ca alias pentru `fmt`. Pentru `n–ns`, implementarea calculează coarda între cele două repere; documentează construcția nasospinale. Această convenție diferă de protocoalele care mediază două înălțimi nazale laterale. Valorile cazului din articol nu sunt precompletate. Detalii, ecuații și limite: [CRANIOMETRY](CRANIOMETRY.md).
+
+## Instalare și eroarea Windows
+
+1. Din repository, creează un mediu Python 3.12 pe calculatorul Windows:
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install .
+(Resolve-Path .\.venv\Scripts\python.exe).Path
+```
+
+2. Obține modelul oficial conform [INSTALL](INSTALL.md), apoi verifică-l cu `.\.venv\Scripts\python.exe -m cranio.doctor --npz models\gnm_head.npz`. Modelul se păstrează local și nu este inclus în addon.
+3. Instalează `gnm_cranio-5.1.0rc1.zip` în Blender prin **Install from Disk** și activează **GNM Scientific Markers**. Dezactivează copia veche înainte de înlocuire. Pentru construirea ZIP-ului din surse: `python tools/build_addon.py`.
+4. La **Python executable / venv folder**, selectează `python.exe` din `.venv\Scripts`, sau directorul `.venv` creat pe Windows. Poți lipi calea afișată de ultima comandă de mai sus.
+5. Apasă **Check Python Environment**. Rezultatul trebuie să confirme Python 3.10+ pe 64 de biți și `numpy/scipy/trimesh OK`.
+
+Mesajul `%1 is not a valid Win32 application` este eroarea de lansare Windows 193 și apare înainte de fit. Versiunea anterioară verifica numai existența fișierului. În acel câmp nu se introduce `gnm_reconstruct.py`, `blender.exe`, fișierul de activare sau installerul Python. Nici un mediu Linux/macOS copiat nu funcționează ca interpretor Windows. Noua versiune respinge aceste selecții, verifică dependențele și afișează un diagnostic concret. Fără calea selectată pe stația ta nu se poate stabili care dintre aceste situații a produs eroarea inițială.
+
+Pentru instalare complet offline, pregătește kitul de dependențe pe aceeași platformă, conform [INSTALL](INSTALL.md).
+
+## Markerii și valorile din PDF
+
+Alege **Extended 48**, **VAR 2026 Table 2: 32** sau **Legacy 27**, apoi **Add Missing Markers**. Butonul adaugă numai reperele lipsă; păstrează obiectele, grosimile introduse și selecțiile manuale de vertex. Alegerea unui set mai mic nu șterge lista existentă.
+
+Într-o scenă nouă, setul Paper 32 folosește valorile din tabel. În Extended 48, valorile vechilor 27 se păstrează, iar cele 21 noi au sursa din PDF. **Apply Table 2 Tissue Depths** aplică explicit tabelul la toate reperele corespunzătoare și actualizează țintele deja plasate; operația permite Undo.
+
+Tabelul este referința „normal, female”, provenită din date Southwestern Native American, utilizată în cazul studiat. Nu este un tabel universal sau un set de măsurători al populației din România. Verifică aplicabilitatea și direcția de măsurare. Nu confunda Suborbitale cu foramenul infraorbital, LateralOrbit cu colțul ochiului sau Menton cu Gnathion.
+
+PDF-ul nu conține corespondențe GNM. Candidații noi trebuie inspectați pe model și pot fi corectați prin **Pick GNM Vertex**. Candidatul implicit Pogonion a fost corectat: 12284 aparține buzei inferioare în GNM; noul candidat pentru bărbie este 12261. Selecțiile manuale și indicii expliciți din CSV v3 sunt respectați. Revizuiește cazurile vechi.
+
+## Lucrul pe caz
+
+Importă craniul alegând unitățile sursei și verifică o dimensiune cunoscută. Scena folosește 1 coordonată Blender = 1 mm, cu scala metrică 0,001. Plasează reperele pe os, verifică țintele cutanate, direcțiile și grosimile. La Midphiltrum, definiția din articol este de țesut moale: proiecția pe os necesită o alegere explicită a specialistului.
+
+Pentru fiecare reper, completează **Bone provenance** (observat, reparat digital sau inferat), notele și sursa țesutului. Bifează **Skin correspondence reviewed** după revizie. **Include in fit** poate fi dezactivat pentru repere păstrate numai în documentație; acestea nu intră în alinierea și fitul numeric. Greutatea controlează influența relativă, fără a reprezenta o probabilitate.
+
+Înregistrează modificarea craniană și reparațiile în câmpurile cazului. Modelul GNM general poate să nu reprezinte o boltă craniană modificată intenționat. Păstrează scanarea originală și evaluează separat constrângerile de pe boltă.
+
+Selectează directorul cazului, apoi **Run Offline Fit and Import**. Sunt necesari cel puțin patru markeri plasați și incluși; acest minim numeric nu garantează suficiența anatomică. Fiecare rulare creează un subdirector cu `run.log`, mesh-uri și raport JSON. Calculul poate fi anulat.
+
+```bash
+python gnm_reconstruct.py --input markeri.csv --npz models/gnm_head.npz --output outputs/caz01/fata.obj --strict
+```
+
+`--strict` verifică trasabilitatea și respinge corespondențele incluse marcate explicit ca nerevizuite. Nu certifică științific valorile introduse.
+
+## Rezultate și limite
+
+- `fata_statistical.obj`: rezultatul modelului statistic.
+- `fata.obj`: rezultatul final; identic implicit cu cel statistic.
+- `fata_heatmap.ply`: amplitudinea corecției locale, nu incertitudinea sau eroarea față de fața reală.
+- `fata_statistici.txt`: diagnostice pentru specialist.
+- `fata_report.json`: parametri, versiuni, amprente, proveniență, repere excluse și reziduuri.
+
+RMSE mic arată potrivirea la țintele introduse. Numărul mai mare de markeri nu demonstrează automat acuratețe mai bună. Verificarea interactivă pe stația de lucru și validarea pe cazuri independente rămân necesare. [Protocolul bazat pe PDF](PDF_PROTOCOL.md) delimitează implementarea de metodele anatomice și artistice care nu au fost automatizate.
+
+## Cranii fragmentare, duplicate și lambda
+
+Nu mai există alegerea unei jumătăți globale de păstrat. Pentru craniu drept + os nazal + mandibulă stângă, creează trei regiuni prin **Add Active Fragment**: craniu drept cu **Mirror selected region**, os nazal cu **Keep preserved**, mandibulă stângă cu **Mirror selected region**. Poți folosi obiecte separate sau grupuri de vertecși în același mesh. Înregistrează toate fragmentele păstrate.
+
+Mandibula nearticulată necesită propriul obiect-plan; numai după verificarea articulației poți bifa **Mandible articulated with cranium**. Planul unui obiect este planul său local XY. Completările se generează separat; originalele nu sunt tăiate, ascunse sau sudate. Verifică îmbinările și repoziționează/reverifică markerii după modificarea fragmentelor. Detaliile și limitele filtrului de suprapuneri sunt în [FRAGMENT_RESTORATION](FRAGMENT_RESTORATION.md).
+
+**Audit Landmark Duplicates** verifică selecțiile manuale și țintele coincidente. Catalogul are 48 de etichete și 48 de vertecși unici; Nasospinale și Acanthion au candidații cutanați la 1,5 mm distanță și necesită verificarea definițiilor pe os.
+
+Lambda implicit este `lambda_bază × 48 / N_folosit`, limitat de minim/maxim: cu baza 1, pentru 12 repere lambda este 4; pentru 24 este 2; pentru 48 este 1. Se numără doar reperele plasate, mapate, distincte și incluse. Punctele dense și reperele excluse nu măresc numărul. Regula este o euristică; opțiunea LOO rămâne separată. Butonul offline transmite explicit modul ales.
+
+## Orientarea perpendiculară a markerilor
+
+Folosește **Stabilized local normal**, cu raza inițială de 3 mm. Pentru markerii existenți: selectează markerul → **Preview Normal** → verifică săgeata și avertismentele → **Reorient Selected**. Punctul osos și grosimea tisulară se păstrează. Reexportă CSV-ul înainte de fit offline. Vezi [metoda, limitele și pașii detaliați](MARKER_NORMALS.md).
+
+## Creșterea/scăderea procentuală a grosimilor (18.1.0)
+
+În lista principală, bifează caseta din stânga pentru unul sau mai mulți markeri.
+Această selecție este separată de **Include in fit**. Sub listă, în **Manual
+tissue-depth adjustment**, poți folosi **Select All / Clear Selection**.
+Introdu procentul în **Change (%)**, alege **Increase** (crește) sau **Decrease**
+(scade), apoi apasă **Apply to Selected Depths**.
+
+Se modifică direct valorile curente în mm din lista inițială. Exemplu: 10 mm
+crescut cu 20% devine 12 mm. Apăsările repetate se cumulează; pentru revenire
+folosește Undo, deoarece 12 mm scăzut cu 20% înseamnă 9,6 mm. Scăderea peste
+100% este respinsă. 0% nu modifică nimic; 100% scădere produce zero, fără a
+recomanda această grosime anatomic. Procentul poate fi aplicat și înainte de
+plasare sau unor markeri excluși din fit, fără a-i include automat.
+
+Punctul osos și direcția rămân fixe; ținta și tija își schimbă lungimea. Cu Live
+activ, se cere un refit după întregul grup; cu Live oprit, reia fitul explicit.
+Măsurătorile osoase rămân neschimbate. Distanțele cutanate derivate din țintele
+modificate se pot schimba. Istoricul procentelor, valorilor și surselor se
+salvează în `.blend` și la export CSV. Pentru offline, exportă din nou CSV-ul;
+solverul nu aplică un al doilea procent.
+
+Este un scenariu manual pentru explorarea grosimilor, nu o conversie validată
+din indicele de masă corporală în țesut. [Detalii și limite](MARKER_DEPTH_ADJUSTMENT.md).
