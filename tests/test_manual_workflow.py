@@ -8,19 +8,10 @@ import pytest
 from cranio import workflow
 from cranio.backend import GNMBackend
 from cranio.donor_fit import deform
+from conftest import ready_state_data
 
 
-def state():
-    rows = {}
-    for index, label in enumerate(workflow.LANDMARK_ORDER):
-        rows[label] = dict(placed=True, included=True, mapping_reviewed=True, normal_reviewed=True,
-                           kind='I', constraint='FULL', vertex=index, exclusion='', depth=2., direction='NORMAL',
-                           sigma_n=1., sigma_t=1., source='Fixture', note='Synthetic', target_consistent=True)
-    return dict(case={key: 'declared' for key, _ in workflow.CASE_FIELDS}, markers=rows,
-                skull=dict(metric=True, sources=['skull'], unregistered=[], measured_mm=10.,
-                           known_mm=10., tolerance_mm=.1, laterality=True),
-                donor_verified=True, settings=dict(donor_revision=workflow.DONOR_REVISION, radius_mm=35.,
-                                                   field_sigma_mm=10., k_sigma=3., protect=True))
+state = ready_state_data
 
 
 @pytest.mark.parametrize(('change', 'status'), [
@@ -76,10 +67,10 @@ def test_correspondence_reviews_follow_the_exact_donor_vertex_and_custom_control
     (2, lambda s: s['skull'].update(metric=False)),
     (2, lambda s: s['skull'].update(measured_mm=11.)),
     (2, lambda s: s['skull'].update(unregistered=['fragment'])),
-    (3, lambda s: s['markers'].pop('Nasion')),
+    (3, lambda s: s['markers']['Nasion'].update(vertex=None)),
     (3, lambda s: s['markers']['Nasion'].update(mapping_reviewed=False)),
     (4, lambda s: s['markers']['Nasion'].update(normal_reviewed=False)),
-    (4, lambda s: s['markers']['Nasion'].update(placed=False)),
+    (4, lambda s: s['markers']['Nasion'].update(kind='')),
     (5, lambda s: s['markers']['Nasion'].update(sigma_t=0.)),
     (5, lambda s: s['markers']['Nasion'].update(sigma_n=float('inf'))),
     (5, lambda s: s['markers']['Nasion'].update(note='')),

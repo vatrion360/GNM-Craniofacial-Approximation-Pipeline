@@ -5,7 +5,6 @@ import json
 import math
 from dataclasses import dataclass
 
-from .landmarks import LANDMARK_ORDER
 from .mapping import correspondence_key, GNM_V3_VERTEX_COUNT
 from . import donor_distances
 
@@ -58,20 +57,26 @@ def skull_checks(state):
             yield Issue(f"{row['name']}: {problem}")
 
 
+def depth_entered(row):
+    """A typed depth, 0.0 included; None is the only 'not entered'."""
+    return row.get('depth') is not None
+
+
+def is_used(row):
+    """Placed, included and with a depth: the only markers that carry requirements."""
+    return bool(row.get('included', True) and row.get('placed') and depth_entered(row))
+
+
 def donor_checks(state):
     if not state['donor_verified']:
         yield Issue('Load and verify the GNM donor')
     rows = state['markers']
     vertices = set()
     bound = state['settings'].get('correspondence_revision') == 1
-    labels = dict.fromkeys((*LANDMARK_ORDER, *rows)) if bound else LANDMARK_ORDER
-    for label in labels:
-        row = rows.get(label)
-        if label not in LANDMARK_ORDER and not row['included']:
+    for label, row in rows.items():
+        if not is_used(row):
             continue
-        if row is None:
-            yield Issue('Add the marker definitions', label)
-        elif bound and row['vertex'] is not None and (
+        if bound and row['vertex'] is not None and (
                 type(row['vertex']) is not int or not 0 <= row['vertex'] < GNM_V3_VERTEX_COUNT):
             yield Issue('Vertex outside the GNM donor', label)
         elif (row['vertex'] is None or not row['mapping_reviewed'] or
@@ -97,9 +102,10 @@ def placement_errors(row):
 
 
 def marker_checks(state):
-    for label in dict.fromkeys((*LANDMARK_ORDER, *state['markers'])):
-        for reason in placement_errors(state['markers'].get(label, {})):
-            yield Issue(reason, label)
+    for label, row in state['markers'].items():
+        if is_used(row):
+            for reason in placement_errors(row):
+                yield Issue(reason, label)
 
 
 VALUE_FIELDS = ('depth', 'direction', 'dx', 'dy', 'dz', 'sigma_n', 'sigma_t', 'source', 'note')
@@ -124,11 +130,10 @@ def value_errors(row):
 
 
 def value_checks(state):
-    labels = (dict.fromkeys((*LANDMARK_ORDER, *state['markers']))
-              if state['settings'].get('correspondence_revision') == 1 else LANDMARK_ORDER)
-    for label in labels:
-        row = state['markers'].get(label, {})
-        if row.get('included', True):
+    for label, row in state['markers'].items():
+        if row.get('included', True) and row.get('placed') and not depth_entered(row):
+            yield Issue('Enter depth to use this marker', label, warning=True)
+        elif is_used(row):
             errors = list(value_errors(row))
             if errors:
                 yield Issue(', '.join(errors), label)
@@ -141,6 +146,8 @@ def marker_status(row):
     reason = next(placement_errors(row), '')
     if reason == 'Place marker':
         return 'Unplaced'
+    if not depth_entered(row):
+        return 'Depth not entered'
     if row.get('placement_issue'):
         return 'Checking placement source' if reason == 'Checking placement source' else 'Check placement'
     if reason:
@@ -156,11 +163,11 @@ def marker_status(row):
 
 def review_checks(state):
     for label, row in state['markers'].items():
-        if not row['included'] and not row['exclusion'].strip():
+        if not row['included'] and row['placed'] and depth_entered(row) and not row['exclusion'].strip():
             yield Issue('Document exclusion', label)
-        if row['included'] and row['placed'] and not row['target_consistent']:
+        if is_used(row) and not row['target_consistent']:
             yield Issue('Reapply depth and direction to target', label)
-    placed = [r for r in state['markers'].values() if r['included'] and r['placed']]
+    placed = [r for r in state['markers'].values() if is_used(r)]
     if len(placed) < 4:
         yield Issue('At least four placed constraints are required')
     elif sum(r['constraint'] == 'FULL' for r in placed) < 3:
@@ -268,7 +275,7 @@ def validate_exchange(meta, csv_rows, records):
             label = csv_row['label']
             row = state['markers'][label]
             record = records.get(label)
-            if row['placed'] != (record is not None):
+            if (bool(row['placed']) and depth_entered(row)) != (record is not None):
                 raise ValueError(f'{label}: workflow placement differs from CSV')
             if (row['included'] != (csv_row['use_for_fit'] == '1')
                     or row['weight'] != float(csv_row['weight'])

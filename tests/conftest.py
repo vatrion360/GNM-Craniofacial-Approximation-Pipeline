@@ -4,6 +4,42 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 import pytest
 
+from cranio import workflow
+from cranio.landmarks import LANDMARK_ORDER
+
+
+def placed_row(vertex=0, **change):
+    """A fully reviewed, used marker row (placed, included, depth entered)."""
+    row = dict(placed=True, included=True, mapping_reviewed=True, normal_reviewed=True,
+               kind='I', constraint='FULL', vertex=vertex, exclusion='', depth=2., direction='NORMAL',
+               sigma_n=1., sigma_t=1., source='Fixture', note='Synthetic', target_consistent=True)
+    row.update(change)
+    return row
+
+
+def unplaced_row(vertex=None, **change):
+    """A catalog-menu row the user has not touched."""
+    row = dict(placed=False, included=True, mapping_reviewed=False, normal_reviewed=False,
+               kind='', constraint='FULL', vertex=vertex, exclusion='', depth=None, direction='',
+               sigma_n=None, sigma_t=None, source='', note='', target_consistent=False)
+    row.update(change)
+    return row
+
+
+def ready_state_data():
+    """A guided-workflow state in which all 80 catalog markers are used and ready."""
+    rows = {label: placed_row(index) for index, label in enumerate(LANDMARK_ORDER)}
+    return dict(case={key: 'declared' for key, _ in workflow.CASE_FIELDS}, markers=rows,
+                skull=dict(metric=True, sources=['skull'], unregistered=[], measured_mm=10.,
+                           known_mm=10., tolerance_mm=.1, laterality=True),
+                donor_verified=True, settings=dict(donor_revision=workflow.DONOR_REVISION, radius_mm=35.,
+                                                   field_sigma_mm=10., k_sigma=3., protect=True))
+
+
+@pytest.fixture
+def ready_state():
+    return ready_state_data()
+
 
 @pytest.fixture
 def raw_v3_writer():
