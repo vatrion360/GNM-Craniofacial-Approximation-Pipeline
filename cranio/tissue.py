@@ -166,9 +166,9 @@ class TissueTable:
 
 
 def table_path(source: str | Path) -> Path:
-    """Bare IDs refer to bundled data; explicit Paths always refer to local files."""
+    """Tables are always user-supplied files; bare bundled IDs no longer exist."""
     if isinstance(source, str) and re.fullmatch('[a-z][a-z0-9_]*', source):
-        return DATA_DIR / (source + '.json')
+        raise ValueError('Bundled tissue tables were removed; pass the path of your own table JSON')
     return Path(source).expanduser()
 
 

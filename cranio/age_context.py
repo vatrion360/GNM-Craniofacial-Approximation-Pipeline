@@ -143,7 +143,7 @@ def main(argv=None) -> int:
     template.add_argument('--output', required=True)
     compare = sub.add_parser('compare')
     compare.add_argument('--case-metadata', required=True)
-    compare.add_argument('--tables', nargs='+', required=True, help='Bundled IDs or JSON paths')
+    compare.add_argument('--tables', nargs='+', required=True, help='Paths of your own table JSON files')
     compare.add_argument('--output', required=True)
     args = parser.parse_args(argv)
     try:

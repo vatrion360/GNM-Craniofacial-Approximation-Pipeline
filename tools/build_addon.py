@@ -30,7 +30,7 @@ def build(destination=None):
              (root / 'CHANGELOG.md', 'gnm_cranio/CHANGELOG.md')]
     files += [(p, 'gnm_cranio/' + p.relative_to(root).as_posix()) for p in sorted((root / 'cranio').rglob('*.py'))]
     files += [(p, 'gnm_cranio/' + p.relative_to(root).as_posix())
-              for p in sorted((root / 'cranio' / 'data' / 'tissue').glob('*.json'))]
+              for p in [root / 'cranio' / 'data' / 'tissue' / 'schema.json']]
     files += [(p, 'gnm_cranio/' + p.relative_to(root).as_posix())
               for p in sorted((root / 'cranio' / 'rules').glob('*.json'))]
     files += [(p, 'gnm_cranio/' + p.relative_to(root).as_posix()) for p in sorted((root / 'docs').iterdir())

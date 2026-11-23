@@ -47,10 +47,10 @@ def test_unknown_not_imputed(table,value):
     assert not is_declared({})
 
 
-def test_unreviewed_and_unknown_table_are_not_range_matches(table):
+def test_unreviewed_and_unknown_table_are_not_range_matches(table, user_tissue_table):
     assert describe_age({KEY:estimate()},table)['comparison']=='unreviewed_estimate'
     assert describe_age({KEY:estimate(reviewed=True)})['comparison']=='no_table_selected'
-    assert describe_age({KEY:estimate(reviewed=True)},load_table('legacy_hardcoded'))['comparison']=='table_age_unknown'
+    assert describe_age({KEY:estimate(reviewed=True)},load_table(user_tissue_table))['comparison']=='table_age_unknown'
 
 
 @pytest.mark.parametrize('updates', [dict(range_years=[-1,2]), dict(range_years=[True,2]),
@@ -92,7 +92,7 @@ def test_external_metadata_never_erases_embedded_age(tmp_path,external):
     assert metadata==before
 
 
-def test_cli_determinism_hashes_and_no_overwrite(tmp_path,table):
+def test_cli_determinism_hashes_and_no_overwrite(tmp_path,table,user_tissue_table):
     path=tmp_path/'case.json'
     assert main(['template','--output',str(path)])==0
     assert json.loads(path.read_text())=={KEY:empty_estimate()}
@@ -105,7 +105,7 @@ def test_cli_determinism_hashes_and_no_overwrite(tmp_path,table):
     for name in ('one','two'):
         output=tmp_path/(name+'.json')
         assert main(['compare','--case-metadata',str(path),'--tables',str(tmp_path/'table.json'),
-                     'legacy_hardcoded','--output',str(output)])==0
+                     str(user_tissue_table),'--output',str(output)])==0
         outputs.append(output.read_bytes())
     assert outputs[0]==outputs[1]
     record=json.loads(outputs[0])
@@ -115,14 +115,14 @@ def test_cli_determinism_hashes_and_no_overwrite(tmp_path,table):
 
 @pytest.mark.parametrize('text',['[]','{}','{"age_at_death_estimate":null,"age_at_death_estimate":null}',
     '{"age_at_death_estimate":NaN}'])
-def test_file_rejects_ambiguous_json(tmp_path,text):
+def test_file_rejects_ambiguous_json(tmp_path,text,user_tissue_table):
     path=tmp_path/'bad.json'
     path.write_text(text)
     with pytest.raises(ValueError):
         load_case_age(path)
     out=tmp_path/'out.json'
     with pytest.raises(SystemExit):
-        main(['compare','--case-metadata',str(path),'--tables','legacy_hardcoded','--output',str(out)])
+        main(['compare','--case-metadata',str(path),'--tables',str(user_tissue_table),'--output',str(out)])
     assert not out.exists()
 
 

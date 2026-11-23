@@ -69,7 +69,7 @@ def test_report_replay_and_protocol_freeze(tmp_path, model_file, marker_file):
     assert report['schema_version'] == 2 and report['solver']['converged'] and report['solver']['irls_layers'] == 1
     assert report['software']['implementation']['files']['cranio/optimize.py']
     assert 'bundled_tissue_defaults' not in report
-    assert report['software']['implementation']['files']['cranio/data/tissue/legacy_hardcoded.json']
+    assert report['software']['implementation']['files']['cranio/data/tissue/schema.json']
     model, transform = GNMBackend(str(model_file)).load(), report['transform']
     replay = transform['scale']*(model.generate(report['identity_coefficients']) @ np.array(transform['rotation']).T)+transform['translation_mm']
     assert np.max(np.linalg.norm(replay-model.mu, axis=1)) < .001

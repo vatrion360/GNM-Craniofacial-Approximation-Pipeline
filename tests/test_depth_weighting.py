@@ -112,11 +112,11 @@ def test_preview_consumes_same_sd_dense_contract(marker_count):
 
 
 @pytest.mark.parametrize('local', [False, True])
-def test_missing_sd_is_exact_baseline_including_tps(tmp_path, model_file, marker_file, local):
+def test_missing_sd_is_exact_baseline_including_tps(tmp_path, model_file, marker_file, user_tissue_table, local):
     meshes, reports = [], []
     for mode in ('none', 'sd'):
         cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/mode/'face.obj'),
-            regularization='30', tissue_table='legacy_hardcoded', depth_weighting=mode, skip_tps=not local)
+            regularization='30', tissue_table=str(user_tissue_table), depth_weighting=mode, skip_tps=not local)
         assert run_pipeline(cfg) == 0
         meshes.append(Path(cfg.output).read_bytes())
         reports.append(json.loads(Path(cfg.output_json).read_text()))
@@ -253,14 +253,14 @@ def test_larger_sd_reduces_identity_ridge_pull_with_hand_solution(sd_table):
     assert a[0] == pytest.approx(1/2.25) and b[0] == pytest.approx(4/3)
 
 
-def test_missing_sd_preserves_dense_fit_exactly():
+def test_missing_sd_preserves_dense_fit_exactly(user_tissue_table):
     mu, dense = sphere_problem()
     basis = np.random.default_rng(10).normal(size=(3, len(mu), 3))
     ids = np.arange(0, len(mu), 2)
     weights = np.linspace(.5, 1., len(ids))
     targets = mu[ids]+[0., 1., 2.]
     baseline = fit_identity(mu, basis, ids, targets, weights, lam=30., dense=copy.deepcopy(dense))
-    factors, _, warnings = region_factors(load_table('legacy_hardcoded'), dense['regions'], .7)
+    factors, _, warnings = region_factors(load_table(user_tissue_table), dense['regions'], .7)
     assert warnings
     dense.update(depth_precision_factors=factors, depth_base_marker_weights=weights.copy())
     weighted = fit_identity(mu, basis, ids, targets, weights, lam=30., dense=dense)

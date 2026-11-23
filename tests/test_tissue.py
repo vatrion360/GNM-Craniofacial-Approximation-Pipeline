@@ -184,10 +184,16 @@ def test_atomic_writes_keep_destination_on_failure(tmp_path, monkeypatch):
     assert list(tmp_path.iterdir()) == [path]
 
 
+def test_bundled_table_ids_rejected():
+    for name in ('legacy_hardcoded', 'var2026_table2'):
+        with pytest.raises(ValueError, match='Bundled tissue tables were removed'):
+            tissue.table_path(name)
+
+
 def test_bundled_id_resolution_and_no_external_schema_fetch(tmp_path, monkeypatch):
     # The ID resolver never treats an untrusted string as an import or URL.
-    assert tissue.table_path('some_table') == tissue.DATA_DIR/'some_table.json'
     assert tissue.table_path(Path('some_table')) == Path('some_table')
+    assert tissue.table_path('some_dir/table.json') == Path('some_dir/table.json')
     with pytest.raises(ValueError, match='reference'):
         tissue._validate({}, {'$ref': 'https://example.invalid/schema'}, {})
     with pytest.raises(ValueError, match='keywords'):

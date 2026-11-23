@@ -122,12 +122,12 @@ def parse_args(argv=None) -> PipelineConfig:
     parser.add_argument('--depth-weighting', choices=('none', 'sd'), default='none',
                         help='Optional table SD_mm inverse-square sensitivity weights; missing SD retains base weight')
     parser.add_argument('--case-posture', help='Explicit case acquisition posture label; unknown by default, never inferred from CT')
-    parser.add_argument('--tissue-table', help='Bundled ID or local JSON; selection alone preserves all targets')
+    parser.add_argument('--tissue-table', help='Path of your own tissue-table JSON; selection alone preserves all targets')
     parser.add_argument('--tissue-labels', nargs='+', default=[], help='Explicit labels whose case depths/targets may be replaced')
     parser.add_argument('--tissue-axis', choices=('unconfigured', 'existing', 'source'), default='unconfigured',
                         help='Existing-axis sensitivity assumption or explicit reviewed source-direction manifest')
     parser.add_argument('--tissue-directions', help='Reviewed world-mm direction manifest JSON; requires tissue-axis source')
-    parser.add_argument('--tissue-compare', help='Comma-separated table IDs/JSON paths; needs tissue-labels and fresh output prefix')
+    parser.add_argument('--tissue-compare', help='Comma-separated paths of your own table JSON files; needs tissue-labels and fresh output prefix')
     args = parser.parse_args(argv)
 
     return PipelineConfig(

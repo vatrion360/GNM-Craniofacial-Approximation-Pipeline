@@ -37,6 +37,30 @@ def ready_state_data():
 
 
 @pytest.fixture
+def user_tissue_table(tmp_path):
+    """A valid user-supplied tissue table (schema.json) keyed by catalog IDs.
+
+    Like the removed bundled defaults it carries central depths only: no SD, no
+    source, no age range. Numbers are synthetic and not anatomical estimates.
+    """
+    import json
+    from cranio import tissue
+
+    def row(central):
+        return dict(central_mm=central, estimator=None, sd_mm=None, p10_mm=None, p90_mm=None, n=None,
+                    measurement_direction=None, direction_notes=None, notes='Synthetic fixture',
+                    provenance='user_supplied')
+
+    document = tissue.empty_table('user_fixture')
+    document['landmarks'] = {'Nasion': row(6.), 'Rhinion': row(3.), 'Glabella': row(5.)}
+    document['regions'] = {name: row(value) for name, value in (
+        ('brow_median', 5.), ('punte_nazala', 3.), ('zigomatic', 8.5), ('infraorbital', 7.), ('barbie', 10.), ('scalp', 5.))}
+    path = tmp_path / 'user_tissue_table.json'
+    path.write_text(json.dumps(tissue.validate_table(document)[0], indent=2) + '\n', encoding='utf-8')
+    return path
+
+
+@pytest.fixture
 def ready_state():
     return ready_state_data()
 
