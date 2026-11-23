@@ -428,11 +428,12 @@ def import_bone_points(context, path):
     Bone points come from the placed rows and from `unused_bones_mm` (placed without
     depth). A placed row's depth follows B1 (spec 5.4c): it is entered, whatever its
     source, unless the source is an automatic legacy one that `confirmed_legacy_depths`
-    does not list; that value and source are kept as an unconfirmed legacy value.
+    does not list; that value and source are kept as an unconfirmed legacy value. A
+    bone-only row listed in `legacy_depths` returns as the same unconfirmed legacy value.
     Directions and reviews are entered again (or via the values CSV). All rows are
     checked before the scene changes; existing placements are never replaced.
     """
-    from .blender_catalog_migration import mark_current
+    from .blender_catalog_migration import ensure_current
     from .catalog import canonical_label, canonicalize_keys
     from .io_csv import read_marker_csv
     from .validation import finite_array
@@ -445,20 +446,33 @@ def import_bone_points(context, path):
     unused = meta.get('unused_bones_mm') or {}
     if not isinstance(unused, dict):
         raise ValueError('unused_bones_mm must map marker labels to [x, y, z]')
-    points = {label: (finite_array(xyz, f'{label} bone', (3,)), None)
+    # label -> (bone, placed-row record or None, unconfirmed legacy (depth, source, target) or None)
+    points = {label: (finite_array(xyz, f'{label} bone', (3,)), None, None)
               for label, xyz in canonicalize_keys(unused).items()}
     for label, bone in meta['bone_positions_mm'].items():
         if label in points:
             raise ValueError(f'{label}: listed as placed and as unused')
         record = meta['marker_records'][label]
-        points[label] = (np.asarray(bone, dtype=float), record)
+        points[label] = (np.asarray(bone, dtype=float), record, None)
     confirmed = meta.get('confirmed_legacy_depths') or []
     if not isinstance(confirmed, list) or not all(isinstance(label, str) for label in confirmed):
         raise ValueError('confirmed_legacy_depths must list marker labels')
     confirmed = {canonical_label(label) for label in confirmed}
-    stray = sorted(label for label in confirmed if points.get(label, (None, None))[1] is None)
+    stray = sorted(label for label in confirmed if points.get(label, (None, None, None))[1] is None)
     if stray:
         raise ValueError('Confirmed legacy depths without a placed row: ' + ', '.join(stray))
+    legacy_rows = meta.get('legacy_depths') or {}
+    if not isinstance(legacy_rows, dict):
+        raise ValueError('legacy_depths must map marker labels to legacy depth records')
+    for label, entry in canonicalize_keys(legacy_rows).items():
+        if label not in points or points[label][1] is not None:
+            raise ValueError(f'{label}: legacy depth without a bone-only row')
+        if (not isinstance(entry, dict) or set(entry) != {'depth_mm', 'source', 'target_mm'}
+                or type(entry['depth_mm']) not in (int, float) or not isinstance(entry['source'], str)
+                or not np.isfinite(entry['depth_mm']) or entry['depth_mm'] < 0):
+            raise ValueError(f'{label}: malformed legacy depth')
+        target = finite_array(entry['target_mm'], f'{label} legacy target', (3,))
+        points[label] = (points[label][0], None, (float(entry['depth_mm']), entry['source'], target))
     items = {canonical_label(m.label): m for m in scene.gnm_markers}
     occupied = [label for label in points if label in items and
                 (items[label].bone_empty or items[label].target_empty or items[label].peg_object)]
@@ -467,13 +481,14 @@ def import_bone_points(context, path):
     unknown = [label for label in points if label not in items and label not in addon._VERTEX_DATA.LABEL_TO_VERTEX]
     if unknown:
         raise ValueError('Add these case markers before importing: ' + ', '.join(unknown))
+    # An old scene is migrated (then stamped) before this import writes into it.
+    ensure_current(scene)
     for label in points:
         if label not in items:
             addon._add_marker(scene, label)
-    mark_current(scene)
     # Adding rows can reallocate the collection; look the items up again.
     items = {canonical_label(m.label): m for m in scene.gnm_markers}
-    for label, (bone, record) in points.items():
+    for label, (bone, record, legacy) in points.items():
         item = items[label]
         for attr, prefix in (('bone_empty', 'GNM_OS_'), ('target_empty', 'GNM_PIELE_')):
             obj = bpy.data.objects.new(prefix + item.label, None)
@@ -493,17 +508,28 @@ def import_bone_points(context, path):
             depth = record.get('tissue_depth_mm')
             # The reader spells an empty source 'unspecified'.
             source = '' if record['tissue_source'] == 'unspecified' else record['tissue_source'].strip()
-        if depth is not None:
+        elif legacy is not None:
+            offset = Vector(legacy[2].tolist()) - Vector(bone.tolist())
+            axis = offset.normalized() if offset.length > 1e-9 else None
+        if depth is not None or legacy is not None:
             # The file's value and source are kept as they are; no object moves yet.
             batch, addon._MARKER_DEPTH_BATCH = addon._MARKER_DEPTH_BATCH, True
             try:
-                item.tissue_depth_mm = depth
-                if source:
-                    item.tissue_source = source
+                if depth is not None:
+                    item.tissue_depth_mm = depth
+                    if source:
+                        item.tissue_source = source
+                else:
+                    # Still unconfirmed: never entered here; legacy_depth() reports it.
+                    item.tissue_depth_mm, legacy_source = legacy[0], legacy[1]
+                    if legacy_source:
+                        item.tissue_source = legacy_source
+                    item.legacy_default_depth = legacy_source.strip() not in LEGACY_AUTO_DEPTH_SOURCES
             finally:
                 addon._MARKER_DEPTH_BATCH = batch
         context.view_layer.update()
-        if axis is not None or item.tissue_depth_mm > 0:
+        # Without a recorded target, a legacy value keeps its target on the bone.
+        if axis is not None or (item.tissue_depth_mm > 0 and legacy is None):
             # Same rule as a fresh placement: the current depth (0.0 without one) along the axis.
             blender_marker_normals.set_direction(item, axis if axis is not None else
                                                  Vector(item.bone_empty.get('gnm_normal', (0, 0, 1))),

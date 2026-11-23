@@ -32,17 +32,61 @@ def mark_current(scene):
         scene[STAMP] = REVISION
 
 
+def ensure_current(scene):
+    """Before this version writes into a scene: migrate it if it was never migrated.
+
+    Stamping alone would silence the legacy steps of an old scene for good, for
+    example one appended from another file or open before the add-on was enabled.
+    """
+    if STAMP in scene:
+        return None
+    try:
+        return migrate_scene(scene)
+    except Exception as exc:  # reported by the calling operator; the scene was rolled back
+        raise ValueError(f'Scene {scene.name!r} could not be brought to the landmark catalog: {exc}') from exc
+
+
+class _Journal:
+    """Every write of steps 2 to 4, so a failure puts the scene back exactly as saved."""
+
+    def __init__(self):
+        self._entries = []
+
+    def set(self, owner, name, value):
+        self._entries.append((owner, name, getattr(owner, name)))
+        setattr(owner, name, value)
+
+    def undo(self):
+        for owner, name, value in reversed(self._entries):
+            try:
+                setattr(owner, name, value)
+            except _UNREADABLE as exc:
+                print(f'GNM catalog migration: could not restore {name!r}: {exc}')
+        self._entries.clear()
+
+
 def migrate_scene(scene) -> dict:
-    """Bring one scene to catalog IDs and apply B1; idempotent (a second run returns zeros)."""
+    """Bring one scene to catalog IDs and apply B1; idempotent (a second run returns zeros).
+
+    Retryable: a failure in steps 2 to 4 restores every label, key and digest, and the
+    scene stays unstamped, so the next run (or the next open) starts again from step 1.
+    Steps 5 and 6 only complete what an earlier run left; they are safe to repeat.
+    """
     counts = dict(renamed=0, auto_entered=0, legacy_unconfirmed=0, digests_rewritten=0, tissue_table_reset=0)
     legacy = STAMP not in scene
     before = _review_state(scene)                                   # 1
-    kept, objects = _rename_markers(scene, counts)                  # 2
+    journal, done = _Journal(), False
+    try:
+        kept, objects = _rename_markers(scene, counts, journal)     # 2
 
-    def rename(label):
-        return label if label in kept else canonical_label(label)
-    counts['renamed'] += _rename_stores(scene, rename, objects)     # 3
-    counts['digests_rewritten'] = _rewrite_digests(scene, before, rename)  # 4
+        def rename(label):
+            return label if label in kept else canonical_label(label)
+        counts['renamed'] += _rename_stores(scene, rename, objects, journal)  # 3
+        counts['digests_rewritten'] = _rewrite_digests(scene, before, rename, journal)  # 4
+        done = True
+    finally:
+        if not done:
+            journal.undo()
     if legacy:                                                      # 5 (B1)
         _restore_legacy_defaults(scene)
         for item in scene.gnm_markers:
@@ -89,7 +133,7 @@ def _review_state(scene):
         return None
 
 
-def _rename_markers(scene, counts):
+def _rename_markers(scene, counts, journal):
     """Step 2: labels, correspondence receipts and marker object names.
 
     Returns the old labels left unchanged and the object renames {old name: new name}.
@@ -111,32 +155,33 @@ def _rename_markers(scene, counts):
         vertex = addon._resolve_vertex(item)
         receipt_ok = bool(item.mapping_receipt) and item.mapping_receipt == correspondence_key(
             old, vertex, OFFICIAL_V3_SHA256)
-        item.label = item.name = new
+        if receipt_ok:
+            journal.set(item, 'mapping_receipt', correspondence_key(new, vertex, OFFICIAL_V3_SHA256))
+        journal.set(item, 'label', new)
+        journal.set(item, 'name', new)
         labels.discard(old)
         labels.add(new)
-        if receipt_ok:
-            item.mapping_receipt = correspondence_key(new, vertex, OFFICIAL_V3_SHA256)
         for attr, prefix in _MARKER_OBJECTS:
-            _rename_object(getattr(item, attr), prefix + old, prefix + new, objects)
+            _rename_object(getattr(item, attr), prefix + old, prefix + new, objects, journal)
         if case:
             suffix = '_' + case
             for obj in list(scene.objects):
                 _rename_object(obj, addon.GNM_GHOST_PREFIX + old + suffix,
-                               addon.GNM_GHOST_PREFIX + new + suffix, objects)
+                               addon.GNM_GHOST_PREFIX + new + suffix, objects, journal)
         counts['renamed'] += 1
     return kept, objects
 
 
-def _rename_object(obj, old_name, new_name, objects):
+def _rename_object(obj, old_name, new_name, objects, journal):
     if obj is None:
         return
     name = obj.name
     if name == old_name or name.startswith(old_name + '.'):
-        obj.name = new_name + name[len(old_name):]
+        journal.set(obj, 'name', new_name + name[len(old_name):])
         objects[name] = obj.name
 
 
-def _rename_stores(scene, rename, objects):
+def _rename_stores(scene, rename, objects, journal):
     """Step 3: every other scene value keyed by, or holding, a marker label."""
     count = 0
     # The case's saved reviewed vertex map (_case_vertices).
@@ -145,30 +190,31 @@ def _rename_stores(scene, rename, objects):
     if isinstance(stored, dict):
         moved = {rename(k): v for k, v in stored.items()}
         if len(moved) == len(stored) and moved != stored:
-            w.verified_vertices = json.dumps(moved, sort_keys=True)
+            journal.set(w, 'verified_vertices', json.dumps(moved, sort_keys=True))
             count += sum(rename(k) != k for k in stored)
     # Craniometry: step 4 links and skin-distance endpoints. case_marker is an enum
     # stored by position; the old order is a prefix of the catalog order.
     for point in getattr(scene, 'gnm_cranial_points', ()):
         for name in ('linked_marker', 'copied_marker'):
-            count += _rename_attr(point, name, rename)
+            count += _rename_attr(point, name, rename, journal)
     for binding in getattr(scene, 'gnm_cranial_bindings', ()):
         for name in ('marker_a', 'marker_b'):
-            count += _rename_attr(binding, name, rename)
+            count += _rename_attr(binding, name, rename, journal)
     # Proposal review queue rows (the frozen proposal text is resolved when read).
     queue = getattr(scene, 'gnm_proposal_queue', None)
     for row in queue.rows if queue is not None else ():
-        count += _rename_attr(row, 'label', rename)
+        count += _rename_attr(row, 'label', rename, journal)
     count += _rename_json(scene, 'gnm_repeat_state', lambda state: _repeat(state, rename),
-                          dict(allow_nan=False, sort_keys=True))
+                          dict(allow_nan=False, sort_keys=True), journal)
     for name in ('gnm_guide_preview', 'gnm_guide_active'):
-        count += _rename_json(scene, name, lambda spec: _guide(spec, rename), dict(sort_keys=True, allow_nan=False))
+        count += _rename_json(scene, name, lambda spec: _guide(spec, rename),
+                              dict(sort_keys=True, allow_nan=False), journal)
     # A recorded mandibular pose names the marker objects it moved.
     articulation = getattr(scene, 'gnm_articulation', None)
     if articulation is not None and objects:
         style = dict(sort_keys=True, ensure_ascii=False, allow_nan=False)
-        count += _rename_json(articulation, 'history', lambda events: _pose_history(events, objects), style)
-        count += _rename_json(articulation, 'record', lambda record: _pose_record(record, objects), style)
+        count += _rename_json(articulation, 'history', lambda events: _pose_history(events, objects), style, journal)
+        count += _rename_json(articulation, 'record', lambda record: _pose_record(record, objects), style, journal)
     return count
 
 
@@ -179,15 +225,15 @@ def _loads(text):
         return None
 
 
-def _rename_attr(owner, name, rename):
+def _rename_attr(owner, name, rename, journal):
     value = getattr(owner, name)
     if value and rename(value) != value:
-        setattr(owner, name, rename(value))
+        journal.set(owner, name, rename(value))
         return 1
     return 0
 
 
-def _rename_json(owner, name, transform, style):
+def _rename_json(owner, name, transform, style, journal):
     """Rewrite one JSON string property through transform(document) -> (document, changes)."""
     if not hasattr(owner, name):
         return 0
@@ -199,7 +245,7 @@ def _rename_json(owner, name, transform, style):
     except _UNREADABLE:
         return 0
     if changes:
-        setattr(owner, name, json.dumps(document, **style))
+        journal.set(owner, name, json.dumps(document, **style))
     return changes
 
 
@@ -259,7 +305,7 @@ def _pose_record(record, objects):
     return record, moved
 
 
-def _rewrite_digests(scene, before, rename):
+def _rewrite_digests(scene, before, rename, journal):
     """Step 4: a diagnostic current before the rename stays current, with its signatures."""
     if before is None:
         return 0
@@ -282,16 +328,16 @@ def _rewrite_digests(scene, before, rename):
     if new == diag:
         return 0
     w = scene.workflow
-    w.diagnostic = json.dumps(new, sort_keys=True, allow_nan=False)
+    journal.set(w, 'diagnostic', json.dumps(new, sort_keys=True, allow_nan=False))
     signed, count = workflow.digest(new), 1
     if before['accepted']:
-        w.accepted_report = signed
+        journal.set(w, 'accepted_report', signed)
         count += 1
     if before['reviewer']:
-        w.reviewed_inputs = workflow.digest([w.reviewer, new, w.acknowledgement])
+        journal.set(w, 'reviewed_inputs', workflow.digest([w.reviewer, new, w.acknowledgement]))
         count += 1
     if before['exported']:
-        w.export_key = signed
+        journal.set(w, 'export_key', signed)
         count += 1
     return count
 
@@ -304,6 +350,7 @@ def _restore_legacy_defaults(scene):
     entered automatically. A never-written source was 'legacy-unvalidated'. An
     explicitly empty source is a value: that marker stays not entered (Review focus 5).
     Written without moving any object: the saved target already sits at that depth.
+    The depth is written last, so a run stopped halfway still sees it as never written.
     """
     addon = adapter.addon
     batch, addon._MARKER_DEPTH_BATCH = addon._MARKER_DEPTH_BATCH, True
@@ -312,13 +359,13 @@ def _restore_legacy_defaults(scene):
             if not item.is_placed or item.is_property_set('wf_depth'):
                 continue
             default_depth = not item.is_property_set('tissue_depth_mm')
-            if default_depth:
-                item.tissue_depth_mm = LEGACY_DEFAULT_DEPTH_MM
             if not item.is_property_set('tissue_source'):
                 item.tissue_source = LEGACY_DEFAULT_SOURCE
             elif default_depth and item.tissue_source.strip():
                 # The user's source is kept; only the depth is marked as the old default.
                 item.legacy_default_depth = True
+            if default_depth:
+                item.tissue_depth_mm = LEGACY_DEFAULT_DEPTH_MM
     finally:
         addon._MARKER_DEPTH_BATCH = batch
 

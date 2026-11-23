@@ -700,8 +700,9 @@ def _place_marker_at(context, item, location, hit_object, face_index=None):
     module = _core_module('blender_marker_normals')
     record = module.calculate(scene, hit_object, location, context.evaluated_depsgraph_get(),
                               seed_polygon=face_index)
-    # A placement without depth from this version must never read as an old default depth.
-    _core_module('blender_catalog_migration').mark_current(scene)
+    # A placement without depth from this version must never read as an old default depth:
+    # an old scene is migrated first, then stamped.
+    _core_module('blender_catalog_migration').ensure_current(scene)
     for obj in (item.bone_empty, item.target_empty, item.peg_object):
         if obj:
             bpy.data.objects.remove(obj, do_unlink=True)
@@ -2659,7 +2660,11 @@ def _gnm_live_on_load_post(_dummy):
     _LIVE.__init__()
     _core_module('blender_marker_normals').clear_preview()
     _core_module('blender_craniometry').clear_segment()
-    # Scenes saved before the unified catalog: catalog IDs and B1 legacy depths.
+    _migrate_scenes()
+
+
+def _migrate_scenes():
+    """Scenes saved before the unified catalog: catalog IDs and B1 legacy depths."""
     migration = _core_module('blender_catalog_migration')
     for scene in bpy.data.scenes:
         if scene.library is not None:
@@ -2668,7 +2673,8 @@ def _gnm_live_on_load_post(_dummy):
             counts = migration.migrate_scene(scene)
         except Exception:  # opening a file must never fail on one scene
             import traceback
-            print(f'GNM catalog migration stopped for scene {scene.name!r}; review it before casework')
+            print(f'GNM catalog migration stopped for scene {scene.name!r}; its renames and digests '
+                  'were rolled back and it is retried on the next open')
             traceback.print_exc()
             continue
         if any(counts.values()):
@@ -3447,7 +3453,8 @@ def _export_markers(scene, path, *, workflow_state=None):
     manifest = _source_manifest(scene, bpy.context.evaluated_depsgraph_get())
     sources = {row['id']: row for row in manifest}
     rows = []
-    unused_bones = {}
+    unused_bones, legacy_depths = {}, {}
+    adapter = _core_module('blender_workflow')
     for item in scene.gnm_markers:
         vid = _resolve_vertex(item, export_map)
         key = _MAPPING.correspondence_key(item.label, vid, model_digest)
@@ -3456,6 +3463,11 @@ def _export_markers(scene, path, *, workflow_state=None):
         placed = item.is_placed and item.is_property_set('wf_depth')
         if item.is_placed and not placed:
             unused_bones[item.label] = list(item.bone_empty.matrix_world.translation)
+            # B1: an unconfirmed legacy value travels with its source and target, still unconfirmed.
+            legacy = adapter.legacy_depth(item)
+            if legacy is not None:
+                legacy_depths[item.label] = dict(depth_mm=legacy, source=item.tissue_source,
+                                                 target_mm=list(item.target_empty.matrix_world.translation))
         row = dict(label=item.label, vertex=vid if vid is not None else '',
                    placed=int(placed), x='', y='', z='', weight=weight,
                    tissue_source=item.tissue_source, use_for_fit=int(included),
@@ -3489,6 +3501,7 @@ def _export_markers(scene, path, *, workflow_state=None):
             "requested_identity_subspace": scene.gnm_live.identity_subspace,
             "marker_count": len(scene.gnm_markers),
             "unused_bones_mm": unused_bones,
+            "legacy_depths": legacy_depths,
             # Automatic legacy depths the user confirmed (B1): entered again on import.
             "confirmed_legacy_depths": [item.label for item in scene.gnm_markers
                                         if item.is_placed and item.is_property_set('wf_depth')
@@ -3803,6 +3816,10 @@ def register():
         if getattr(h, "__name__", "") == "_gnm_live_on_load_post":
             bpy.app.handlers.load_post.remove(h)
     bpy.app.handlers.load_post.append(_gnm_live_on_load_post)
+    # Scenes already open when the add-on is enabled never pass through load_post.
+    # At startup bpy.data is still restricted; load_post then follows for the file.
+    if isinstance(bpy.data, bpy.types.BlendData):
+        _migrate_scenes()
 
 def unregister():
     # Stop the external process, preview timer and handlers first.

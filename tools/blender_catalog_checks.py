@@ -4,6 +4,7 @@ Run with blender -b --factory-startup --python-exit-code 1 --python tools/blende
 (optionally followed by `-- <addon zip>`). GNM_MODEL_PATH selects the model; the default is
 models/gnm_head.npz. Synthetic geometry; this is a software check, not anatomy.
 """
+from contextlib import contextmanager
 import csv
 import importlib
 import json
@@ -283,7 +284,12 @@ LEGACY_DIAGNOSTIC = 'Run diagnostics for the current inputs'
 
 
 def _place_rows(addon, scene, surface, labels):
-    """Rows exactly as an old scene stored them: old labels, objects named after them."""
+    """Rows exactly as an old scene stored them: old labels, objects named after them.
+
+    Built in a stamped scene, so placing does not migrate it yet; _make_legacy then
+    removes the stamp, as in a file saved by an older version.
+    """
+    addon._core_module('blender_catalog_migration').mark_current(scene)
     for label in labels:
         item = scene.gnm_markers.add()
         item.name = item.label = label
@@ -498,6 +504,15 @@ def check_migration_legacy_depths(addon, adapter, directory):
         assert ecto.wf_depth == 5.5 and ecto.mapping_reviewed and adapter.legacy_depth(ecto) is None
         # B1 changed an input after the digests were rewritten: the old result is stale again.
         assert LEGACY_DIAGNOSTIC in _step7(adapter, scene)
+        # legacy_depth is not part of the workflow state: neither keys nor input digest.
+        state = adapter.snapshot(scene, verify_placements=True)
+        assert not any('legacy' in key for row in state['markers'].values() for key in row)
+        inputs = adapter.workflow.input_digest(state)
+        gonion.legacy_default_depth = False
+        assert adapter.legacy_depth(gonion) is None
+        assert adapter.workflow.input_digest(adapter.snapshot(scene, verify_placements=True)) == inputs
+        gonion.legacy_default_depth = True
+        check_unconfirmed_csv_round_trip(addon, adapter, scene, directory)
         # Confirm the selected marker, then all remaining legacy values.
         scene.gnm_marker_active_index = markers.find('MidSupraorbital_Right')
         assert bpy.ops.gnm.confirm_legacy_depth() == {'FINISHED'}
@@ -516,6 +531,57 @@ def check_migration_legacy_depths(addon, adapter, directory):
         _remove(scene)
     print('BLENDER_CATALOG_MIGRATION_B1_PASS: legacy depths and old default depths unconfirmed, other sources '
           'entered, empty source not entered')
+
+
+def check_unconfirmed_csv_round_trip(addon, adapter, scene, directory):
+    """An unconfirmed legacy value leaves and returns with its value, source and target, unconfirmed."""
+    if not MODEL.is_file():
+        print('UNCONFIRMED LEGACY ROUND TRIP NOT TESTED: set GNM_MODEL_PATH')
+        return
+    io_csv = addon._core_module('io_csv')
+    scene.gnm_live.npz_path = str(MODEL)
+    path = directory/'catalog-unconfirmed-markers.csv'
+    addon._export_markers(scene, str(path))
+    _, _, meta = io_csv.read_marker_csv(path, {}, {})
+    legacy = dict(Orbitale_Left=(6.2, 'legacy-unvalidated'), MidSupraorbital_Right=(5., 'legacy-unvalidated'),
+                  Gonion_Right=(5., 'Observer typed source'), Infraorbitale_Right=(5.8, 'legacy-unvalidated'))
+    assert set(meta['legacy_depths']) == set(legacy) and meta['confirmed_legacy_depths'] == []
+    assert set(meta['unused_bones_mm']) == set(legacy) | {'Alare_Left'}
+    for label, (depth, source) in legacy.items():
+        entry = meta['legacy_depths'][label]
+        assert abs(entry['depth_mm'] - depth) < 1e-6 and entry['source'] == source, label
+        np.testing.assert_allclose(entry['target_mm'], scene.gnm_markers[label].target_empty.matrix_world.translation,
+                                   atol=1e-6, rtol=0)
+
+    def unconfirmed(other):
+        markers = other.gnm_markers
+        for label, (depth, source) in legacy.items():
+            item = markers[label]
+            assert not item.is_property_set('wf_depth') and item.tissue_source == source, label
+            assert abs(adapter.legacy_depth(item) - depth) < 1e-6, label
+            assert item.legacy_default_depth == (label == 'Gonion_Right'), label
+            offset = item.target_empty.matrix_world.translation - item.bone_empty.matrix_world.translation
+            assert abs(offset.length - depth) < 1e-4, label
+        alare = markers['Alare_Left']
+        assert adapter.legacy_depth(alare) is None and alare.tissue_depth_mm == 0.
+        assert set(_fit_labels(addon, other)) == {'Ectoconchion_Right', 'Zygion_Right'}
+    _reimport(scene, path, unconfirmed)
+    # A legacy value must belong to a bone-only row; the file is refused otherwise.
+    stray = _with_metadata(path, directory/'catalog-unconfirmed-stray.csv',
+                           legacy_depths=dict(meta['legacy_depths'], Zygion_Dr=dict(meta['legacy_depths']['Orbitale_Left'])))
+    other = _new_scene('Catalog legacy refused')
+    try:
+        try:
+            result = bpy.ops.gnm.import_marker_csv(filepath=str(stray))
+        except RuntimeError as exc:
+            assert 'Zygion_Right: legacy depth without a bone-only row' in str(exc), str(exc)
+        else:
+            assert result == {'CANCELLED'}
+        assert not any(m.is_placed for m in other.gnm_markers)
+    finally:
+        bpy.context.window.scene = scene
+        _remove(other)
+    print('BLENDER_CATALOG_UNCONFIRMED_ROUND_TRIP_PASS: an unconfirmed legacy value keeps value, source and target')
 
 
 def _with_metadata(path, target, **changes):
@@ -555,6 +621,7 @@ def check_legacy_csv_import(addon, adapter, scene, directory):
     assert set(meta['unused_bones_mm']) == {'Alare_Left'}
     # Confirmation is recorded: automatic sources with an entered depth.
     assert meta['confirmed_legacy_depths'] == ['Orbitale_Left', 'MidSupraorbital_Right', 'Infraorbitale_Right']
+    assert meta['legacy_depths'] == {}
     with open(path, encoding='utf-8', newline='') as stream:
         rows = {row['label']: row for row in csv.DictReader(line for line in stream if not line.startswith('#'))}
     assert set(rows) == {'Ectoconchion_Right', 'Orbitale_Left', 'Zygion_Right', 'Alare_Left', 'MidSupraorbital_Right',
@@ -638,6 +705,103 @@ def check_new_scene_untouched(addon, adapter, scene, surface):
     print('BLENDER_CATALOG_NEW_SCENE_PASS: catalog-aware scenes keep placed-without-depth markers')
 
 
+def _bone_only_csv(addon, path, label, xyz):
+    """A minimal v3 CSV holding one bone point placed without depth."""
+    addon._core_module('io_csv').write_marker_csv_v3(path, [dict(label=label, placed=0)],
+                                                      dict(unused_bones_mm={label: list(xyz)}))
+    return path
+
+
+def check_migrate_before_stamp(addon, adapter, directory):
+    """Placing or importing into an old scene that never went through load_post migrates it first."""
+    migration = addon._core_module('blender_catalog_migration')
+    for way in ('placement', 'CSV import'):
+        scene = _new_scene(f'Catalog legacy, {way} first')
+        try:
+            surface = _surface(addon, scene)
+            items = _place_rows(addon, scene, surface, ('Suborbitale_St', 'Zygion_Dr', 'Supraorbitale_Dr'))
+            _old_depth(items['Suborbitale_St'], 6.2, 'legacy-unvalidated')
+            _old_depth(items['Zygion_Dr'], 4., 'CT manual')
+            _old_default_depth(items['Supraorbitale_Dr'])
+            # As appended from another file, or open before the add-on was enabled.
+            _make_legacy(migration, scene)
+            if way == 'placement':
+                addon._add_marker(scene, 'Nasion')
+                addon._place_marker_at(bpy.context, scene.gnm_markers['Nasion'], Vector((0., 10., 0.)), surface)
+            else:
+                path = _bone_only_csv(addon, directory/'catalog-bone-only.csv', 'Nasion', (0., 10., 0.))
+                assert bpy.ops.gnm.import_marker_csv(filepath=str(path)) == {'FINISHED'}
+            markers = scene.gnm_markers
+            assert [m.label for m in markers] == ['Orbitale_Left', 'Zygion_Right', 'MidSupraorbital_Right',
+                                                  'Nasion'], way
+            assert abs(adapter.legacy_depth(markers['Orbitale_Left']) - 6.2) < 1e-6, way
+            assert adapter.legacy_depth(markers['MidSupraorbital_Right']) == 5., way
+            assert markers['Zygion_Right'].wf_depth == 4., way
+            nasion = markers['Nasion']
+            assert nasion.is_placed and adapter.legacy_depth(nasion) is None, way
+            assert not nasion.is_property_set('tissue_depth_mm') and not nasion.is_property_set('wf_depth'), way
+            assert scene.get(migration.STAMP) and scene.gnm_settings.tissue_table == 'NONE', way
+        finally:
+            bpy.context.window.scene = bpy.data.scenes['Catalog checks']
+            _remove(scene)
+    print('BLENDER_CATALOG_MIGRATE_BEFORE_STAMP_PASS: placement and CSV import migrate an old scene before stamping')
+
+
+@contextmanager
+def _fault_after_digests(migration):
+    """Steps 2 to 4 have all written, then the run stops: the most a rollback has to undo."""
+    real = migration._rewrite_digests
+
+    def failing(*args):
+        real(*args)
+        raise RuntimeError('injected fault after step 4')
+    migration._rewrite_digests = failing
+    try:
+        yield
+    finally:
+        migration._rewrite_digests = real
+
+
+def _assert_review_current(adapter, scene):
+    w, workflow = scene.workflow, adapter.workflow
+    diag = json.loads(w.diagnostic)
+    assert LEGACY_DIAGNOSTIC not in _step7(adapter, scene), scene.name
+    assert w.accepted_report == workflow.digest(diag) == w.export_key, scene.name
+    assert w.reviewed_inputs == workflow.digest([w.reviewer, diag, w.acknowledgement]), scene.name
+
+
+def check_fault_recovery(addon, adapter):
+    """A migration stopped after renaming is rolled back; the next run keeps the reviews."""
+    migration = addon._core_module('blender_catalog_migration')
+    scene = _reviewed_legacy_scene(addon, adapter, migration, 'Catalog legacy, fault')
+    try:
+        w = scene.workflow
+
+        def saved_state():
+            return ([(m.label, m.name, m.mapping_receipt, m.bone_empty.name, m.target_empty.name, m.peg_object.name)
+                     for m in scene.gnm_markers],
+                    [w.diagnostic, w.accepted_report, w.reviewed_inputs, w.export_key])
+        before = saved_state()
+        with _fault_after_digests(migration):
+            try:
+                migration.migrate_scene(scene)
+            except RuntimeError as exc:
+                assert 'injected fault' in str(exc), str(exc)
+            else:
+                raise AssertionError('The injected fault did not stop the migration')
+        # Labels, receipts, object names and digests are exactly as saved; still unstamped.
+        assert saved_state() == before and migration.STAMP not in scene
+        counts = migration.migrate_scene(scene)
+        assert counts['renamed'] == 2 and counts['digests_rewritten'] == 4, counts
+        assert [m.label for m in scene.gnm_markers] == ['Zygion_Right', 'Alare_Left']
+        assert all(m.mapping_reviewed for m in scene.gnm_markers)
+        _assert_review_current(adapter, scene)
+    finally:
+        bpy.context.window.scene = bpy.data.scenes['Catalog checks']
+        _remove(scene)
+    print('BLENDER_CATALOG_FAULT_ROLLBACK_PASS: a failed migration is rolled back; the retry keeps the reviews')
+
+
 def run_catalog_checks(addon, directory):
     adapter = addon._core_module('blender_workflow')
     previous = bpy.context.window.scene
@@ -654,6 +818,8 @@ def run_catalog_checks(addon, directory):
         check_migration_rename_only(addon, adapter, Path(directory))
         check_migration_legacy_depths(addon, adapter, Path(directory))
         check_new_scene_untouched(addon, adapter, scene, surface)
+        check_migrate_before_stamp(addon, adapter, Path(directory))
+        check_fault_recovery(addon, adapter)
     finally:
         addon._stop_live()
         bpy.context.window.scene = previous
@@ -715,8 +881,67 @@ def check_load_post(addon, directory):
     assert nasion.is_placed and not nasion.is_property_set('tissue_depth_mm')
     assert adapter.legacy_depth(nasion) is None and nasion.tissue_source == ''
     assert all(scene.get(migration.STAMP) for scene in bpy.data.scenes)
+    # A second open of the migrated, saved file is no longer treated as old.
+    again = Path(directory)/'catalog-migrated.blend'
+    bpy.ops.wm.save_as_mainfile(filepath=str(again))
+    bpy.ops.wm.open_mainfile(filepath=str(again))
+    old, current = bpy.data.scenes['Catalog legacy file'], bpy.data.scenes['Catalog current file']
+    orbitale = old.gnm_markers['Orbitale_Left']
+    assert abs(adapter.legacy_depth(orbitale) - 6.2) < 1e-6 and not orbitale.is_property_set('wf_depth')
+    assert old.gnm_markers['Zygion_Right'].wf_depth == 4.
+    nasion = current.gnm_markers['Nasion']
+    assert not nasion.is_property_set('tissue_depth_mm') and adapter.legacy_depth(nasion) is None
+    for name in ('Catalog legacy reviewed', 'Catalog legacy reviewed, inactive'):
+        bpy.context.window.scene = bpy.data.scenes[name]
+        _assert_review_current(adapter, bpy.data.scenes[name])
+    assert all(not any(migration.migrate_scene(scene).values()) for scene in bpy.data.scenes)
     print('BLENDER_CATALOG_LOAD_POST_PASS: opening an old file migrates it and keeps its reviews; '
-          'a current file is unchanged')
+          'a current file is unchanged; a second open changes nothing')
+
+
+def check_register_migrates(addon):
+    """Enabling the add-on with an old scene already open migrates it at once."""
+    adapter = addon._core_module('blender_workflow')
+    migration = addon._core_module('blender_catalog_migration')
+    previous = bpy.context.window.scene
+    scene = _new_scene('Catalog legacy, enabled late')
+    surface = _surface(addon, scene)
+    items = _place_rows(addon, scene, surface, ('Suborbitale_St',))
+    _old_depth(items['Suborbitale_St'], 6.2, 'legacy-unvalidated')
+    _make_legacy(migration, scene)
+    addon.unregister()
+    addon.register()
+    scene = bpy.data.scenes['Catalog legacy, enabled late']
+    try:
+        assert [m.label for m in scene.gnm_markers] == ['Orbitale_Left']
+        assert abs(adapter.legacy_depth(scene.gnm_markers['Orbitale_Left']) - 6.2) < 1e-6
+        assert scene.get(migration.STAMP) and scene.gnm_settings.tissue_table == 'NONE'
+    finally:
+        bpy.context.window.scene = previous
+        _remove(scene)
+    print('BLENDER_CATALOG_REGISTER_PASS: enabling the add-on migrates the scenes already open')
+
+
+def check_fault_on_open(addon, directory):
+    """A migration that fails while a file opens leaves the scene as saved; the next open completes it."""
+    adapter = addon._core_module('blender_workflow')
+    migration = addon._core_module('blender_catalog_migration')
+    _reviewed_legacy_scene(addon, adapter, migration, 'Catalog legacy, fault on open')
+    path = Path(directory)/'catalog-fault.blend'
+    bpy.ops.wm.save_as_mainfile(filepath=str(path))
+    with _fault_after_digests(migration):
+        bpy.ops.wm.open_mainfile(filepath=str(path))
+    scene = bpy.data.scenes['Catalog legacy, fault on open']
+    assert [m.label for m in scene.gnm_markers] == ['Zygion_Dr', 'Alare_St'] and migration.STAMP not in scene
+    # The user saves what the failed open left, and opens it again.
+    saved = Path(directory)/'catalog-fault-saved.blend'
+    bpy.ops.wm.save_as_mainfile(filepath=str(saved))
+    bpy.ops.wm.open_mainfile(filepath=str(saved))
+    scene = bpy.data.scenes['Catalog legacy, fault on open']
+    bpy.context.window.scene = scene
+    assert [m.label for m in scene.gnm_markers] == ['Zygion_Right', 'Alare_Left'] and scene.get(migration.STAMP)
+    _assert_review_current(adapter, scene)
+    print('BLENDER_CATALOG_FAULT_ON_OPEN_PASS: a failed open leaves the scene as saved; the next open keeps the reviews')
 
 
 if __name__ == '__main__':
@@ -735,8 +960,10 @@ if __name__ == '__main__':
     try:
         with tempfile.TemporaryDirectory() as directory:
             run_catalog_checks(addon, directory)
+            check_register_migrates(addon)
             # Last: opening a file replaces every scene of this session.
             check_load_post(addon, directory)
+            check_fault_on_open(addon, directory)
     finally:
         addon.unregister()
         if extracted is not None:
