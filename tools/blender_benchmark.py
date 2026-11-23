@@ -77,7 +77,7 @@ try:
     addon._source_manifest, validation.sha256_file = manifest, digest
     report = dict(addon_version=list(addon.bl_info['version']), blender=bpy.app.version_string,
         numpy=np.__version__, platform=platform.platform(), model_sha256=addon._LIVE.model_hash,
-        fixture=dict(seed=43, skin_markers=48, cranial_references=22, source_triangles=len(triangles),
+        fixture=dict(seed=43, skin_markers=len(scene.gnm_markers), cranial_references=22, source_triangles=len(triangles),
                      skin_distance_strength=.5, enabled_distance_bindings=0, dense=False),
         load_seconds=load_seconds, stages={})
     for name, operation in [('panel_draw', lambda: addon._draw_live_section(HeadlessLayout(), bpy.context)),
