@@ -108,11 +108,16 @@ def _state(scene):
 
     Placement hashes are recomputed: load_post has just emptied their cache, so a plain
     snapshot would read every placement as 'Checking placement source'. A scene that is
-    not the active one is evaluated in its own depsgraph.
+    not the active one is evaluated in its own depsgraph. The depsgraph is evaluated
+    first: load_post runs before Blender first evaluates the opened file, when object
+    matrices are not yet current (they read the origin), so the known length and the
+    bone-source matrices would differ from the ones the saved diagnostic recorded.
     """
     if bpy.context.scene == scene:
+        bpy.context.evaluated_depsgraph_get()
         return adapter.snapshot(scene, verify_placements=True)
     with bpy.context.temp_override(scene=scene, view_layer=scene.view_layers[0]):
+        bpy.context.evaluated_depsgraph_get()
         return adapter.snapshot(scene, verify_placements=True)
 
 

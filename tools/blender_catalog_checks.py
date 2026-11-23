@@ -827,10 +827,28 @@ def run_catalog_checks(addon, directory):
     print('BLENDER_CATALOG_PASS')
 
 
+def _known_length(scene):
+    """Step 2 endpoints 100 mm apart, as every reviewed case has them.
+
+    load_post runs before the opened file is evaluated, when object matrices still read
+    the origin: a migration that read them then would measure 0 mm (Task 10b).
+    """
+    ends = []
+    for end, z in (('A', 0.), ('B', 100.)):
+        obj = bpy.data.objects.new(f'{scene.name} length {end}', None)
+        obj.location = (0., 0., z)
+        scene.collection.objects.link(obj)
+        ends.append(obj)
+    scene.workflow.length_a, scene.workflow.length_b = ends
+    scene.workflow.known_mm = 100.
+    bpy.context.view_layer.update()
+
+
 def _reviewed_legacy_scene(addon, adapter, migration, name):
     """An old reviewed case whose only change on open is the rename."""
     scene = _new_scene(name)
     surface = _surface(addon, scene)
+    _known_length(scene)
     items = _place_rows(addon, scene, surface, ('Zygion_Dr', 'Alare_St'))
     for depth, item in zip((4., 3.), items.values()):
         adapter.set_entered_depth(item, depth)
