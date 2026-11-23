@@ -15,10 +15,11 @@ from typing import Dict
 
 import numpy as np
 
+from ..catalog import MARKERS, canonical_label
 from .base import FaceModelBackend, FaceModelData
 
 OFFICIAL_V3_SHA256 = "e3710378cbf8c765f79a9cef5732376fc995f52b5541195e8945dacaaa5c43de"
-MAPPING_REVISION = "gnm-v3-candidates-15"
+MAPPING_REVISION = "gnm-v3-catalog-1"
 
 # ---------------------------------------------------------------------------
 # TABELE DE CORESPONDENTA LANDMARKURI (GNM Head v3.0, skin)
@@ -90,42 +91,10 @@ LANDMARKS_V12 = [
 #     historical template inspection (selection script was not committed).
 # Toate perechile bilaterale sunt oglinzi topologice exacte (mirror_indices);
 # pozitional, template-ul are o micro-asimetrie (< 0.05 mm).
-LABEL_TO_VERTEX = {
-    "Nasion": 12319, "Rhinion": 12310, "Glabella": 12337,
-    "Pogonion": 12284, "Gnathion": 12258,
-    "Gonion_Dr": 8737, "Gonion_St": 2609,
-    "Orbita_Dr_Ext": 7426, "Orbita_St_Ext": 1298,
-    "Orbita_Dr_Int": 11027, "Orbita_St_Int": 4899,
-    "Supraorbitale_Dr": 7566, "Supraorbitale_St": 1438,
-    "Infraorbitale_Dr": 9903, "Infraorbitale_St": 3775,
-    "Zygion_Dr": 10002, "Zygion_St": 3874,
-    "Alare_Dr": 10105, "Alare_St": 3977,
-    "Eurion_Dr": 7765, "Eurion_St": 1637,
-    "Vertex_VarfCap": 12398, "Nasospinale_BazaNas": 12298,
-    "Prosthion_BuzaSup": 12276,
-    "Acanthion": 12297,
-    "Piriform_Dr": 10215, "Piriform_St": 4087,
-}
-
-# v15 candidates selected on the neutral exterior, with bilateral pairs from
-# mirror_indices. They are not correspondences supplied/validated by Table 2.
-# Inspection also found the inherited Pogonion 12284 inside GNM's lower_lip
-# group; 12261 is the reviewed chin candidate. Explicit CSV/manual indices
-# remain authoritative. See docs/PDF_PROTOCOL.md for evidence and limitations.
-LABEL_TO_VERTEX['Pogonion'] = 12261
-ADDED_VERTEX_CANDIDATES = {
-    'Supraglabella': 12335, 'Midphiltrum': 12274,
-    'Infradentale_BuzaInf': 12284, 'Supramentale': 12266, 'Menton': 12346,
-    'FrontalEminence_Dr': 7073, 'FrontalEminence_St': 945,
-    'Suborbitale_Dr': 10880, 'Suborbitale_St': 4752,
-    'InferiorMalar_Dr': 7529, 'InferiorMalar_St': 1401,
-    'LateralOrbit_Dr': 7600, 'LateralOrbit_St': 1472,
-    'Supraglenoid_Dr': 11114, 'Supraglenoid_St': 4986,
-    'SupraM2_Dr': 7491, 'SupraM2_St': 1363,
-    'Midmasseter_Dr': 11258, 'Midmasseter_St': 5130,
-    'SubM2_Dr': 10025, 'SubM2_St': 3897,
-}
-LABEL_TO_VERTEX.update(ADDED_VERTEX_CANDIDATES)
+# Corespondentele vin acum din catalogul unic (cranio/data/landmarks.json):
+# 80 de markeri, ID-uri noi. Pogonion 12261 si ceilalti candidati v15 sunt
+# definiti in catalog (vertex_status / vertex_rule), nu mai sunt suprascrisi aici.
+LABEL_TO_VERTEX = {lm.id: lm.gnm_vertex for lm in MARKERS}
 
 
 def encode_index(v_id: int, is_exact: bool) -> int:
@@ -146,7 +115,7 @@ def build_index_to_label() -> Dict[int, str]:
         assert enc not in table or table[enc] == label, (
             f"Coliziune codificare v11/v12: {enc} ({label} vs {table.get(enc)})")
         table[enc] = label
-    return table
+    return {enc: canonical_label(label) for enc, label in table.items()}
 
 
 INDEX_TO_LABEL = build_index_to_label()

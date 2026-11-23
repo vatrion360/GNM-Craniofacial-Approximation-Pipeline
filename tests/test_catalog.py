@@ -82,11 +82,10 @@ def test_weights_and_old_values_preserved():
                       'Midmasseter_Dr', 'Midmasseter_St', 'SubM2_Dr', 'SubM2_St'}
     assert C.BY_ID['Infraorbitale_Right'].weight == 0.7 and C.BY_ID['Asterion_Left'].weight == 0.5
     assert C.BY_ID['Condylion_Left'].weight is None
-    assert len(G.LABEL_TO_VERTEX) == 48
-    for old in G.LABEL_TO_VERTEX:
-        lm = C.BY_ID[C.canonical_label(old)]
-        assert lm.gnm_vertex == G.LABEL_TO_VERTEX[old]
-        assert lm.mandibular == (old in old_mandibular)
+    assert len(G.LABEL_TO_VERTEX) == 80
+    for lm in C.MARKERS[:48]:
+        assert G.LABEL_TO_VERTEX[lm.id] == lm.gnm_vertex
+        assert lm.mandibular == (any(a in old_mandibular for a in lm.aliases) or lm.id in old_mandibular)
         assert lm.vertex_rule == 'inherited gnm-v3-candidates-15'
     assert {lm.vertex_status for lm in C.MARKERS[48:]} == {'candidate_needs_review'}
 
