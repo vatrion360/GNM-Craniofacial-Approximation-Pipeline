@@ -20,7 +20,6 @@ def build(destination=None):
     destination.parent.mkdir(parents=True, exist_ok=True)
     files = [(root / 'addon_v13.py', 'gnm_cranio/__init__.py'),
              (root / 'gnm_reconstruct.py', 'gnm_cranio/gnm_reconstruct.py'),
-             (root / 'landmark_vertex_map.json', 'gnm_cranio/landmark_vertex_map.json'),
              (root / 'cranio/data/scenarios.json', 'gnm_cranio/cranio/data/scenarios.json'),
              (root / 'cranio/data/landmarks.json', 'gnm_cranio/cranio/data/landmarks.json'),
              (root / 'cranio/data/dense_regions.json', 'gnm_cranio/cranio/data/dense_regions.json'),
