@@ -32,7 +32,10 @@ try:
     model = addon._LIVE.model
     rng = np.random.default_rng(43)
     shape = model.generate(rng.normal(0, .6, model.identity_dim))
+    adapter = addon._core_module('blender_workflow')
     for marker in scene.gnm_markers:
+        if hasattr(adapter, 'set_entered_depth'):
+            adapter.set_entered_depth(marker, 5.)  # no default depths since the unified catalog
         target = shape[addon._resolve_vertex(marker)]+rng.normal(0, 1, 3)
         for attr, xyz in [('bone_empty', target-[0, 0, marker.tissue_depth_mm]), ('target_empty', target)]:
             obj = bpy.data.objects.new(marker.label+attr, None)

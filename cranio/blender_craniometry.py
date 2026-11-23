@@ -353,12 +353,8 @@ def copy_bone_marker(context, point, source_object, face_index=None):
     location = point.bone_empty.matrix_world.translation.copy()
     created = item is None
     if created:
-        item = scene.gnm_markers.add()
-        item.name = item.label = label
-        item.gnm_index = _api._encode_index(_api._VERTEX_DATA.LABEL_TO_VERTEX[label], True)
-        item.side = _api._MARKER_DATA.LANDMARK_INFO[label][1]
-        item.tissue_depth_mm = 0.
-        item.tissue_source = 'unspecified'
+        # Same unplaced catalogue row as Add Missing Markers: no depth, no source.
+        item = _api._add_marker(scene, label)
     try:
         _api._place_marker_at(context, item, location, source_object, face_index)
     except (ValueError, RuntimeError, np.linalg.LinAlgError) as exc:
@@ -527,7 +523,9 @@ def create_skin_control(context, point):
     item.use_for_plane = False
     item.gnm_vertex_override = point.skin_vertex
     item.gnm_index = _api._encode_index(point.skin_vertex, True)
-    item.tissue_depth_mm, item.tissue_source = point.skin_depth_mm, point.tissue_source
+    # The reviewed depth typed for this point is the marker's entered depth.
+    _api._core_module('blender_workflow').set_entered_depth(item, point.skin_depth_mm)
+    item.tissue_source = point.tissue_source
     item.bone_status, item.bone_empty = 'observed', point.bone_empty
     item.bone_empty['gnm_bone_source_id'] = point.source_id
     item.bone_empty['gnm_source_sha256_at_placement'] = point.source_sha256

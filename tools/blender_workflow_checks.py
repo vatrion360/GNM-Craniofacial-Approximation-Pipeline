@@ -324,13 +324,13 @@ def run(directory):
     settings.normal_mode = 'FACE'
     for item in scene.gnm_markers:
         item.mapping_reviewed = True
-        if item.label not in ('Nasion', 'Pogonion', 'Zygion_Dr', 'Eurion_St', 'Gonion_Dr', 'Prosthion_BuzaSup'):
+        if item.label not in ('Nasion', 'Pogonion', 'Zygion_Right', 'Eurion_Left', 'Gonion_Right', 'Prosthion'):
             item.use_for_fit, item.wf_exclusion = False, 'Synthetic subset'
             continue
         target = Vector(addon._LIVE.model.mu[addon._resolve_vertex(item)])
         if item.label == 'Pogonion':
             target += Vector((1.3, -2.1, 3.2))
-        if item.label == 'Prosthion_BuzaSup':
+        if item.label == 'Prosthion':
             item.wf_constraint = 'NORMAL'
             target.z += 12.
         point = target - Vector((0, 0, 2))
@@ -357,7 +357,7 @@ def run(directory):
     assert not scene.gnm_live.live_active
     adapter.preview_tick()
     assert w.preview_object and not w.preview_object.hide_get(), w.preview_status
-    lip = 'Prosthion_BuzaSup'
+    lip = 'Prosthion'
     assert json.loads(w.preview_protection)['markers'][lip]['sigma_units'] > w.k_sigma
     w.step = 7
     conflict = adapter.diagnose(scene)

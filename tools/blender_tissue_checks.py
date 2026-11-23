@@ -9,6 +9,17 @@ import bpy
 import numpy as np
 
 
+def write_user_table(addon, path, depths):
+    """A user-supplied table file (no table is bundled); synthetic values, not anatomy."""
+    tissue = addon._core_module('tissue')
+    doc = tissue.empty_table('synthetic_user')
+    doc['citation'] = 'Synthetic fixture only'
+    for label, value in depths.items():
+        doc['landmarks'][label] = dict(central_mm=value)
+    tissue.write_table(path, doc)
+    return path
+
+
 def make_scene(addon, name):
     scene = bpy.data.scenes.new(name)
     bpy.context.window.scene = scene
@@ -16,7 +27,8 @@ def make_scene(addon, name):
     for i, label in enumerate(('Nasion', 'Rhinion')):
         item = scene.gnm_markers.add()
         item.name = item.label = label
-        item.tissue_depth_mm, item.tissue_source = 10., 'individual measurement'
+        addon._core_module('blender_workflow').set_entered_depth(item, 10.)
+        item.tissue_source = 'individual measurement'
         item.mapping_reviewed, item.bone_status = True, 'observed'
         for attr in ('bone_empty', 'target_empty', 'peg_object'):
             obj = bpy.data.objects.new(label+attr, None)
@@ -38,15 +50,17 @@ def run_tissue_checks(addon):
     normals = addon._core_module('blender_marker_normals')
     original_refit, requests = addon._request_refit, []
     addon._request_refit = lambda scene: requests.append(scene.name)
+    table_dir = tempfile.TemporaryDirectory()
+    table = write_user_table(addon, Path(table_dir.name)/'user-table.json', {'Nasion': 6.})
     try:
         item = scene.gnm_markers[0]
         settings = scene.gnm_settings
         assert settings.tissue_table == 'NONE' and not settings.tissue_axis_existing
         original_target = np.array(item.target_empty.matrix_world.translation)
-        settings.tissue_table = 'legacy_hardcoded'
+        settings.tissue_table, settings.tissue_table_path = 'FILE', str(table)
         assert item.tissue_depth_mm == 10. and not settings.tissue_axis_existing
         try:
-            module.apply_selected_table(addon, bpy.context, 'legacy_hardcoded')
+            module.apply_selected_table(addon, bpy.context, table)
         except ValueError:
             pass
         else:
@@ -57,7 +71,7 @@ def run_tissue_checks(addon):
         owned = other.target_empty
         other.target_empty = item.target_empty
         try:
-            module.apply_selected_table(addon, bpy.context, 'legacy_hardcoded', True)
+            module.apply_selected_table(addon, bpy.context, table, True)
         except ValueError as exc:
             assert 'shared target' in str(exc)
         else:
@@ -88,6 +102,8 @@ def run_tissue_checks(addon):
             bpy.context.view_layer.update()
             assert requests == [scene.name]
             assert item.tissue_depth_mm == 4. and scene.gnm_markers[1].tissue_depth_mm == 10.
+            # A value from the user's table is an entered depth.
+            assert item.is_property_set('wf_depth') and item.wf_depth == 4.
             np.testing.assert_allclose(item.bone_empty.matrix_world.translation, [0, 3, 4])
             np.testing.assert_allclose(item.target_empty.matrix_world.translation, [2.4, 3, 7.2], atol=2e-6)
             history = json.loads(item.depth_adjustment_history)
@@ -105,7 +121,7 @@ def run_tissue_checks(addon):
             normals.set_direction = fail
             try:
                 try:
-                    module.apply_selected_table(addon, bpy.context, 'legacy_hardcoded', True)
+                    module.apply_selected_table(addon, bpy.context, table, True)
                 except ValueError as exc:
                     assert 'injected' in str(exc)
                 else:
@@ -114,6 +130,7 @@ def run_tissue_checks(addon):
                 normals.set_direction = original_direction
             bpy.context.view_layer.update()
             assert before == (item.tissue_depth_mm, item.tissue_source, item.depth_adjustment_history)
+            assert item.is_property_set('wf_depth') and item.wf_depth == 4.
             np.testing.assert_allclose(item.target_empty.matrix_world, target_matrix, atol=2e-6)
             assert not addon._MARKER_DEPTH_BATCH
             blend = str(Path(directory)/'tissue.blend')
@@ -131,6 +148,7 @@ def run_tissue_checks(addon):
                 assert metadata['marker_records']['Nasion']['tissue_depth_mm'] == 4.
         print('BLENDER_TISSUE_APPLICATION_PASS')
     finally:
+        table_dir.cleanup()
         addon._request_refit = original_refit
         bpy.context.window.scene = previous
         bpy.data.scenes.remove(scene)
@@ -162,8 +180,12 @@ def run_offline_weighting_checks(addon, scene, directory, baseline_folder, basel
             assert addon._OFFLINE['process'] is None
             assert set(Path(settings.case_directory).iterdir()) == existing
 
-        settings.tissue_table = 'legacy_hardcoded'
-        assert adapter.offline_weight_table(settings) == tissue.table_path('legacy_hardcoded').read_bytes()
+        try:
+            tissue.table_path('legacy_hardcoded')
+        except ValueError:
+            pass  # Bundled table IDs were removed; only the user's own files are read.
+        else:
+            raise AssertionError('Bundled table ID accepted')
         settings.tissue_table = 'FILE'
         doc = tissue.empty_table('synthetic')
         doc['citation'] = 'Synthetic software check only'
@@ -178,7 +200,7 @@ def run_offline_weighting_checks(addon, scene, directory, baseline_folder, basel
             addon._offline_poll()
             time.sleep(.05)
         assert settings.offline_status.startswith('Completed;'), settings.offline_status
-        assert '1/47 retained markers' in settings.offline_status
+        assert '1/79 retained markers' in settings.offline_status
         snapshot = folder / 'weighting_table.json'
         assert snapshot.read_bytes() == raw
         report = json.loads((folder / 'face_report.json').read_text(encoding='utf-8'))
@@ -190,7 +212,7 @@ def run_offline_weighting_checks(addon, scene, directory, baseline_folder, basel
         assert metadata['marker_records'] == baseline_report['marker_metadata']['marker_records']
         assert metadata['bone_positions_mm'] == baseline_report['marker_metadata']['bone_positions_mm']
         rows = metadata['depth_weighting']['landmarks']
-        assert 'Vertex_VarfCap' not in rows
+        assert 'Vertex' not in rows
         assert rows['Nasion']['effective_weight'] == rows['Nasion']['base_weight'] / 4
         assert rows['Rhinion']['effective_weight'] == rows['Rhinion']['base_weight']
         assert rows['Rhinion']['fallback'] == 'missing table row'
@@ -206,18 +228,21 @@ def run_tissue_undo_checks(addon):
     previous = bpy.context.window.scene.name
     scene = make_scene(addon, 'Tissue undo')
     name = scene.name
-    scene.gnm_settings.tissue_table = 'legacy_hardcoded'
-    scene.gnm_settings.tissue_axis_existing = True
-    bpy.ops.ed.undo_push(message='Before tissue application')
-    assert bpy.ops.gnm.apply_tissue_table() == {'FINISHED'}
-    bpy.ops.ed.undo_push(message='After tissue application')
-    assert bpy.ops.ed.undo() == {'FINISHED'}
-    scene = bpy.data.scenes[name]
-    assert scene.gnm_markers[0].tissue_depth_mm == 10. and scene.gnm_markers[0].depth_adjustment_history == '[]'
-    assert bpy.ops.ed.redo() == {'FINISHED'}
-    scene = bpy.data.scenes[name]
-    assert scene.gnm_markers[0].tissue_depth_mm == 6.
-    assert scene.gnm_markers[0].tissue_source == 'legacy-unvalidated'
+    with tempfile.TemporaryDirectory() as directory:
+        table = write_user_table(addon, Path(directory)/'user-table.json', {'Nasion': 6.})
+        scene.gnm_settings.tissue_table, scene.gnm_settings.tissue_table_path = 'FILE', str(table)
+        scene.gnm_settings.tissue_axis_existing = True
+        bpy.ops.ed.undo_push(message='Before tissue application')
+        assert bpy.ops.gnm.apply_tissue_table() == {'FINISHED'}
+        bpy.ops.ed.undo_push(message='After tissue application')
+        assert bpy.ops.ed.undo() == {'FINISHED'}
+        scene = bpy.data.scenes[name]
+        assert scene.gnm_markers[0].tissue_depth_mm == 10. and scene.gnm_markers[0].depth_adjustment_history == '[]'
+        assert scene.gnm_markers[0].wf_depth == 10.
+        assert bpy.ops.ed.redo() == {'FINISHED'}
+        scene = bpy.data.scenes[name]
+        assert scene.gnm_markers[0].tissue_depth_mm == 6. and scene.gnm_markers[0].wf_depth == 6.
+        assert scene.gnm_markers[0].tissue_source not in ('individual measurement', 'legacy-unvalidated')
     bpy.context.window.scene = bpy.data.scenes[previous]
     bpy.data.scenes.remove(scene)
     print('BLENDER_TISSUE_UNDO_PASS')

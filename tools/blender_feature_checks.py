@@ -90,7 +90,7 @@ def run_feature_checks(addon, directory):
         assert 'GNM_Cranial_Features' in bpy.data.texts
         doc = cm.document(scene)
         rows = {p['code']: p for p in doc['points']}
-        assert rows['pr']['fit_target'] is False and rows['pr']['existing_marker'] == 'Prosthion_BuzaSup'
+        assert rows['pr']['fit_target'] is False and rows['pr']['existing_marker'] == 'Prosthion'
         print('BLENDER_FEATURES_PASS: 22/34/38 opt-in, review, pose gate, partial anatomy, safe export, unchanged geometry')
     finally:
         addon._stop_live()

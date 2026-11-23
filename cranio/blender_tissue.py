@@ -3,20 +3,19 @@ import json
 from pathlib import Path
 import numpy as np
 from .io_csv import MarkerTarget
-from .tissue import load_table, parse_table, table_path
+from .tissue import load_table, parse_table
 from .tissue_application import apply_table
 from .blender_marker_depths import _apply_changes
 
 
 def selected_table_path(settings):
-    if settings.tissue_table == 'NONE':
+    """Only the user's own table files; no table is bundled with the add-on."""
+    if settings.tissue_table != 'FILE':
         raise ValueError('Select a tissue table')
-    if settings.tissue_table == 'FILE':
-        import bpy
-        if not settings.tissue_table_path.strip():
-            raise ValueError('Select a local tissue table JSON file')
-        return Path(bpy.path.abspath(settings.tissue_table_path)).expanduser()
-    return table_path(settings.tissue_table)
+    import bpy
+    if not settings.tissue_table_path.strip():
+        raise ValueError('Select a local tissue table JSON file')
+    return Path(bpy.path.abspath(settings.tissue_table_path)).expanduser()
 
 
 def offline_weight_table(settings):
@@ -29,7 +28,10 @@ def offline_weight_table(settings):
 
 
 def apply_selected_table(addon, context, source, axis_acknowledged=False, direction_source=None, source_acknowledged=False):
-    """Explicit placed-marker replacement, preserving unselected case data and undo."""
+    """Explicit placed-marker replacement, preserving unselected case data and undo.
+
+    Values from the user's table become entered depths (blender_workflow.set_entered_depth).
+    """
     if direction_source is not None and not source_acknowledged:
         raise ValueError('Review the source direction manifest and frame explicitly before Apply')
     if direction_source is None and not axis_acknowledged:

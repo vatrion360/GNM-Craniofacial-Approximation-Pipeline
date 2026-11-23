@@ -51,11 +51,12 @@ def normal_key(item, surface=None):
 
 
 def apply_target(item):
+    """Place the skin target at the entered depth along the chosen direction; True if applied."""
     if not item.is_placed or not item.is_property_set('wf_depth') or item.wf_direction == 'NONE':
-        return
+        return False
     axis = surface_axis(item) if item.wf_direction == 'NORMAL' else Vector(item.wf_vector)
     if axis.length < 1e-8:
-        return
+        return False
     # Retain a legacy/manual normal before set_direction writes the chosen axis.
     if 'gnm_normal_record' not in item.bone_empty and 'gnm_workflow_surface' not in item.bone_empty:
         item.bone_empty['gnm_workflow_surface'] = list(surface_axis(item))
@@ -63,18 +64,62 @@ def apply_target(item):
     blender_marker_normals.set_direction(item, axis, item.id_data.gnm_settings.peg_thickness_mm)
     item.bone_empty['gnm_manual_anchor'] = list(item.bone_empty.matrix_world.translation)
     item.bone_empty['gnm_manual_target'] = list(item.target_empty.matrix_world.translation)
+    return True
+
+
+def _follow_entered_depth(item):
+    """Move the target to the entered depth: chosen direction first, else the current marker axis."""
+    if apply_target(item) or not item.is_property_set('wf_depth'):
+        return
+    if item.tissue_depth_mm != item.wf_depth:
+        # The tissue_depth_mm update keeps the bone point and the current axis.
+        item.tissue_depth_mm = item.wf_depth
+
+
+def set_entered_depth(item, value: float) -> None:
+    """The one writer of a depth besides editing wf_depth directly.
+
+    Setting wf_depth makes the value entered (0.0 included); the skin target then
+    follows it through apply_target, or along the current axis without a direction.
+    """
+    global _batch
+    previous, _batch = _batch, True
+    try:
+        item.wf_depth = float(value)
+    finally:
+        _batch = previous
+    _follow_entered_depth(item)
+
+
+def restore_depth(item, entered, depth_mm):
+    """Rollback only: put back a previous depth state exactly, without moving any object."""
+    global _batch
+    previous, _batch = _batch, True
+    batch, addon._MARKER_DEPTH_BATCH = addon._MARKER_DEPTH_BATCH, True
+    try:
+        if entered is None:
+            item.property_unset('wf_depth')
+        else:
+            item.wf_depth = entered
+        item.tissue_depth_mm = depth_mm
+    finally:
+        _batch = previous
+        addon._MARKER_DEPTH_BATCH = batch
 
 
 def _edit(item, context):
-    if not _batch and context and item.is_placed:
-        apply_target(item)
-        update_colour(item, context)
+    if not _batch and context:
+        _follow_entered_depth(item)
+        if item.is_placed:
+            update_colour(item, context)
 
 
 def marker_colour(status):
     return {
         'Unplaced': (.45, .48, .53, .6),
         'Excluded': (.32, .43, .60, .7),
+        # Placed on bone, no depth entered yet: informative, outside the fit.
+        'Depth not entered': (.85, .78, .30, .7),
         'Checking placement source': (1., .62, .12, .8),
         'Missing values': (1., .62, .12, .8),
         'Ready': (.25, .85, .35, .8),
@@ -278,14 +323,15 @@ def toggle_review(scene, action):
 
 
 def assign_values(item, row):
-    if row['depth'] is None:
-        item.property_unset('wf_depth')
-    else:
-        item.wf_depth = row['depth']
     item.wf_direction = row['direction'] or 'NONE'
     item.wf_vector = tuple(row[k] or 0. for k in ('dx', 'dy', 'dz'))
     item.wf_sigma_n, item.wf_sigma_t = row['sigma_n'] or 0., row['sigma_t'] or 0.
     item.wf_source, item.wf_note = row['source'], row['note']
+    # Depth last, so its target follows the direction assigned above.
+    if row['depth'] is None:
+        item.property_unset('wf_depth')
+    else:
+        set_entered_depth(item, row['depth'])
 
 
 def set_rows(scene, rows):
@@ -334,6 +380,97 @@ class GNM_OT_workflow_values(Operator):
         except (ValueError, OSError, csv.Error) as exc:
             self.report({'ERROR'}, str(exc))
             return {'CANCELLED'}
+        return {'FINISHED'}
+
+
+def import_bone_points(context, path):
+    """Recreate bone placements from a v3 marker CSV, without skin target offset or depth.
+
+    Bone points come from the placed rows and from `unused_bones_mm` (placed without
+    depth). Depths, directions and reviews are entered again (or via the values CSV).
+    All rows are checked before the scene changes; existing placements are never replaced.
+    """
+    from .catalog import canonical_label, canonicalize_keys
+    from .io_csv import read_marker_csv
+    from .validation import finite_array
+    scene = context.scene
+    if not addon._is_mm_scene(scene):
+        raise ValueError('Expected metric scene scale 0.001: 1 Blender coordinate = 1 mm')
+    _, _, meta = read_marker_csv(path, {}, {})
+    if meta['version'] != 3:
+        raise ValueError('Bone points need a v3 marker CSV')
+    unused = meta.get('unused_bones_mm') or {}
+    if not isinstance(unused, dict):
+        raise ValueError('unused_bones_mm must map marker labels to [x, y, z]')
+    points = {label: (finite_array(xyz, f'{label} bone', (3,)), None)
+              for label, xyz in canonicalize_keys(unused).items()}
+    for label, bone in meta['bone_positions_mm'].items():
+        if label in points:
+            raise ValueError(f'{label}: listed as placed and as unused')
+        record = meta['marker_records'][label]
+        points[label] = (np.asarray(bone, dtype=float), record)
+    items = {canonical_label(m.label): m for m in scene.gnm_markers}
+    occupied = [label for label in points if label in items and
+                (items[label].bone_empty or items[label].target_empty or items[label].peg_object)]
+    if occupied:
+        raise ValueError('Markers already placed; no existing placement will be replaced: ' + ', '.join(occupied))
+    unknown = [label for label in points if label not in items and label not in addon._VERTEX_DATA.LABEL_TO_VERTEX]
+    if unknown:
+        raise ValueError('Add these case markers before importing: ' + ', '.join(unknown))
+    for label in points:
+        if label not in items:
+            addon._add_marker(scene, label)
+    # Adding rows can reallocate the collection; look the items up again.
+    items = {canonical_label(m.label): m for m in scene.gnm_markers}
+    for label, (bone, record) in points.items():
+        item = items[label]
+        for attr, prefix in (('bone_empty', 'GNM_OS_'), ('target_empty', 'GNM_PIELE_')):
+            obj = bpy.data.objects.new(prefix + item.label, None)
+            obj.empty_display_type, obj.empty_display_size = 'SPHERE', scene.gnm_settings.marker_size_mm
+            obj.location = bone.tolist()
+            scene.collection.objects.link(obj)
+            setattr(item, attr, obj)
+        axis = None
+        if record is not None:
+            item.bone_status, item.marker_notes = record['bone_status'], record['marker_notes']
+            for key, name in (('bone_source_id', 'gnm_bone_source_id'),
+                              ('bone_source_geometry_sha256', 'gnm_source_sha256_at_placement')):
+                if record[key]:
+                    item.bone_empty[name] = record[key]
+            offset = Vector(record['target_xyz_mm']) - Vector(bone.tolist())
+            axis = offset.normalized() if offset.length > 1e-9 else None
+        context.view_layer.update()
+        if axis is not None or item.tissue_depth_mm > 0:
+            # Same rule as a fresh placement: the current depth (0.0 for a new marker) along the axis.
+            blender_marker_normals.set_direction(item, axis if axis is not None else
+                                                 Vector(item.bone_empty.get('gnm_normal', (0, 0, 1))),
+                                                 scene.gnm_settings.peg_thickness_mm)
+        apply_target(item)
+    addon._refresh_marker_objects(scene)
+    addon._request_refit(scene)
+    return len(points)
+
+
+class GNM_OT_import_marker_csv(Operator):
+    bl_idname = 'gnm.import_marker_csv'
+    bl_label = 'Import marker bone points (v3 CSV)'
+    bl_description = ('Place markers at the bone points of a v3 marker CSV, without skin targets or depths. '
+                      'Existing placements are kept; enter depths again or import the values CSV')
+    bl_options = {'REGISTER', 'UNDO'}
+    filepath: StringProperty(subtype='FILE_PATH')
+    filter_glob: StringProperty(default='*.csv', options={'HIDDEN'})
+
+    def invoke(self, context, event):
+        context.window_manager.fileselect_add(self)
+        return {'RUNNING_MODAL'}
+
+    def execute(self, context):
+        try:
+            count = import_bone_points(context, bpy.path.abspath(self.filepath))
+        except (ValueError, OSError, KeyError) as exc:
+            self.report({'ERROR'}, str(exc))
+            return {'CANCELLED'}
+        self.report({'INFO'}, f'Placed {count} bone points without depth; enter depths to use them')
         return {'FINISHED'}
 
 
@@ -659,7 +796,8 @@ def geometry_changed(scene, graph):
         scene.workflow.diagnostic = ''
 
 
-CLASSES = (GNMWorkflow, GNM_OT_workflow_values, GNM_OT_workflow_action, GNM_OT_workflow_export)
+CLASSES = (GNMWorkflow, GNM_OT_workflow_values, GNM_OT_import_marker_csv, GNM_OT_workflow_action,
+           GNM_OT_workflow_export)
 
 
 def register(module):

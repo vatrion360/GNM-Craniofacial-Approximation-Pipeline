@@ -94,7 +94,7 @@ def run_direction_checks(addon):
                 assert meta['marker_depth_adjustments']['Nasion'][-1]['application']['source_direction_enforced']
                 assert meta['marker_records']['Nasion']['target_xyz_mm'] == [4.,3.,4.]
             # Zero current depth must use the manifest, not an old endpoint axis.
-            item.tissue_depth_mm = 0.
+            addon._core_module('blender_workflow').set_entered_depth(item, 0.)
             bpy.context.view_layer.update()
             assert adapter.apply_selected_table(addon,bpy.context,table_path,
                 direction_source=path,source_acknowledged=True) == 1

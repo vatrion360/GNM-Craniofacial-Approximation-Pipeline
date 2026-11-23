@@ -71,6 +71,7 @@ def run_surface_origin_checks(addon):
             m=case.gnm_markers.add()
             m.label,m.fit_weight,m.gnm_vertex_override=name,.8,900+i
             pt=sum((obj.matrix_world@v.co for v in obj.data.vertices),Vector())/3
+            addon._core_module('blender_workflow').set_entered_depth(m,5.)  # synthetic entered depth
             addon._place_marker_at(bpy.context,m,pt,obj,0)
             assert m.bone_status==('observed' if i==1 else 'reconstructed')
             if i>1:

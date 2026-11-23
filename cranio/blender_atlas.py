@@ -134,7 +134,7 @@ def draw(layout, scene):
     if not scene.gnm_show_atlas or label is None:
         return
     box = layout.box()
-    if label not in atlas.LANDMARK_INFO:
+    if label not in atlas.LANDMARK_ORDER:
         box.label(text='No atlas entry for this label')
         return
     entry = atlas.card(label)

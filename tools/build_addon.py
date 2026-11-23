@@ -23,6 +23,7 @@ def build(destination=None):
              (root / 'landmark_vertex_map.json', 'gnm_cranio/landmark_vertex_map.json'),
              (root / 'cranio/data/scenarios.json', 'gnm_cranio/cranio/data/scenarios.json'),
              (root / 'cranio/data/landmarks.json', 'gnm_cranio/cranio/data/landmarks.json'),
+             (root / 'cranio/data/dense_regions.json', 'gnm_cranio/cranio/data/dense_regions.json'),
              (root / 'LICENSE', 'gnm_cranio/LICENSE'),
              (root / 'NOTICE', 'gnm_cranio/NOTICE'),
              (root / 'README.md', 'gnm_cranio/README.md'),

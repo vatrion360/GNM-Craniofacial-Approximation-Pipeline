@@ -25,14 +25,15 @@ def run_scenario_checks(addon):
         source=addon._register_bone_source(scene,bone)
         bpy.context.view_layer.update()
         digest=addon._core_module('blender_sources').source_geometry(bone,bpy.context.evaluated_depsgraph_get())[2]
-        labels=['Nasion','Rhinion','Glabella','Gonion_St','Gonion_Dr','Menton']
+        labels=['Nasion','Rhinion','Glabella','Gonion_Left','Gonion_Right','Menton']
         for i,label in enumerate(labels):
             m=scene.gnm_markers.add()
             m.label=label
             m.gnm_vertex_override=800+i
-            m.bone_status='observed' if label!='Gonion_Dr' else 'inferred'
+            m.bone_status='observed' if label!='Gonion_Right' else 'inferred'
             m.use_for_fit=label!='Menton'
             m.fit_weight=.75
+            addon._core_module('blender_workflow').set_entered_depth(m,5.)  # synthetic entered depth
             for key,z in [('bone_empty',0),('target_empty',m.tissue_depth_mm)]:
                 o=bpy.data.objects.new(label+key,None)
                 objects.append(o)
@@ -61,30 +62,30 @@ def run_scenario_checks(addon):
                 assert action('PREVIEW')=={'FINISHED'} and fit()==original
                 assert action('APPLY')=={'FINISHED'}
                 used=fit()
-                assert ('Gonion_St' in used)==(key!='no_mandible')
-                assert 'Gonion_Dr' not in used and 'Menton' not in used
+                assert ('Gonion_Left' in used)==(key!='no_mandible')
+                assert 'Gonion_Right' not in used and 'Menton' not in used
                 assert action('CLEAR')=={'FINISHED'} and fit()==original
             path=folder/'custom.json'
-            custom=dict(case_id=scene.gnm_settings.case_id,scenario='partial',weights={'Gonion_St':.25},
+            custom=dict(case_id=scene.gnm_settings.case_id,scenario='partial',weights={'Gonion_Left':.25},
                         exclude=['Rhinion'],source='synthetic placement protocol',required_policy_ids=['region'])
             path.write_text(json.dumps(custom))
             scene.gnm_guide_choice='partial'
             scene.gnm_guide_file=str(path)
             assert action('PREVIEW')=={'FINISHED'}
-            custom['weights']['Gonion_St']=.5
+            custom['weights']['Gonion_Left']=.5
             path.write_text(json.dumps(custom))
             assert action('APPLY')=={'CANCELLED'} and fit()==original
             assert action('PREVIEW')=={'FINISHED'} and action('APPLY')=={'FINISHED'}
             path.unlink()  # live fit/export must use frozen rules, not re-open a case-supplied path
             used=fit()
-            assert used['Gonion_St']==.5 and 'Rhinion' not in used
+            assert used['Gonion_Left']==.5 and 'Rhinion' not in used
             assert all(m.fit_weight==.75 for m in scene.gnm_markers)
             if os.environ.get('GNM_MODEL_PATH'):
                 addon._export_markers(scene,folder/'guided.csv')
                 targets,_,metadata=addon._core_module('io_csv').read_marker_csv(folder/'guided.csv',{},{})
                 assert {t.label:t.weight for t in targets}==used
                 assert metadata['guided_scenario']['custom']==custom
-                assert metadata['marker_records']['Gonion_St']['csv_base_weight']==.5
+                assert metadata['marker_records']['Gonion_Left']['csv_base_weight']==.5
             assert action('CLEAR')=={'FINISHED'}
             if os.environ.get('GNM_MODEL_PATH'):
                 addon._export_markers(scene,folder/'after.csv')

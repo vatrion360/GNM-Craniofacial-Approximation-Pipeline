@@ -60,6 +60,9 @@ def run_performance_checks(addon):
                 obj.location = [i*10, i % 2*10, i % 3*10]
                 setattr(marker, attr, obj)
         bpy.context.view_layer.update()
+        for marker in scene.gnm_markers:
+            # Bone and target coincide: an entered 0.0 mm depth puts each marker in the fit.
+            addon._core_module('blender_workflow').set_entered_depth(marker, 0.)
         scene.gnm_craniometry.weight = .5
         def forbidden(*args, **kwargs):
             raise AssertionError('Draw/drag callback accessed geometry or a model file')
@@ -84,7 +87,7 @@ def run_performance_checks(addon):
         module.GNM_PT_craniometry.draw(SimpleNamespace(layout=layout), bpy.context)
         assert 'A: Test0' in layout.labels and 'B: Test1' in layout.labels
         assert layout.labels.count('Skin correspondence reviewed is not confirmed') == 2
-        assert 'legacy-unvalidated' in ' '.join(layout.labels)
+        assert "Tissue source / method = ''" in ' '.join(layout.labels)
         for marker in list(scene.gnm_markers)[:2]:
             for field in ('bone_status', 'mapping_reviewed', 'tissue_source'):
                 assert (marker, field) in layout.props

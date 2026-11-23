@@ -78,7 +78,7 @@ def run_extended_reference_checks(addon, directory):
         # A known orbital-rim reference must not link an infraorbital-foramen marker.
         reference = select('or_R')
         marker = scene.gnm_markers.add()
-        marker.name = marker.label = 'Infraorbitale_Dr'
+        marker.name = marker.label = 'Infraorbitale_Right'
         marker.gnm_vertex_override = 0
         marker.gnm_index = addon._encode_index(0, True)
         marker.bone_status = 'observed'
@@ -93,7 +93,7 @@ def run_extended_reference_checks(addon, directory):
         bpy.context.view_layer.update()
         rejected('LINK', 'catalogued existing marker')
         assert reference.bone_empty is None
-        marker.name = marker.label = 'Suborbitale_Dr'
+        marker.name = marker.label = 'Orbitale_Right'
         assert bpy.ops.gnm.craniometry(action='LINK') == {'FINISHED'}
         assert reference.bone_empty == marker.bone_empty and not reference.definition_reviewed
         assert bpy.ops.gnm.craniometry(action='REVIEW') == {'FINISHED'}

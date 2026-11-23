@@ -22,7 +22,7 @@ def run_depth_checks(addon):
         for label, depth in [('Nasion', 10.), ('Rhinion', 5.), ('Glabella', 8.)]:
             item = scene.gnm_markers.add()
             item.name = item.label = label
-            item.tissue_depth_mm = depth
+            addon._core_module('blender_workflow').set_entered_depth(item, depth)
             item.tissue_source = 'synthetic fixture'
             item.bone_status, item.mapping_reviewed = 'observed', True
         item = scene.gnm_markers[0]
@@ -101,7 +101,8 @@ def run_depth_checks(addon):
         assert module.apply_adjustment(addon, bpy.context, 100., 'DECREASE') == 2
         bpy.context.view_layer.update()
         np.testing.assert_allclose(item.target_empty.matrix_world.translation, [2, 3, 4], atol=2e-6)
-        item.tissue_depth_mm = 7.
+        assert item.is_property_set('wf_depth') and item.wf_depth == 0.
+        addon._core_module('blender_workflow').set_entered_depth(item, 7.)
         bpy.context.view_layer.update()
         np.testing.assert_allclose(item.target_empty.matrix_world.translation, [6.2, 3, 9.6], atol=2e-6)
         assert bpy.ops.gnm.select_depth_markers(select=True) == {'FINISHED'}
@@ -141,7 +142,8 @@ def run_depth_undo_checks(addon):
     name = scene.name
     bpy.context.window.scene = scene
     item = scene.gnm_markers.add()
-    item.label, item.tissue_depth_mm = 'Nasion', 10.
+    item.label = 'Nasion'
+    addon._core_module('blender_workflow').set_entered_depth(item, 10.)
     item.adjust_depth_selected = True
     scene.gnm_settings.depth_adjust_percent = 20.
     bpy.ops.ed.undo_push(message='Before depth adjustment')
@@ -153,7 +155,7 @@ def run_depth_undo_checks(addon):
     assert scene.gnm_markers[0].depth_adjustment_history == '[]'
     assert bpy.ops.ed.redo() == {'FINISHED'}
     scene = bpy.data.scenes[name]
-    assert scene.gnm_markers[0].tissue_depth_mm == 12.
+    assert scene.gnm_markers[0].tissue_depth_mm == 12. and scene.gnm_markers[0].wf_depth == 12.
     assert len(addon._core_module('blender_marker_depths').history(scene.gnm_markers[0])) == 1
     bpy.context.window.scene = bpy.data.scenes[previous_name]
     bpy.data.scenes.remove(scene)

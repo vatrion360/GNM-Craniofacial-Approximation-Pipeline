@@ -26,6 +26,7 @@ def run_finalize_checks(addon, directory):
         row = scene.gnm_markers.add()
         row.label, row.gnm_vertex_override, row.mapping_reviewed = label, vid, True
         row.tissue_source = 'Synthetic integration fixture'
+        addon._core_module('blender_workflow').set_entered_depth(row, 5.)  # synthetic entered depth
         xyz = model.mu[vid] + rng.normal(size=3)
         for key, point in [('target_empty', xyz), ('bone_empty', xyz-[0,0,row.tissue_depth_mm])]:
             obj = bpy.data.objects.new(label+key, None)

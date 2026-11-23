@@ -17,7 +17,8 @@ def _markers(scene, addon, sources):
     patches = {}
     records = []
     for item in scene.gnm_markers:
-        included = item.is_placed and addon._marker_terms(scene,item)[0]
+        # Same eligibility as the fit snapshot: only entered depths are used.
+        included = item.is_placed and item.is_property_set('wf_depth') and addon._marker_terms(scene,item)[0]
         vertex = addon._resolve_vertex(item)
         row = dict(label=item.label, included=bool(included), vertex=vertex,
                    placed=bool(item.is_placed), mapping_reviewed=bool(item.mapping_reviewed),

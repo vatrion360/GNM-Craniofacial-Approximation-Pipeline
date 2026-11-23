@@ -121,7 +121,7 @@ def run_fragment_checks(addon):
 
 def run_lambda_checks(addon, scene, model):
     snapshot = addon._build_snapshot(scene)
-    assert len(snapshot['labels']) == 48
+    assert len(snapshot['labels']) == 80
     first, second = scene.gnm_markers[0], scene.gnm_markers[1]
     old = first.gnm_vertex_override
     first.gnm_vertex_override = addon._resolve_vertex(second)

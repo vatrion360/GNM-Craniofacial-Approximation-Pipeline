@@ -88,7 +88,7 @@ def definitions(layout, context):
     if s.workflow.topology_hash:
         layout.label(text='Topology SHA-256')
         lines(layout, s.workflow.topology_hash)
-    layout.operator('gnm.init_workflow_definitions', text='Add 48 definitions')
+    layout.operator('gnm.init_workflow_definitions', text='Add missing markers')
     item = table(layout, s)
     if item:
         vertex = adapter.addon._resolve_vertex(item)
@@ -101,10 +101,8 @@ def definitions(layout, context):
         row.operator('gnm.clear_gnm_override', text='', icon='X')
         blender_atlas.draw(layout, s)
     layout.operator('gnm.setup_dual_viewports', text='Set up dual viewports')
-    body = section(layout, 'gnm_atlas_tools', 'Marker sets and map export')
+    body = section(layout, 'gnm_atlas_tools', 'Reviewed map export')
     if body is not None:
-        body.prop(s.gnm_settings, 'marker_set')
-        body.operator('gnm.init_markers')
         body.operator('gnm.export_landmark_json')
 
 
@@ -158,6 +156,7 @@ def markers(layout, context):
     props(layout, scene.gnm_settings, 'marker_size_mm', 'peg_thickness_mm')
     body = section(layout, 'gnm_placement_tools', 'Placement proposals and repeatability')
     if body is not None:
+        body.operator('gnm.import_marker_csv', icon='IMPORT')
         adapter.addon._core_module('blender_proposals').draw(body, scene)
         adapter.addon._core_module('blender_repeatability').draw(body, scene)
 
@@ -166,7 +165,7 @@ def marker_values(layout, item):
     col = layout.column()
     col.use_property_split = True
     col.prop(item, 'wf_depth')
-    if not item.is_property_set('wf_depth') and item.tissue_source != 'unspecified':
+    if not item.is_property_set('wf_depth') and item.tissue_source.strip() not in ('', 'unspecified'):
         col.label(text=f'Existing depth: {item.tissue_depth_mm:g} mm')
     col.prop(item, 'wf_direction')
     if item.wf_direction == 'VECTOR':
@@ -194,7 +193,6 @@ def manual_values(layout, context):
     body = section(layout, 'gnm_tissue_tables', 'Tissue tables and batch editing')
     if body is not None:
         body.template_list('GNM_UL_markers', 'expert', s, 'gnm_markers', s, 'gnm_marker_active_index')
-        body.operator('gnm.apply_paper_tissues')
         adapter.addon._core_module('blender_scenarios').draw(body, s)
         expert.tissue(body, context)
 
@@ -355,11 +353,11 @@ DRAW = (case, skull, definitions, markers, manual_values, review, result, export
 
 class GNM_OT_init_workflow_definitions(bpy.types.Operator):
     bl_idname = 'gnm.init_workflow_definitions'
-    bl_label = 'Add 48 definitions'
+    bl_label = 'Add missing markers'
+    bl_description = 'Add the missing catalogue markers, unplaced and without depth; existing case data is kept'
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
-        context.scene.gnm_settings.marker_set = 'EXTENDED_48'
         result = bpy.ops.gnm.init_markers()
         if adapter.addon._LIVE.model and context.scene.workflow.verified_path:
             adapter.addon._ensure_ghosts(context)
@@ -454,8 +452,8 @@ class StepPanel:
             lines(box, ', '.join(bpy.app.translations.pgettext_iface(part) for part in message.split(', ')))
             labels = [issue.label for issue in issues if issue.label]
             if labels:
-                # Compact and navigable even when all 48 markers need attention.
-                box.label(text=f'{len(labels)} / {len(workflow.LANDMARK_ORDER)}')
+                # Compact and navigable even when every marker of the case needs attention.
+                box.label(text=f"{len(labels)} / {len(state['markers'])}")
                 active = adapter.selected(context.scene)
                 index = (labels.index(active.label) + 1) % len(labels) if active and active.label in labels else 0
                 for target in labels if context.scene.workflow.expand_issues else [labels[index]]:

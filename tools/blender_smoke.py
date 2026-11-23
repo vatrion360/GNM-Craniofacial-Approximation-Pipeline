@@ -48,6 +48,7 @@ from blender_context_checks import run_context_checks
 from blender_uncertainty_checks import run_uncertainty_checks
 from blender_direction_checks import run_direction_checks
 from blender_postfit_checks import run_postfit_checks
+from blender_catalog_checks import run_catalog_checks
 
 from build_addon import default_archive
 
@@ -62,7 +63,12 @@ with tempfile.TemporaryDirectory() as directory:
     assert empty['landmarks'] == {} and warnings
     print('BLENDER_TISSUE_SCHEMA_PASS')
     for table_id in ('legacy_hardcoded', 'var2026_table2'):
-        assert tissue.load_table(table_id).warnings
+        try:
+            tissue.load_table(table_id)
+        except ValueError:
+            pass  # No tissue table is bundled; only the user's own files load.
+        else:
+            raise AssertionError(f'Bundled table {table_id} still loads')
     print('BLENDER_TISSUE_DATA_PASS')
     registry = addon._core_module('rules').load_registry()
     assert len(registry.document['rules']) == 6
@@ -112,12 +118,16 @@ with tempfile.TemporaryDirectory() as directory:
         run_tissue_checks(addon)
         run_context_checks(addon)
         run_uncertainty_checks(addon)
+        run_catalog_checks(addon, directory)
         scene = bpy.context.scene
         scene.unit_settings.system = 'METRIC'
         scene.unit_settings.scale_length = .001
-        scene.gnm_settings.marker_set = 'LEGACY_27'
+        adapter = addon._core_module('blender_workflow')
+        assert not hasattr(scene.gnm_settings, 'marker_set')
         assert bpy.ops.gnm.init_markers() == {'FINISHED'}
-        assert len(scene.gnm_markers) == 27
+        assert len(scene.gnm_markers) == 80
+        assert not any(m.is_property_set('wf_depth') or m.tissue_depth_mm or m.tissue_source
+                       for m in scene.gnm_markers)
         item = scene.gnm_markers[0]
         for attr, position in [('bone_empty', (0, 0, 0)), ('target_empty', (0, 0, 6))]:
             obj = bpy.data.objects.new(attr, None)
@@ -125,28 +135,16 @@ with tempfile.TemporaryDirectory() as directory:
             obj.location = position
             setattr(item, attr, obj)
         bpy.context.view_layer.update()
-        item.tissue_depth_mm = 8
+        adapter.set_entered_depth(item, 8)
         bpy.context.view_layer.update()
         assert abs(item.target_empty.matrix_world.translation.z - 8) < 1e-5
         item.gnm_vertex_override = 12310
         bone_name = item.bone_empty.name
-        scene.gnm_settings.marker_set = 'EXTENDED_48'
         assert bpy.ops.gnm.init_markers() == {'FINISHED'}
-        assert len(scene.gnm_markers) == 48
+        assert len(scene.gnm_markers) == 80
         item = scene.gnm_markers[0]
-        assert item.bone_empty.name == bone_name and item.tissue_depth_mm == 8
+        assert item.bone_empty.name == bone_name and item.tissue_depth_mm == 8 and item.wf_depth == 8
         assert item.gnm_vertex_override == 12310
-        assert bpy.ops.gnm.init_markers() == {'FINISHED'}
-        assert len(scene.gnm_markers) == 48
-        paper_scene = bpy.data.scenes.new('Paper 32')
-        paper_scene.gnm_settings.marker_set = 'PAPER_32'
-        with bpy.context.temp_override(scene=paper_scene):
-            assert bpy.ops.gnm.init_markers() == {'FINISHED'}
-        assert len(paper_scene.gnm_markers) == 32
-        paper = addon._core_module('paper_reference')
-        for marker in paper_scene.gnm_markers:
-            assert marker.tissue_depth_mm == paper.PAPER_DEPTHS[marker.label]
-            assert paper.DOI in marker.tissue_source
         if os.environ.get('GNM_MODEL_PATH'):
             scene.gnm_live.npz_path = os.environ['GNM_MODEL_PATH']
             model = addon._load_gnm_model(scene.gnm_live.npz_path)
@@ -185,19 +183,17 @@ with tempfile.TemporaryDirectory() as directory:
             assert repr(item.tissue_source) in session_report
             assert 'operator-recorded; not independently verified' in session_report
             print('BLENDER_ATOMIC_MARKER_EXPORT_PASS')
-            assert bpy.ops.gnm.apply_paper_tissues() == {'FINISHED'}
-            bpy.context.view_layer.update()
-            assert item.tissue_depth_mm == 7
-            assert abs(item.target_empty.matrix_world.translation.z - 7) < 1e-5
+            assert 'apply_paper_tissues' not in dir(bpy.ops.gnm)
             if os.environ.get('GNM_EXTERNAL_PYTHON'):
                 # Synthetic mean targets test software plumbing, not anatomy.
+                synthetic_depth = 5.
                 for marker in scene.gnm_markers:
                     marker.gnm_vertex_override = -1
                     marker.mapping_reviewed = True
                     marker.bone_status = 'observed'
                     target = model.mu[addon._resolve_vertex(marker)]
                     bone = target.copy()
-                    bone[2] -= marker.tissue_depth_mm
+                    bone[2] -= synthetic_depth
                     for attr, position in [('bone_empty', bone), ('target_empty', target)]:
                         obj = getattr(marker, attr)
                         if obj is None:
@@ -207,6 +203,11 @@ with tempfile.TemporaryDirectory() as directory:
                         obj.location = position.tolist()
                     marker.tissue_source = 'synthetic model mean; software test only'
                 bpy.context.view_layer.update()
+                # Only entered depths reach the fit.
+                assert addon._build_snapshot(scene)['labels'] == ['Nasion']
+                for marker in scene.gnm_markers:
+                    adapter.set_entered_depth(marker, synthetic_depth)
+                bpy.context.view_layer.update()
                 scene.gnm_settings.mandible_aligned = True
                 run_lambda_checks(addon, scene, model)
                 assert bpy.ops.gnm.load_live_model() == {'FINISHED'}
@@ -214,7 +215,7 @@ with tempfile.TemporaryDirectory() as directory:
                 assert result['rms'] < .001 and result['solver']['converged']
                 addon._start_live(scene)
                 addon._live_timer_tick()
-                assert scene.gnm_live.n_fitted == 48 and scene.gnm_live.rms_mm < .001
+                assert scene.gnm_live.n_fitted == 80 and scene.gnm_live.rms_mm < .001
                 assert scene.gnm_live.identity_subspace == 'all'
                 scene.gnm_live.identity_subspace = 'head'
                 addon._LIVE.refit_requested_at = time.monotonic()-2
@@ -250,9 +251,9 @@ with tempfile.TemporaryDirectory() as directory:
                 assert bpy.ops.gnm.check_python() == {'FINISHED'}
                 assert 'numpy/scipy/trimesh OK' in settings.python_status
                 for marker in scene.gnm_markers:
-                    if marker.label == 'Vertex_VarfCap':
+                    if marker.label == 'Vertex':
                         marker.use_for_fit = False
-                assert len(addon._build_snapshot(scene)['labels']) == 47
+                assert len(addon._build_snapshot(scene)['labels']) == 79
                 assert bpy.ops.gnm.run_offline() == {'FINISHED'}
                 assert bpy.app.timers.is_registered(addon._offline_poll)
                 folder = Path(addon._OFFLINE['folder'])
@@ -271,9 +272,9 @@ with tempfile.TemporaryDirectory() as directory:
                 assert report['marker_metadata']['requested_identity_subspace'] == 'head'
                 print('BLENDER_HEAD_ONLY_EXTERNAL_PASS')
                 assert report['metrics']['final_fit']['rmse_mm'] < .01
-                assert len(report['landmarks']) == 47
-                assert abs(report['lambda'] - 48 / 47) < 1e-8
-                assert not report['marker_metadata']['marker_records']['Vertex_VarfCap']['use_for_fit']
+                assert len(report['landmarks']) == 79
+                assert abs(report['lambda'] - 48 / 79) < 1e-8
+                assert not report['marker_metadata']['marker_records']['Vertex']['use_for_fit']
                 imported = [obj for obj in scene.objects if obj.get('gnm_report') == str(folder / 'face_report.json')]
                 assert len(imported) == 1 and len(imported[0].data.vertices) == model.vertex_count
                 # Direct polling in this headless script does not unregister a

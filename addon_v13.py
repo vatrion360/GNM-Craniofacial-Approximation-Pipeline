@@ -5,8 +5,9 @@ core is imported under the add-on namespace. Optional previews run serially in
 Blender's main thread and may pause the UI; final fitting uses a separate Python
 process polled by a timer. No background Python thread calls Blender APIs.
 
-Built-in depths, weights and skin-vertex correspondences are inherited research
-heuristics, not a validated anatomical standard. Review tissue sources, target
+No tissue depth is built in: only depths the user enters reach the fit. Built-in
+weights and skin-vertex correspondences are inherited research heuristics, not a
+validated anatomical standard. Review tissue sources, target
 directions and landmark definitions before casework. Export v3 preserves bone
 positions, skin targets, manual vertex overrides and model provenance.
 """
@@ -58,12 +59,21 @@ def _core_module(name):
 _MARKER_DATA = _core_module('landmarks')
 _VERTEX_DATA = _core_module('backend.gnm_backend')
 _MAPPING = _core_module('mapping')
-LANDMARKS = [(_VERTEX_DATA.LABEL_TO_VERTEX[label], label,
-               *_MARKER_DATA.LANDMARK_INFO[label], True)
-             for label in _MARKER_DATA.LANDMARK_ORDER]
+_CATALOG = _core_module('catalog')
 
 def _encode_index(v_id: int, is_exact: bool) -> int:
     return -(v_id + 1) if is_exact else v_id
+
+
+def _add_marker(scene, label):
+    """Append one unplaced catalogue marker: no depth, no source, catalogue type."""
+    item = scene.gnm_markers.add()
+    item.name = item.label = label
+    item.gnm_index = _encode_index(_VERTEX_DATA.LABEL_TO_VERTEX[label], True)
+    item.side = _MARKER_DATA.side_of(label)
+    row = _CATALOG.BY_ID.get(label)
+    item.wf_kind = row.type if row is not None and row.type else 'NONE'
+    return item
 
 def _get_or_create_material(name: str, color: tuple):
     """Returneaza materialul cu numele dat, creandu-l daca nu exista deja.
@@ -75,13 +85,9 @@ def _get_or_create_material(name: str, color: tuple):
     return mat
 
 def _pair_label(label: str):
-    """Returneaza eticheta perechii contralaterale (Dr<->St) pentru un marker
+    """Returneaza eticheta perechii contralaterale (Right<->Left) pentru un marker
     lateral, sau None daca eticheta e a unui marker median (fara pereche)."""
-    if "_Dr" in label:
-        return label.replace("_Dr", "_St")
-    if "_St" in label:
-        return label.replace("_St", "_Dr")
-    return None
+    return _MARKER_DATA.pair_label(label)
 
 def _plane_markers(scene):
     return [item for item in scene.gnm_markers
@@ -130,7 +136,7 @@ def _compute_asymmetry_rows(scene, plane_co, normal):
         if item.bone_empty is None or pair_item is None or pair_item.bone_empty is None:
             continue
 
-        base_name = item.label.replace("_Dr", "").replace("_St", "")
+        base_name = item.label.replace("_Right", "").replace("_Left", "")
         dr_item = item if item.side == -1 else pair_item
         st_item = pair_item if item.side == -1 else item
 
@@ -150,7 +156,7 @@ def _estimate_facial_axes(scene):
     'Dreapta' vine din normala planului medio-sagital (deja validata).
     'Sus' e presupus Z global (craniul e de regula importat aproximativ
     vertical). 'Fata' e estimata din Glabella/Nasion (anterior) fata de
-    media Eurion_Dr/St (cel mai apropiat proxy posterior disponibil in
+    media Eurion_Right/Left (cel mai apropiat proxy posterior disponibil in
     setul curent de markeri - nu exista un landmark strict posterior, deci
     aceasta axa e o aproximare, nu o masuratoare riguroasa).
 
@@ -173,7 +179,7 @@ def _estimate_facial_axes(scene):
     ]
     posterior_pts = [
         markers_by_label[lbl].bone_empty.matrix_world.translation
-        for lbl in ("Eurion_Dr", "Eurion_St")
+        for lbl in ("Eurion_Right", "Eurion_Left")
         if lbl in markers_by_label and markers_by_label[lbl].bone_empty is not None
     ]
     if not anterior_pts or not posterior_pts:
@@ -332,11 +338,10 @@ class GNMSettings(PropertyGroup):
         description='Fixed-pose refinement from an explicit reviewed JSON manifest; no live preview change')
     profile_path: StringProperty(name='Profile JSON', subtype='FILE_PATH', default='')
 
+    # Explicit numbers keep saved selections on their index (1 and 2 were bundled tables).
     tissue_table: EnumProperty(name='Tissue table', items=[
-        ('NONE', 'Keep case values', 'No application'),
-        ('legacy_hardcoded', 'Inherited defaults (unverified)', 'Legacy values without verified source or SD'),
-        ('var2026_table2', 'VAR Table 2 reference', 'Existing normal-female case-study transcription; review applicability'),
-        ('FILE', 'Local JSON table', 'Versioned tissue schema; review citation and cohort')],
+        ('NONE', 'Keep case values', 'No application', 0),
+        ('FILE', 'Local JSON table', 'Versioned tissue schema; review citation and cohort', 3)],
         default='NONE', update=_tissue_selection_changed)
     tissue_table_path: StringProperty(name='Table JSON', subtype='FILE_PATH', update=_tissue_selection_changed)
     tissue_axis_mode: EnumProperty(name='Depth direction', items=[
@@ -349,10 +354,6 @@ class GNMSettings(PropertyGroup):
         description='Source directions are NOT enforced; selected manual depths will be replaced')
     tissue_status: StringProperty(default='Keep case values; table application is explicit')
 
-    marker_set: EnumProperty(name="Marker set", items=[
-        ('EXTENDED_48', "Extended 48", "Existing 27 plus 21 additional Table 2 positions"),
-        ('PAPER_32', "VAR 2026 Table 2: 32", "10 median plus 11 bilateral sites; case-study tissue reference"),
-        ('LEGACY_27', "Legacy 27", "Original set with current candidate correspondences")], default='EXTENDED_48')
     cranial_modification: EnumProperty(name="Cranial modification", items=[
         ('unknown', "Not assessed", "No assessment recorded"),
         ('absent', "Not observed", "Operator reports no intentional modification"),
@@ -436,11 +437,13 @@ class GNMMarkerItem(PropertyGroup):
     __annotations__ = _core_module("blender_workflow").marker_properties()
     gnm_index: IntProperty()
     label: StringProperty()
-    tissue_depth_mm: FloatProperty(default=5.0, min=0.0, update=_update_tissue_depth)
+    # Bone-to-target distance in mm. No depth is supplied by default; an entered depth
+    # lives in wf_depth and reaches this value through blender_workflow.set_entered_depth.
+    tissue_depth_mm: FloatProperty(default=0.0, min=0.0, update=_update_tissue_depth)
     adjust_depth_selected: BoolProperty(name='Select for depth operation', default=False,
         description='Select this row for the bulk depth edit; independent of Include in fit')
     depth_adjustment_history: StringProperty(default='[]', options={'HIDDEN'})
-    tissue_source: StringProperty(name="Tissue source / method", default="legacy-unvalidated", update=_marker_fit_changed)
+    tissue_source: StringProperty(name="Tissue source / method", default='', update=_marker_fit_changed)
     use_for_fit: BoolProperty(name="Include in fit", default=True, update=_marker_fit_changed)
     fit_weight: FloatProperty(name="Weight (0 = preset)", default=0.0, min=0.0, max=1.0, update=_marker_fit_changed)
     mapping_receipt: StringProperty(options={'HIDDEN'})
@@ -500,46 +503,21 @@ class GNM_OT_import_setup(Operator):
 class GNM_OT_init_markers(Operator):
     bl_idname = "gnm.init_markers"
     bl_label = "Add Missing Markers"
-    bl_description = "Add the chosen set while preserving existing placements, tissue values and manual vertices"
+    bl_description = ("Add the missing catalogue markers, unplaced and without depth, while preserving "
+                      "existing placements, entered values and manual vertices")
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
         scene = context.scene
         existing = {item.label for item in scene.gnm_markers}
-        paper = _core_module('paper_reference')
         added = 0
-        for label in _MARKER_DATA.marker_labels(scene.gnm_settings.marker_set):
+        for label in _MARKER_DATA.LANDMARK_ORDER:
             if label in existing:
                 continue
-            item = scene.gnm_markers.add()
-            item.gnm_index = _encode_index(_VERTEX_DATA.LABEL_TO_VERTEX[label], True)
-            item.name = item.label = label
-            item.tissue_depth_mm, item.side = _MARKER_DATA.LANDMARK_INFO[label]
-            item.tissue_source = _MARKER_DATA.initial_tissue_source(label)
-            if scene.gnm_settings.marker_set == 'PAPER_32':
-                item.tissue_depth_mm = paper.PAPER_DEPTHS[label]
-                item.tissue_source = paper.TISSUE_SOURCE
+            _add_marker(scene, label)
             added += 1
         scene.gnm_marker_active_index = min(scene.gnm_marker_active_index, max(0, len(scene.gnm_markers) - 1))
         self.report({'INFO'}, f"Added {added}; {len(scene.gnm_markers)} markers. Existing case data preserved.")
-        return {'FINISHED'}
-
-
-class GNM_OT_apply_paper_tissues(Operator):
-    bl_idname = 'gnm.apply_paper_tissues'
-    bl_label = 'Apply Table 2 Tissue Depths'
-    bl_description = 'Replace depths at the paper sites using its normal-female reference; review applicability. Undo restores previous values'
-    bl_options = {'REGISTER', 'UNDO'}
-
-    def execute(self, context):
-        paper = _core_module('paper_reference')
-        count = 0
-        for item in context.scene.gnm_markers:
-            if item.label in paper.PAPER_DEPTHS:
-                item.tissue_depth_mm = paper.PAPER_DEPTHS[item.label]
-                item.tissue_source = paper.TISSUE_SOURCE
-                count += 1
-        self.report({'INFO'}, f"Updated {count} Table 2 sites; review study applicability and placement direction.")
         return {'FINISHED'}
 
 
@@ -1061,7 +1039,6 @@ class GNM_OT_session_report(Operator):
     def execute(self, context):
         scene = context.scene
         settings = scene.gnm_settings
-        default_depths = {lbl: depth for _, lbl, depth, _, _ in LANDMARKS}
 
         lines = []
         lines.append("=== GNM Session Report ===")
@@ -1078,20 +1055,11 @@ class GNM_OT_session_report(Operator):
             lines.append("Not placed yet: " + ", ".join(m.label for m in unplaced))
         lines.append("")
 
-        modified_depths = [
-            (m.label, m.tissue_depth_mm, default_depths.get(m.label))
-            for m in scene.gnm_markers
-            if m.label in default_depths and abs(m.tissue_depth_mm - default_depths[m.label]) > 1e-6
-        ]
-        if modified_depths:
-            lines.append("Tissue depths changed from defaults:")
-            for lbl, current, default in modified_depths:
-                lines.append(f"  {lbl}: {current:.2f} mm (default: {default:.2f} mm)")
-        else:
-            lines.append("Tissue depths: all match the project's initial values; see per-marker sources below.")
+        lines.append("Tissue depths: no defaults; only depths entered by the operator are used in the fit.")
         lines.append("Tissue depth sources (operator-recorded; not independently verified):")
         for marker in scene.gnm_markers:
-            lines.append(f"  {marker.label}: {marker.tissue_depth_mm:.2f} mm; source: {marker.tissue_source!r}")
+            depth = f"{marker.wf_depth:.2f} mm" if marker.is_property_set('wf_depth') else "not entered"
+            lines.append(f"  {marker.label}: {depth}; source: {marker.tissue_source!r}")
         lines.append("")
 
         plane = _fit_midsagittal_plane(scene)
@@ -1170,7 +1138,7 @@ class GNM_OT_capturi_standardizate(Operator):
         "to the skull's estimated axes (not global coordinates), and renders 3 "
         "consistent captures: front, 3/4 and profile. With the explicit reference "
         "frame switch, uses reviewed Frankfort axes; otherwise requires Glabella "
-        "or Nasion plus both Eurion_R and Eurion_L markers"
+        "or Nasion plus both Eurion_Right and Eurion_Left markers"
     )
     bl_options = {"REGISTER", "UNDO"}
     directory: StringProperty(subtype="DIR_PATH", options={'SKIP_SAVE'})
@@ -1227,7 +1195,7 @@ class GNM_OT_capturi_standardizate(Operator):
         if axes is None:
             self.report({"ERROR"},
                         "Cannot estimate face orientation - place at least Glabella or "
-                        "Nasion, plus both Eurion_R and Eurion_L markers.")
+                        "Nasion, plus both Eurion_Right and Eurion_Left markers.")
             return {"CANCELLED"}
         center, right_axis, up_axis, forward_axis = axes
         paths = _core_module('blender_export_paths')
@@ -1506,7 +1474,7 @@ class GNM_OT_audit_landmarks(Operator):
                  f"Unique model vertices: {result['unique_vertex_count']}"]
         lines.extend('ERROR: ' + entry for entry in result['errors'])
         lines.extend('REVIEW: ' + entry for entry in result['warnings'])
-        lines.append('Registry: 48 distinct labels and model vertices. Nasospinale/Acanthion candidates are 1.5 mm apart; review their distinct bone definitions. Proximity alone is not duplication.')
+        lines.append(f'Registry: {len(_MARKER_DATA.LANDMARK_ORDER)} distinct labels and model vertices. Nasospinale/Acanthion candidates are 1.5 mm apart; review their distinct bone definitions. Proximity alone is not duplication.')
         text = bpy.data.texts.get('GNM_Landmark_Audit') or bpy.data.texts.new('GNM_Landmark_Audit')
         text.clear()
         text.write('\n'.join(lines))
@@ -1585,9 +1553,9 @@ class GNM_OT_export_csv(Operator):
 #    the external process below. The numerical preview is not identical to
 #    the offline pipeline when different options or regularisation are used.
 #
-# 5. CORRESPONDENCE. Manual vertex selection takes precedence over the
-#    inherited V12 map, then landmark_vertex_map.json. These skin-vertex
-#    candidates and confidence colours require independent anatomical review.
+# 5. CORRESPONDENCE. Manual vertex selection takes precedence over an
+#    explicitly selected reviewed map, then the catalogue vertex. These
+#    skin-vertex candidates require independent anatomical review.
 #
 # 6. PRIORS. Preview lambda schedules and optional demographic priors are
 #    inherited heuristics. Conditional fixed-pose LOO tunes regularisation;
@@ -1604,48 +1572,8 @@ GNM_GHOST_PREFIX = "GNM_LM_"
 GNM_GERASIMOV_NAME = "GNM_PRONASALE_GERASIMOV"
 GNM_GERASIMOV_COLOR = (0.2, 0.9, 0.95, 0.7)   # cyan
 _GERASIMOV_LABELS = ("Nasion", "Rhinion", "Acanthion",
-                     "Piriform_Dr", "Piriform_St")
+                     "PiriformAperture_Right", "PiriformAperture_Left")
 _PRONASALE_VID = 12296  # iBUG 30 = varful nasului (nu e in LABEL_TO_VERTEX)
-
-# Correspondenta eticheta-addon -> cheie din landmark_vertex_map.json.
-# Folosita DOAR pentru confidence/culori (vertexul vine din lantul de
-# precedenta de mai sus). Quirk-uri comentate inline.
-ADDON_TO_JSON_KEY = {
-    "Nasion": "nasion",
-    # V13.4: intrarea JSON "rhinion" (iBUG 29, vertex 12310) este rhinion-ul
-    # craniometric real; "pronasale" (iBUG 30, 12296) ramane varful nasului.
-    "Rhinion": "rhinion",
-    # JSON 12333 (extrema geometrica, low) vs V12 12337 (verificat) -
-    # castiga V12; JSON contribuie doar cu confidence.
-    "Glabella": "glabella",
-    "Pogonion": None,
-    "Gnathion": "gnathion",
-    # gonion_*_approx din JSON = vechile valori v11 (iBUG 0/16, langa
-    # ureche), corectate anatomic in V12 -> vertexul V12 castiga.
-    "Gonion_Dr": "gonion_right_approx",
-    "Gonion_St": "gonion_left_approx",
-    "Orbita_Dr_Ext": "exocanthion_right",
-    "Orbita_St_Ext": "exocanthion_left",
-    "Orbita_Dr_Int": "endocanthion_right",
-    "Orbita_St_Int": "endocanthion_left",
-    "Supraorbitale_Dr": None,
-    "Supraorbitale_St": None,
-    "Infraorbitale_Dr": None,
-    "Infraorbitale_St": None,
-    "Zygion_Dr": "zygion_right",
-    "Zygion_St": "zygion_left",
-    "Alare_Dr": "alare_right",
-    "Alare_St": "alare_left",
-    "Eurion_Dr": None,
-    "Eurion_St": None,
-    "Vertex_VarfCap": None,
-    "Nasospinale_BazaNas": "subnasale",
-    "Prosthion_BuzaSup": None,
-    # V13.6: intrari JSON proprii (manual_anatomical_v13.6, medium).
-    "Acanthion": "acanthion",
-    "Piriform_Dr": "piriform_right",
-    "Piriform_St": "piriform_left",
-}
 
 
 class _LiveState:
@@ -1663,7 +1591,7 @@ class _LiveState:
         self.model_hash = None
         self.model = None          # FaceModelData (mu/basis float32, mm)
         self.label_to_vertex = None  # dict din cranio.backend (sau fallback)
-        self.json_map = None       # dict parsat din landmark_vertex_map.json
+        self.json_map = None       # harta revizuita aleasa explicit de utilizator (json_path)
         self.enabled = False       # modul live pornit/oprit
         self.worker = None         # legacy state slot; no Python thread is started
         self.stop_event = threading.Event()
@@ -1731,14 +1659,13 @@ def _load_gnm_model(npz_path):
         raise ValueError("This add-on's built-in landmark map requires the reviewed GNM Head v3 asset; run gnm-doctor")
     return _core_module("backend").GNMBackend(npz_path).load(dtype=np.float32)
 def _label_to_vertex_map():
-    """Inherited V12 label-to-skin-vertex candidates; review anatomically.
+    """Catalogue label-to-skin-vertex candidates; review anatomically.
 
     Prefera LABEL_TO_VERTEX din cranio.backend (sursa unica de adevar);
-    fallback: primul element al liniilor LANDMARKS din addon (acelasi tabel
-    V12, deci fara duplicare de date)."""
+    fallback: acelasi tabel din catalog, citit direct din gnm_backend."""
     if _CRANIO.get("LABEL_TO_VERTEX"):
         return _CRANIO["LABEL_TO_VERTEX"]
-    return {lbl: vid for vid, lbl, _d, _s, _e in LANDMARKS}
+    return _VERTEX_DATA.LABEL_TO_VERTEX
 
 
 def _marker_item(scene, label):
@@ -1776,20 +1703,13 @@ def _resolve_vertex(item, reviewed_map=None):
     return None
 
 
-def _json_confidence(label):
-    """Confidence-ul din JSON pentru eticheta data (sau None)."""
-    jk = ADDON_TO_JSON_KEY.get(label)
-    entry = (_LIVE.json_map or {}).get(jk) if jk else None
-    return entry.get("confidence") if entry else None
-
-
 def _gnm_live_row_status(item):
     """(icon, text) pentru coloana de status GNM din UIList."""
     if item.gnm_vertex_override >= 0:
         return "PINNED", "M"
     if _resolve_vertex(item) is None:
         return "ERROR", "!"
-    if not item.mapping_reviewed or (_json_confidence(item.label) or "") == "low":
+    if not item.mapping_reviewed:
         return "QUESTION", "~"
     return "LINKED", ""
 
@@ -1905,7 +1825,7 @@ def _refresh_ghosts(scene, *, colours_synced=False):
     """
     show = scene.gnm_live.show_ghosts
     size = scene.gnm_settings.marker_size_mm * 1.3
-    for _vid, lbl, _d, _s, _e in LANDMARKS:
+    for lbl in _MARKER_DATA.LANDMARK_ORDER:
         obj = scene.objects.get(_case_name(GNM_GHOST_PREFIX + lbl, scene))
         if obj is None:
             continue
@@ -2073,7 +1993,7 @@ def _ray_cast_skull(scene, depsgraph, origin, direction, max_hops=32, return_obj
 # Landmark-urile nazale (V13.3): reziduurile lor sunt raportate separat
 # (RMS nazal), ca diagnostic dedicat calitatii reconstructiei nasului.
 _NASAL_LABELS = frozenset(
-    {"Nasion", "Rhinion", "Nasospinale_BazaNas", "Alare_Dr", "Alare_St"})
+    {"Nasion", "Rhinion", "Nasospinale", "Alare_Right", "Alare_Left"})
 
 
 def _nasal_rms(labels, res_m):
@@ -2356,6 +2276,7 @@ def _fingerprint(scene):
         b = item.bone_empty.matrix_world.translation
         t = item.target_empty.matrix_world.translation
         parts.append((item.label, item.gnm_vertex_override, item.use_for_fit, item.fit_weight, 1,
+                      item.is_property_set('wf_depth'),
                       item.mapping_reviewed, item.bone_status, item.tissue_source,
                       item.bone_empty.get('gnm_bone_source_id', ''), item.bone_empty.get('gnm_source_sha256_at_placement', ''),
                       round(b.x, 3), round(b.y, 3), round(b.z, 3),
@@ -2389,9 +2310,11 @@ def _included_fit_markers(scene):
 
     No evaluated meshes, disk access, provenance checks or RNA writes belong
     in panel drawing. Full validation remains in the actual fit/export path.
+    Only depths the user entered (wf_depth set, 0.0 included) reach the fit.
     """
     for item in scene.gnm_markers:
-        if item.is_placed and item.use_for_fit and _marker_terms(scene,item)[0]:
+        if (item.is_placed and item.use_for_fit and item.is_property_set('wf_depth')
+                and _marker_terms(scene,item)[0]):
             vertex = _resolve_vertex(item)
             if vertex is not None:
                 yield item, vertex
@@ -2494,8 +2417,8 @@ def _gerasimov_worker(snap, scale, rot, trans, v_model):
     if skull_pts is not None:
         skull_pts = (skull_pts - trans) @ rot
     g = ger_fn(np.asarray(bone["Nasion"]), np.asarray(bone["Rhinion"]),
-               np.asarray(bone["Acanthion"]), np.asarray(bone["Piriform_Dr"]),
-               np.asarray(bone["Piriform_St"]), profile_pts=skull_pts)
+               np.asarray(bone["Acanthion"]), np.asarray(bone["PiriformAperture_Right"]),
+               np.asarray(bone["PiriformAperture_Left"]), profile_pts=skull_pts)
     if not g["ok"]:
         return {"ok": False, "reason": g["reason"]}
     g["pronasale_xyz"] = g["pronasale_xyz"] @ rot.T + trans
@@ -2919,7 +2842,7 @@ class GNM_OT_setup_dual_viewports(Operator):
                 pass
         try:
             space.shading.type = 'SOLID'
-            # Necesar ca ghost-urile sa apara colorate pe confidence.
+            # Necesar ca ghost-urile sa apara colorate dupa starea markerului.
             space.shading.color_type = 'OBJECT'
         except Exception:
             pass
@@ -2977,8 +2900,9 @@ class GNM_OT_toggle_skull_overlay(Operator):
 # V13: incarcarea modelului + servicii live
 # -----------------------------------------------------------------------
 def _autodetect_paths(scene):
-    """Default-uri pentru npz/json/priori relativ la fisierul addon-ului
-    (layoutul repo-ului de dezvoltare); utilizatorul le poate suprascrie."""
+    """Default-uri pentru npz/priori relativ la fisierul addon-ului
+    (layoutul repo-ului de dezvoltare); utilizatorul le poate suprascrie.
+    Harta revizuita (json_path) ramane o alegere explicita a utilizatorului."""
     st = scene.gnm_live
     root = os.path.dirname(os.path.abspath(__file__))
     if not st.npz_path and os.environ.get("GNM_MODEL_PATH"):
@@ -2988,10 +2912,6 @@ def _autodetect_paths(scene):
                             "v3_0", "gnm_head.npz")
         if os.path.isfile(cand):
             st.npz_path = cand
-    if not st.json_path:
-        cand = os.path.join(root, "landmark_vertex_map.json")
-        if os.path.isfile(cand):
-            st.json_path = cand
     if not st.prior_dir:
         st.prior_dir = os.path.join(root, "priors")
 
@@ -3055,12 +2975,12 @@ def _on_dense_param_update(self, context):
 
 
 class GNM_OT_load_live_model(Operator):
-    """Incarca gnm_head.npz (float32, mm) + landmark_vertex_map.json si
+    """Incarca gnm_head.npz (float32, mm) + harta revizuita optionala si
     creeaza obiectele din viewport-ul drept (mesh GNM + ghost-uri)."""
     bl_idname = "gnm.load_live_model"
     bl_label = "Load GNM Model & Map"
     bl_description = (
-        "Loads the GNM Head model (npz) and the landmark->vertex map (JSON), "
+        "Loads the GNM Head model (npz) and an optional reviewed landmark->vertex map (JSON), "
         "then creates/updates the mesh in the right viewport")
     bl_options = {"REGISTER", "UNDO"}
 
@@ -3218,7 +3138,7 @@ class GNM_OT_pick_gnm_vertex(Operator):
 
     Destinat landmark-urilor fara correspondenta in harta (ex. puncte de pe
     bolta craniana adaugate ulterior) sau corectarii fine a candidatilor cu
-    confidence 'low'. Click stanga pe capul GNM -> cel mai apropiat vertex
+    corespondenta nerevizuita. Click stanga pe capul GNM -> cel mai apropiat vertex
     devine override-ul markerului activ. ESC/click-dreapta anuleaza.
     """
     bl_idname = "gnm.pick_gnm_vertex"
@@ -3289,13 +3209,11 @@ class GNM_OT_clear_gnm_override(Operator):
 
 
 class GNM_OT_export_landmark_json(Operator):
-    """Face merge al picking-urilor manuale in landmark_vertex_map.json.
+    """Scrie harta revizuita a utilizatorului (json_path), cu chei = ID-uri din catalog.
 
-    Completeaza harta partajata cu pipeline-ul offline: fiecare override
-    devine o intrare cu source='manual_picked_blender', confidence='manual'.
-    Pozitia salvata este cea din TEMPLATE (spatiul modelului, in METRI -
-    aceeasi conventie ca intrarile existente). Fisierul original primeste
-    backup .bak inainte de rescriere.
+    Fiecare corespondenta revizuita devine o intrare reviewed=True, cu
+    pozitia din TEMPLATE (spatiul modelului, mm). Etichetele vechi trec prin
+    canonical_label. Fisierul existent primeste backup .bak inainte de rescriere.
     """
     bl_idname = "gnm.export_landmark_json"
     bl_label = "Export Updated JSON Map"
@@ -3316,7 +3234,7 @@ class GNM_OT_export_landmark_json(Operator):
         for item in scene.gnm_markers:
             vertex = _resolve_vertex(item)
             if vertex is not None and item.mapping_reviewed:
-                data['landmarks'][item.label] = dict(vertex_index=vertex, reviewed=True,
+                data['landmarks'][_CATALOG.canonical_label(item.label)] = dict(vertex_index=vertex, reviewed=True,
                     position_mm=model.mu[vertex].astype(float).tolist(), source='operator-reviewed-blender',
                     observer_id=scene.gnm_settings.observer_id)
         n_merged = len(data['landmarks'])
@@ -3357,13 +3275,13 @@ class GNMLiveSettings(PropertyGroup):
         name="Path gnm_head.npz", subtype="FILE_PATH", default="",
         description="Path to gnm_head.npz (gnm/shape/data/versions/v3_0)")
     json_path: StringProperty(
-        name="Path landmark_vertex_map.json", subtype="FILE_PATH", default="",
-        description="Path to the landmark->vertex map (confidence/colors)")
+        name="Reviewed landmark map JSON", subtype="FILE_PATH", default="",
+        description="Optional reviewed landmark->vertex map written by Export Updated JSON Map; keys are catalogue IDs")
     live_active: BoolProperty(default=False)
     show_ghosts: BoolProperty(
         name="Show GNM Ghosts", default=True,
         update=_on_show_ghosts_update,
-        description="Overlay of empties colored by confidence at the GNM "
+        description="Overlay of empties colored by marker status at the GNM "
                     "landmark positions (right viewport)")
     overlay_skull: BoolProperty(default=False)
     layout_ok: BoolProperty(default=False)
@@ -3507,18 +3425,23 @@ def _export_markers(scene, path, *, workflow_state=None):
     manifest = _source_manifest(scene, bpy.context.evaluated_depsgraph_get())
     sources = {row['id']: row for row in manifest}
     rows = []
+    unused_bones = {}
     for item in scene.gnm_markers:
         vid = _resolve_vertex(item, export_map)
         key = _MAPPING.correspondence_key(item.label, vid, model_digest)
         included, weight, _ = _marker_terms(scene,item)
+        # A skin target exists only for an entered depth; a bone point alone travels in metadata.
+        placed = item.is_placed and item.is_property_set('wf_depth')
+        if item.is_placed and not placed:
+            unused_bones[item.label] = list(item.bone_empty.matrix_world.translation)
         row = dict(label=item.label, vertex=vid if vid is not None else '',
-                   placed=int(item.is_placed), x='', y='', z='', weight=weight,
+                   placed=int(placed), x='', y='', z='', weight=weight,
                    tissue_source=item.tissue_source, use_for_fit=int(included),
                    bone_status=item.bone_status, mapping_reviewed=int(bool(key and item.mapping_receipt == key)),
                    mapping_source=('operator-selected' if item.gnm_vertex_override >= 0 else
                                    'reviewed-json-map' if item.label in export_map else _VERTEX_DATA.MAPPING_REVISION),
                    marker_notes=item.marker_notes)
-        if item.is_placed:
+        if placed:
             if vid is None:
                 raise ValueError(f"No model correspondence: {item.label}")
             source_id = item.bone_empty.get('gnm_bone_source_id', '')
@@ -3541,9 +3464,9 @@ def _export_markers(scene, path, *, workflow_state=None):
             "model_sha256": model_digest,
             "skull_source": scene.gnm_settings.sursa_fisier,
             "scene_scale_length": scene.unit_settings.scale_length,
-            "requested_marker_set": scene.gnm_settings.marker_set,
             "requested_identity_subspace": scene.gnm_live.identity_subspace,
             "marker_count": len(scene.gnm_markers),
+            "unused_bones_mm": unused_bones,
             "marker_depth_adjustments": {item.label: _core_module('blender_marker_depths').history(item)
                                          for item in scene.gnm_markers if item.depth_adjustment_history != '[]'},
             "marker_orientation": {item.label: _core_module('blender_marker_normals').export_record(item)
@@ -3701,7 +3624,8 @@ class GNM_OT_run_offline(Operator):
     @classmethod
     def poll(cls, context):
         return (_OFFLINE.get('process') is None and
-                sum(item.is_placed and _marker_terms(context.scene,item)[0] for item in context.scene.gnm_markers) >= 4)
+                sum(item.is_placed and item.is_property_set('wf_depth') and _marker_terms(context.scene,item)[0]
+                    for item in context.scene.gnm_markers) >= 4)
 
     def execute(self, context):
         import uuid
@@ -3812,7 +3736,7 @@ _classes = (
     GNM_OT_recenter_on_plane, GNM_OT_asymmetry_report, GNM_OT_session_report,
     GNM_OT_capturi_standardizate, GNM_OT_mirror_reconstruct, GNM_OT_export_csv,
     GNM_OT_run_offline, GNM_OT_cancel_offline,
-    GNM_OT_check_python, GNM_OT_apply_paper_tissues, GNM_OT_apply_tissue_table,
+    GNM_OT_check_python, GNM_OT_apply_tissue_table,
     GNM_OT_select_depth_markers, GNM_OT_adjust_marker_depths,
     # V13:
     GNMLiveSettings, GNM_OT_setup_dual_viewports, GNM_OT_toggle_skull_overlay,

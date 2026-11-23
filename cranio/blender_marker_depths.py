@@ -38,6 +38,7 @@ def apply_adjustment(addon, context, percent: float, mode: str) -> int:
     Unplaced and fit-excluded rows may be edited deliberately. Selection is
     independent of active-row and fit flags. A 100% decrease keeps the direction
     on the bone object for later direct depth edits. Increasing zero stays zero.
+    Only entered depths are scaled: selected rows without one are left unchanged.
     """
     adjusted_depth(0., percent, mode)
     def audit_for(row, timestamp):
@@ -48,9 +49,12 @@ def apply_adjustment(addon, context, percent: float, mode: str) -> int:
         source = (row['old_source'] if row['old_source'].startswith(prefix)
                   else prefix + (row['old_source'] or 'not recorded'))
         return record, source
-    return _apply_changes(addon, context,
-        [m for m in context.scene.gnm_markers if m.adjust_depth_selected],
-        lambda item: adjusted_depth(float(item.tissue_depth_mm), percent, mode), audit_for)
+    selected = [m for m in context.scene.gnm_markers if m.adjust_depth_selected]
+    entered = [m for m in selected if m.is_property_set('wf_depth')]
+    if selected and not entered:
+        raise ValueError('The selected markers have no entered depth to scale; enter a depth first')
+    return _apply_changes(addon, context, entered,
+        lambda item: adjusted_depth(float(item.wf_depth), percent, mode), audit_for)
 
 
 def _apply_changes(addon, context, selected, depth_for, audit_for, record_unchanged=False, direction_for=None):
@@ -99,6 +103,7 @@ def _apply_changes(addon, context, selected, depth_for, audit_for, record_unchan
             continue
         planned.append(dict(item=item, value=value, direction=direction, history=records,
             old_depth=float(item.tissue_depth_mm), old_source=item.tissue_source,
+            old_entered=float(item.wf_depth) if item.is_property_set('wf_depth') else None,
             old_history=item.depth_adjustment_history,
             normal=list(item.bone_empty['gnm_normal']) if item.bone_empty and 'gnm_normal' in item.bone_empty else None,
             transforms=[(o, o.matrix_world.copy(), o.rotation_mode) for o in objects]))
@@ -106,12 +111,14 @@ def _apply_changes(addon, context, selected, depth_for, audit_for, record_unchan
         return 0
     timestamp = datetime.datetime.now(datetime.timezone.utc).isoformat()
     normals = addon._core_module('blender_marker_normals')
+    adapter = addon._core_module('blender_workflow')
     previous_batch = addon._MARKER_DEPTH_BATCH
     addon._MARKER_DEPTH_BATCH = True
     try:
         for row in planned:
             item = row['item']
-            item.tissue_depth_mm = row['value']
+            # The applied value becomes the entered depth; the policy direction is set below.
+            adapter.set_entered_depth(item, row['value'])
             if item.is_placed:
                 normals.set_direction(item, row['direction'], scene.gnm_settings.peg_thickness_mm)
             # Read back RNA float precision for the authoritative audit value.
@@ -123,7 +130,7 @@ def _apply_changes(addon, context, selected, depth_for, audit_for, record_unchan
         # calls the geometry adapter explicitly so failures can roll back.
         for row in planned:
             item = row['item']
-            item.tissue_depth_mm = row['old_depth']
+            adapter.restore_depth(item, row['old_entered'], row['old_depth'])
             item.tissue_source = row['old_source']
             item.depth_adjustment_history = row['old_history']
             for obj, matrix, rotation_mode in row['transforms']:

@@ -57,7 +57,7 @@ def tissue(layout, context):
     adjust.prop(settings, 'depth_adjust_percent')
     adjust.prop(settings, 'depth_adjust_mode', expand=True)
     adjust.operator('gnm.adjust_marker_depths', icon='CHECKMARK')
-    adjust.label(text='Uses current mm values; repeated edits compound')
+    adjust.label(text='Scales entered depths only; repeated edits compound')
     adjust.label(text='Manual scenario; not a calibrated BMI model')
     for line in textwrap.wrap(settings.depth_adjust_status, width=48):
         adjust.label(text=line)
@@ -101,8 +101,6 @@ def offline(layout, context):
         box.prop(settings, 'tissue_table', text='SD reference')
         if settings.tissue_table == 'FILE':
             box.prop(settings, 'tissue_table_path')
-        elif settings.tissue_table != 'NONE':
-            box.label(text='Bundled table has no SD values')
     box.prop(settings, 'profile_enabled')
     if settings.profile_enabled:
         box.prop(settings, 'profile_path')
@@ -230,7 +228,8 @@ class GNM_UL_markers(UIList):
                 row.label(text=f'{weight:g}' if included else reason)
             except ValueError:
                 row.label(text='Stale guide')
-        row.prop(item, "tissue_depth_mm", text="mm")
+        # Editing here enters the depth; an unentered depth stays outside the fit.
+        row.prop(item, "wf_depth", text="mm" if item.is_property_set('wf_depth') else "— mm")
         # V13: iconita de status a correspondentei GNM (manual > V12 > JSON).
         # Protejata cu try/except: nu trebuie sa crape lista daca modelul
         # live nu e incarcat.

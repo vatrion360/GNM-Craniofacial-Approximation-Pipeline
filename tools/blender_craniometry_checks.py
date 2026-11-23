@@ -142,7 +142,7 @@ def run_craniometry_checks(addon, directory):
             module.place_point(bpy.context, points[code], Vector((x, 0, 0)), obj)
         assert bpy.ops.gnm.craniometry(action='SYNC') == {'FINISHED'}
         binding = scene.gnm_cranial_bindings['d-d']
-        assert (binding.marker_a, binding.marker_b) == ('Orbita_Dr_Int', 'Orbita_St_Int')
+        assert (binding.marker_a, binding.marker_b) == ('Dacryon_Right', 'Dacryon_Left')
         orbital = scene.gnm_markers[binding.marker_a]
         assert orbital.is_placed
         orbital.bone_empty.location.y = .7
