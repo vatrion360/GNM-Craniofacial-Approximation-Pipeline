@@ -39,7 +39,7 @@ from . import craniometry
 
 # Landmark-urile necesare diagnosticului de proiectie nazala (V13.6).
 _GERASIMOV_LABELS = ("Nasion", "Rhinion", "Acanthion",
-                     "Piriform_Dr", "Piriform_St")
+                     "PiriformAperture_Right", "PiriformAperture_Left")
 _PRONASALE_VID = 12296  # iBUG 30 = varful nasului (nu e in LABEL_TO_VERTEX)
 # Interval plauzibil pentru distanta estimare->Rhinion (sanity check).
 _GERASIMOV_DIST_RANGE_MM = (10.0, 60.0)
@@ -62,7 +62,7 @@ def _nasal_diagnostic_report(bone_positions, skull_points, v_final):
     if missing:
         return [head, f"  unavailable - missing: {', '.join(missing)}"], None
     res = gerasimov_pronasale(pos["Nasion"], pos["Rhinion"], pos["Acanthion"],
-                              pos["Piriform_Dr"], pos["Piriform_St"],
+                              pos["PiriformAperture_Right"], pos["PiriformAperture_Left"],
                               profile_pts=skull_points)
     if not res["ok"]:
         return [head, f"  unavailable - {res['reason']}"], None
@@ -666,7 +666,7 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
                 f"The Gerasimov pronasale estimate is implausible "
                 f"(distance to Rhinion {d_ger:.1f} mm, outside "
                 f"[{lo:g}..{hi:g}]) - check the placement of the nasal "
-                f"landmarks (Acanthion/Piriform/Nasion/Rhinion).")
+                f"landmarks (Acanthion/PiriformAperture/Nasion/Rhinion).")
         logger.info(f"[3] Gerasimov diagnostic: estimate->Rhinion dist "
               f"{d_ger:.1f} mm, deviation vs final fit "
               f"{np.linalg.norm(gerasimov_res['pronasale_xyz'] - final_aligned[_PRONASALE_VID]):.1f} mm")

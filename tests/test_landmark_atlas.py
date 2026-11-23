@@ -2,23 +2,22 @@ import numpy as np
 import pytest
 
 from cranio import landmark_atlas as atlas
-from cranio.landmarks import marker_labels
+from cranio.landmarks import LANDMARK_ORDER
 from cranio.paper_reference import DOI
 
 
 def test_reference_catalogue_keeps_each_marker_and_its_own_source():
-    cards = [atlas.card(label) for label in marker_labels()]
-    assert len(cards) == len({row['label'] for row in cards}) == 48
-    assert sum(c['definition_source'] is not None for c in cards) == 32
+    cards = [atlas.card(label) for label in LANDMARK_ORDER]
+    assert len(cards) == len({row['label'] for row in cards}) == 80
+    assert sum(c['definition_source'] is None for c in cards) == 2  # Eurion, no definition yet
     assert all(c['status'] == 'needs_expert_review' for c in cards)
-    assert DOI in atlas.card('Suborbitale_Dr')['definition_source']
-    assert 'foramen' in atlas.card('Suborbitale_Dr')['caution']
-    assert atlas.card('Infraorbitale_Dr')['definition'] is None
-    assert 'foramen' in atlas.card('Infraorbitale_Dr')['placement_hint']
-    assert atlas.card('Infraorbitale_Dr')['definition_source'] is None
+    assert DOI in atlas.card('Midphiltrum')['definition_source']
+    assert 'foramen' in atlas.card('Orbitale_Right')['caution']
+    assert atlas.card('Infraorbitale_Right')['definition_source'] == 'inherited placement hint'
+    assert atlas.card('Infraorbitale_Right')['placement_hint'] is None  # identical to the definition
     assert atlas.card('Menton')['definition'] != atlas.card('Gnathion')['definition']
-    assert atlas.card('Orbita_Dr_Int')['side'] == 'right'
-    assert atlas.card('Orbita_St_Int')['side'] == 'left'
+    assert atlas.card('Dacryon_Right')['side'] == 'right'
+    assert atlas.card('Dacryon_Left')['side'] == 'left'
     assert atlas.card('Midphiltrum')['caution']
     with pytest.raises(ValueError): atlas.card('external_unmapped_label')
 

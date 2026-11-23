@@ -1,7 +1,7 @@
 """Reviewed anatomical-to-skin maps tied to an exact model checksum."""
 import json
 from functools import lru_cache
-from .landmarks import LANDMARK_INFO
+from .landmarks import LANDMARK_ORDER
 from .backend.gnm_backend import OFFICIAL_V3_SHA256
 
 
@@ -31,7 +31,7 @@ def reviewed_vertices(document, model_sha256, vertex_count):
         raise ValueError('Reviewed map requires a landmarks object')
     result = {}
     for label, entry in entries.items():
-        if label not in LANDMARK_INFO or not isinstance(entry, dict):
+        if label not in LANDMARK_ORDER or not isinstance(entry, dict):
             raise ValueError(f'Unknown or malformed landmark: {label}')
         vertex = entry.get('vertex_index')
         if type(vertex) is not int or not 0 <= vertex < vertex_count:

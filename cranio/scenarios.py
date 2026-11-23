@@ -4,7 +4,7 @@ import hashlib
 from pathlib import Path
 import re
 
-from .landmarks import LANDMARK_INFO, MANDIBULAR_LANDMARKS
+from .landmarks import LANDMARK_ORDER, MANDIBULAR_LANDMARKS
 from .tissue import _json
 
 PROFILE_IDS = ('complete','partial','no_mandible','deformed')
@@ -47,7 +47,7 @@ def configure(profile,case_id,note='',custom=None):
         if not isinstance(w,dict) or any(type(v) not in (float,int) or not 0 < v <= 1 for v in w.values()):
             raise ValueError('Each configured absolute marker weight must be in (0,1]')
         exclusions=set(custom['exclude']) | (MANDIBULAR_LANDMARKS if policy['exclude_mandible'] else set())
-        if (set(w)|set(custom['exclude']))-LANDMARK_INFO.keys() or set(w)&exclusions:
+        if (set(w)|set(custom['exclude']))-set(LANDMARK_ORDER) or set(w)&exclusions:
             raise ValueError('Unknown marker or weight configured for excluded marker')
     return dict(schema='gnm.guided-case.v1',scenario=profile,case_id=case_id,note=note.strip(),
                 catalog_revision=doc['revision'],catalog_sha256=digest,custom=custom,weight_status=policy['weight_status'],

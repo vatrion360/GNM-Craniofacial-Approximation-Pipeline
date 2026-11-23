@@ -3,21 +3,21 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from .landmarks import LANDMARK_INFO, PLACEMENT_HINTS, side_of
-from .paper_reference import PAPER_ROWS, PAPER_DEFINITIONS, CAVEATS, CITATION, DOI
+from .catalog import BY_ID
+from .landmarks import LANDMARK_ORDER, PLACEMENT_HINTS, side_of
+from .paper_reference import CAVEATS
 
 
 def card(label):
-    """Separate paper bone-site definitions, project hints and unknowns."""
-    if label not in LANDMARK_INFO:
+    """Separate catalog definitions, project hints and unknowns."""
+    if label not in LANDMARK_ORDER:
         raise ValueError(f'No catalogue entry for {label!r}')
-    paper = label in PAPER_DEFINITIONS
-    definition = PAPER_DEFINITIONS.get(label)
+    row = BY_ID[label]
     hint = PLACEMENT_HINTS.get(label)
     return dict(label=label, side={-1: 'right', 0: 'midline', 1: 'left'}[side_of(label)],
-        status='needs_expert_review', definition=definition,
-        definition_source=f'{CITATION}; Table 2, row {PAPER_ROWS[label]}; DOI {DOI}' if paper else None,
-        placement_hint=hint if hint != definition else None, caution=CAVEATS.get(label))
+        status='needs_expert_review', definition=row.definition,
+        definition_source=row.definition_source if row.definition else None,
+        placement_hint=hint if hint != row.definition else None, caution=CAVEATS.get(label))
 
 
 # Camera position in local mesh axes; image-right cross image-up = toward viewer.

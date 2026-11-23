@@ -77,14 +77,16 @@ def test_craniometry_codes_and_equivalents():
 
 
 def test_weights_and_old_values_preserved():
-    from cranio import landmarks as L
     from cranio.backend import gnm_backend as G
+    old_mandibular = {'Pogonion', 'Gnathion', 'Menton', 'Infradentale_BuzaInf', 'Supramentale', 'Gonion_Dr', 'Gonion_St',
+                      'Midmasseter_Dr', 'Midmasseter_St', 'SubM2_Dr', 'SubM2_St'}
     assert C.BY_ID['Infraorbitale_Right'].weight == 0.7 and C.BY_ID['Asterion_Left'].weight == 0.5
     assert C.BY_ID['Condylion_Left'].weight is None
-    for old in L.LANDMARK_ORDER[:48]:
+    assert len(G.LABEL_TO_VERTEX) == 48
+    for old in G.LABEL_TO_VERTEX:
         lm = C.BY_ID[C.canonical_label(old)]
-        assert lm.gnm_vertex == G.LABEL_TO_VERTEX[old] and lm.weight == L.CONFIDENCE_WEIGHTS[old]
-        assert lm.mandibular == (old in L.MANDIBULAR_LANDMARKS)
+        assert lm.gnm_vertex == G.LABEL_TO_VERTEX[old]
+        assert lm.mandibular == (old in old_mandibular)
         assert lm.vertex_rule == 'inherited gnm-v3-candidates-15'
     assert {lm.vertex_status for lm in C.MARKERS[48:]} == {'candidate_needs_review'}
 

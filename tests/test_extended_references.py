@@ -6,8 +6,8 @@ import numpy as np
 import pytest
 
 from cranio import craniometry as cm
-from cranio.landmarks import BONE_REFERENCE_EXTENSIONS as EXT, LANDMARK_ORDER, LANDMARK_INFO, marker_labels
-from cranio.paper_reference import PAPER_DEFINITIONS
+from cranio.landmarks import BONE_REFERENCE_EXTENSIONS as EXT, LANDMARK_ORDER
+from cranio.catalog import BY_ID
 
 
 def point(code='ss', *, reviewed=False):
@@ -16,9 +16,7 @@ def point(code='ss', *, reviewed=False):
 
 
 def test_catalog_preserves_default_markers_and_bone_order():
-    assert len(LANDMARK_ORDER) == len(LANDMARK_INFO) == 48
-    assert len(set(LANDMARK_ORDER)) == 48
-    assert len(marker_labels('LEGACY_27')) == 27 and len(marker_labels('PAPER_32')) == 32
+    assert len(LANDMARK_ORDER) == 80 and len(set(LANDMARK_ORDER)) == 80
     assert len(cm.POINTS) == 22 and len(cm.ALL_POINTS) == 38 and len(cm.MEASUREMENTS) == 14
     assert list(cm.ALL_POINTS)[:22] == list(cm.POINTS)
     assert set(EXT).isdisjoint(cm.POINTS)
@@ -28,15 +26,15 @@ def test_catalog_preserves_default_markers_and_bone_order():
         assert not entry['fit_target'] and entry['definition_status'] == 'needs_expert_review'
         assert entry['gnm_vertex'] is entry['tissue_depth_mm'] is entry['sd_mm'] is None
         if entry['existing_marker']:
-            assert entry['definition_text'] == PAPER_DEFINITIONS[entry['existing_marker']]
-            assert entry['existing_marker'] in LANDMARK_INFO
+            assert entry['definition_text'] == BY_ID[entry['existing_marker']].definition
+            assert entry['existing_marker'] in LANDMARK_ORDER
         else:
             assert entry['definition_text'] is entry['definition_source'] is None
 
 
 def test_orbitale_reuses_rim_not_foramen_and_menton_not_gnathion():
-    assert EXT['or_R']['existing_marker'] == 'Suborbitale_Dr'
-    assert EXT['or_L']['existing_marker'] == 'Suborbitale_St'
+    assert EXT['or_R']['existing_marker'] == 'Orbitale_Right'
+    assert EXT['or_L']['existing_marker'] == 'Orbitale_Left'
     assert EXT['me']['existing_marker'] == 'Menton'
     assert EXT['po_R']['reference_frame_only'] and EXT['po_L']['reference_frame_only']
     assert EXT['po_R']['side'] == -1 and EXT['po_L']['side'] == 1
