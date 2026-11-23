@@ -12,6 +12,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .catalog import canonicalize_keys
 from .fit_contract import DEFAULT_MAX_ITER, DEFAULT_TOL, HUBER_K_MM
 from .identity import active_components
 from .optimize import LossConfig, fit_identity
@@ -29,6 +30,8 @@ def placement_config(document: dict, labels: list[str]) -> dict:
     if type(document['schema_version']) is not int or document['schema_version'] != 1:
         raise ValueError('Unsupported placement config schema_version')
     rows = document['placement']
+    if isinstance(rows, dict):
+        rows = canonicalize_keys(rows)
     if not isinstance(rows, dict) or set(rows) - set(labels):
         raise ValueError('Placement contains unknown or excluded marker labels')
     result = {}

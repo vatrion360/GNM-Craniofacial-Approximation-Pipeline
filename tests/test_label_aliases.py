@@ -136,3 +136,29 @@ def test_scenario_custom_with_old_labels(tmp_path):
     old_spec = {**spec, 'custom': custom}
     assert scenarios.validate(old_spec)['custom']['exclude'] == [new]
     assert scenarios.decision(old_spec, new, 'observed', True, 1.0)[2] == 'case exclusion'
+
+
+def _reviewed(entries):
+    from cranio.backend.gnm_backend import OFFICIAL_V3_SHA256
+    return dict(schema_version=1, model_sha256=OFFICIAL_V3_SHA256, landmarks=entries), OFFICIAL_V3_SHA256
+
+
+def test_reviewed_map_with_old_keys_resolves_to_new_ids():
+    from cranio.mapping import reviewed_vertices
+    new = next(i for i in OLD if i in LANDMARK_ORDER)
+    doc, sha = _reviewed({OLD[new]: dict(vertex_index=12, reviewed=True)})
+    assert reviewed_vertices(doc, sha, 17821) == {new: 12}
+    doc, sha = _reviewed({OLD[new]: dict(vertex_index=12, reviewed=True),
+                          new: dict(vertex_index=13, reviewed=True)})
+    with pytest.raises(ValueError, match='Duplicate'):
+        reviewed_vertices(doc, sha, 17821)
+
+
+def test_placement_json_with_old_keys_is_keyed_by_new_ids():
+    from cranio.uncertainty import placement_config
+    new = next(i for i in OLD if i in LANDMARK_ORDER)
+    row = dict(sigma_mm=None, source=None)
+    result = placement_config(dict(schema_version=1, placement={OLD[new]: row}), [new, 'case:custom'])
+    assert set(result) == {new, 'case:custom'}
+    with pytest.raises(ValueError, match='Duplicate'):
+        placement_config(dict(schema_version=1, placement={OLD[new]: row, new: row}), [new])
