@@ -1,8 +1,8 @@
 {
   "addon_v13.py": {
-    "mtime": 1795461158.8960314,
-    "seen": 1795461371.0200386,
-    "ast_hash": "c8e3f2e0fd854b650ec18b0aac9dd127",
+    "mtime": 1795461777.3148127,
+    "seen": 1795461945.4797533,
+    "ast_hash": "458f842cb653ab76dc55a57e47a7e308",
     "semantic_hash": ""
   },
   "baseline/5.0.0rc10/snapshot.json": {
@@ -228,9 +228,9 @@
     "semantic_hash": ""
   },
   "cranio/blender_workflow.py": {
-    "mtime": 1795460671.6179135,
-    "seen": 1795461371.0200863,
-    "ast_hash": "3883fc4d79800f4363fadb4e32753634",
+    "mtime": 1795461777.3158128,
+    "seen": 1795461945.479796,
+    "ast_hash": "ca2f6f25a3cc44b8b4970bc51c093912",
     "semantic_hash": ""
   },
   "cranio/bone_coverage.py": {
@@ -2082,9 +2082,9 @@
     "semantic_hash": "df57aa89780f981b796878e257909ef7"
   },
   "cranio/blender_catalog_migration.py": {
-    "mtime": 1795460947.9699075,
-    "seen": 1795461371.0200632,
-    "ast_hash": "4007de043c8558fa7a35fa6ce24041cd",
+    "mtime": 1795461777.3148127,
+    "seen": 1795461945.479776,
+    "ast_hash": "94ce2a49ac583d985bd987656647bc28",
     "semantic_hash": ""
   },
   "cranio/catalog.py": {
@@ -2148,9 +2148,9 @@
     "semantic_hash": ""
   },
   "tools/blender_catalog_checks.py": {
-    "mtime": 1795460966.3797853,
-    "seen": 1795461371.0202467,
-    "ast_hash": "bb9de1cb913b1a8031be8aee1d7622ad",
+    "mtime": 1795461775.3846126,
+    "seen": 1795461945.4799368,
+    "ast_hash": "6eecd511c9b6e5cd3bf3e0157b42bed3",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-11-23-unified-landmark-catalog.md": {
