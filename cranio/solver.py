@@ -171,7 +171,11 @@ def validate_observations(observations) -> tuple[Observation, ...]:
             length = float(np.linalg.norm(vector))
             if length < .5:
                 raise ValueError(f'{label}: normal length {length:.3g} is below 0.5')
-            normal = tuple(float(c) for c in vector / length)
+            # Normalize only when needed, so validating twice keeps the same bits (a normalized
+            # vector's computed length is within 1.5 eps of 1).
+            if abs(length - 1.) > 4 * np.finfo(np.float64).eps:
+                vector = vector / length
+            normal = tuple(float(c) for c in vector)
         elif obs.constraint != 'FULL':
             raise ValueError(f'{label}: a {obs.constraint} marker needs a surface normal')
         elif obs.sigma_n != obs.sigma_t:

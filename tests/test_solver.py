@@ -181,6 +181,18 @@ def test_collapsed_chord_is_named():
               chords=[Chord('nasal_width', (38, 39), 30., 1.)])
 
 
+def test_validated_observations_solve_bitwise():
+    model = _model()
+    observations = _observations(model, range(30), 2., 1.)
+    # Some normals far from unit length, so both the normalizing and the keeping path run.
+    observations[::4] = [replace(o, normal=tuple(1.7 * np.asarray(o.normal))) for o in observations[::4]]
+    once = validate_observations(observations)
+    assert validate_observations(once) == once
+    a, b = solve(model, observations), solve(model, once)
+    assert np.array_equal(a.vertices, b.vertices)
+    assert np.array_equal(a.coefficients, b.coefficients)
+
+
 def test_order_invariance_is_bitwise():
     model = _model()
     observations = _observations(model, range(30), 2., 1.)
