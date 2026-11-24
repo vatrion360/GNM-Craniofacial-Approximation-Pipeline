@@ -110,13 +110,12 @@ def test_workflow_legacy_marker_keys_are_canonicalised():
 
 def test_catalog_weights_never_reach_observations(tmp_path, raw_v3_writer):
     targets, metadata = v3_file(tmp_path, raw_v3_writer, weight=0.5)
-    observations, _, provenance = from_csv(targets, metadata, sigma_n_mm=0.5)
+    observations, _, provenance = from_csv(targets, metadata, sigma_n_mm=0.5, sigma_t_mm=0.5)
     assert [o.weight for o in observations] == [1.0] * 3
     assert provenance['ignored_csv_weights'] is True
-    assert observations[0].sigma_t == 0.5          # a lone sigma_n declares an isotropic sigma
     metadata['marker_records']['P1']['origin_weight_factor'] = 0.6
     targets = [t._replace(weight=0.3) if t.label == 'P1' else t for t in targets]
-    observations, _, _ = from_csv(targets, metadata, sigma_n_mm=0.5)
+    observations, _, _ = from_csv(targets, metadata, sigma_n_mm=0.5, sigma_t_mm=0.5)
     assert [o.weight for o in observations] == [1.0, 0.6, 1.0]
 
 
@@ -127,3 +126,20 @@ def test_v4_column_weight_is_used_as_is(tmp_path):
     observations, _, provenance = from_csv(targets, metadata)
     assert [o.weight for o in observations] == [0.4, 1.0]
     assert provenance['ignored_csv_weights'] is False
+
+
+@pytest.mark.parametrize('declaration', [
+    dict(sigma_n_mm=0.5), dict(sigma_t_mm=0.5),
+    dict(sigma_n_mm=0., sigma_t_mm=0.5), dict(sigma_n_mm=0.5, sigma_t_mm=-1.),
+    dict(sigma_n_mm=float('inf'), sigma_t_mm=0.5), dict(sigma_n_mm=0.5, sigma_t_mm=float('nan'))])
+def test_incomplete_or_invalid_declaration_raises(tmp_path, raw_v3_writer, declaration):
+    targets, metadata = v3_file(tmp_path, raw_v3_writer)
+    with pytest.raises(ValueError, match='--sigma'):
+        from_csv(targets, metadata, **declaration)
+
+
+def test_lone_sigma_declaration_names_both_options(tmp_path, raw_v3_writer):
+    targets, metadata = v3_file(tmp_path, raw_v3_writer)
+    for lone in (dict(sigma_n_mm=0.5), dict(sigma_t_mm=0.5)):
+        with pytest.raises(ValueError, match='both --sigma-n-mm and --sigma-t-mm'):
+            from_csv(targets, metadata, **lone)

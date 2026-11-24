@@ -21,13 +21,12 @@ def _positive(value):
 
 
 def _declaration(sigma_n_mm, sigma_t_mm):
-    """The case declaration as a dict, or None. A lone sigma_n declares an isotropic sigma."""
+    """The case declaration as a dict, or None. It is the pair of both sigmas, never one alone."""
     if sigma_n_mm is None and sigma_t_mm is None:
         return None
-    if sigma_n_mm is None:
-        raise ValueError('--sigma-t-mm needs --sigma-n-mm')
-    if sigma_t_mm is None:
-        sigma_t_mm = sigma_n_mm
+    if sigma_n_mm is None or sigma_t_mm is None:
+        raise ValueError('The case declaration needs both --sigma-n-mm and --sigma-t-mm; '
+                         'no sigma is assumed for the missing one')
     for name, value in (('--sigma-n-mm', sigma_n_mm), ('--sigma-t-mm', sigma_t_mm)):
         if not _positive(value):
             raise ValueError(f'{name} must be finite and positive')
