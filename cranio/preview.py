@@ -10,6 +10,12 @@ def observations_from_snapshot(snapshot):
     `weights` are already the explicit multipliers. A marker without sigma, or a NORMAL/MINIMUM or
     anisotropic marker without a normal, is skipped with the reason shared with the CLI.
     """
+    fields = ('labels', 'verts', 'targets', 'weights', 'sigma_n', 'sigma_t', 'constraints', 'normals')
+    expected = len(snapshot['labels'])
+    for field in fields:
+        if len(snapshot[field]) != expected:
+            raise ValueError(f"Snapshot field '{field}' has {len(snapshot[field])} entries "
+                             f"but 'labels' has {expected}")
     observations, skipped = [], []
     rows = zip(snapshot['labels'], snapshot['verts'], snapshot['targets'], snapshot['weights'],
                snapshot['sigma_n'], snapshot['sigma_t'], snapshot['constraints'], snapshot['normals'])

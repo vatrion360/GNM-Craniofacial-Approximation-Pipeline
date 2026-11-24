@@ -109,3 +109,13 @@ def test_finalize_needs_four_included_markers(model):
     snap['sigma_n'][0] = snap['sigma_n'][1] = None
     with pytest.raises(ValueError, match='four|4'):
         finalize_snapshot(model, snap, SETTINGS)
+
+
+@pytest.mark.parametrize('field', ['verts', 'targets', 'weights', 'sigma_n', 'sigma_t', 'constraints', 'normals'])
+def test_snapshot_lists_of_different_length_are_refused(model, field):
+    snap = snapshot_for(model, n=8)
+    snap[field] = snap[field][:5]
+    with pytest.raises(ValueError, match=f"'{field}' has 5 entries but 'labels' has 8"):
+        observations_from_snapshot(snap)
+    with pytest.raises(ValueError):
+        finalize_snapshot(model, snap, SETTINGS)
