@@ -47,9 +47,10 @@ markerilor perechii, secțiunea **Endpoint marker review** afișează direct
 Sunt aceleași proprietăți din panoul principal, nu confirmări noi și independente.
 Confirmarea reperului osos și a relației perechii nu confirmă automat markerii.
 
-La Eurion, sursa inițială este `legacy-unvalidated`, iar cei 5 mm sunt o valoare
-moștenită, fără sursă individuală documentată în registru. **Apply Table 2 Tissue
-Depths** nu include Eurion. Completează metoda/sursa folosită efectiv și confirmă
+La Eurion, versiunile vechi puneau automat sursa `legacy-unvalidated` și 5 mm, o valoare
+moștenită, fără sursă individuală documentată în registru. Acum nicio adâncime nu este
+predefinită: o valoare veche de acest fel apare ca „veche, neconfirmată” (vezi mai jos).
+Completează metoda/sursa folosită efectiv și confirmă
 corespondența numai după verificare. Actualizarea nu inventează surse și nu
 marchează automat osul sau corespondențele drept verificate.
 
@@ -102,13 +103,23 @@ Pentru instalare complet offline, pregătește kitul de dependențe pe aceeași 
 
 ## Markerii și valorile din PDF
 
-Alege **Extended 48**, **VAR 2026 Table 2: 32** sau **Legacy 27**, apoi **Add Missing Markers**. Butonul adaugă numai reperele lipsă; păstrează obiectele, grosimile introduse și selecțiile manuale de vertex. Alegerea unui set mai mic nu șterge lista existentă.
+Există **un singur set de 80 de markeri**, cu denumiri științifice și latura `_Right` / `_Left` (punctele mediane nu au sufix). Sunt cele 48 de poziții de până acum, redenumite, plus 32 de poziții din tabelul de repere craniometrice al autorului. Seturile Paper 32 și Legacy 27, selectorul de set și butonul **Apply Table 2 Tissue Depths** au fost eliminate. Tabelul complet, cu abrevieri, tipuri, vârfuri GNM și etichetele vechi, este în [MARKERS](MARKERS.md). Cele 80 de poziții sunt un meniu: un caz are nevoie doar de markerii pe care îi folosește.
 
-Într-o scenă nouă, setul Paper 32 folosește valorile din tabel. În Extended 48, valorile vechilor 27 se păstrează, iar cele 21 noi au sursa din PDF. **Apply Table 2 Tissue Depths** aplică explicit tabelul la toate reperele corespunzătoare și actualizează țintele deja plasate; operația permite Undo.
+**Add Missing Markers** adaugă numai reperele lipsă, ca neplasate; păstrează obiectele, grosimile introduse și selecțiile manuale de vertex și nu adaugă cerințe noi.
 
-Tabelul este referința „normal, female”, provenită din date Southwestern Native American, utilizată în cazul studiat. Nu este un tabel universal sau un set de măsurători al populației din România. Verifică aplicabilitatea și direcția de măsurare. Nu confunda Suborbitale cu foramenul infraorbital, LateralOrbit cu colțul ochiului sau Menton cu Gnathion.
+**Nicio adâncime nu este predefinită.** Valoarea fiecărui marker o introduci tu, la pasul 5. Valorile din tabelul PDF rămân doar ca referință în documentație și nu se aplică automat. Tabelele proprii, încărcate dintr-un fișier, funcționează ca înainte.
 
-PDF-ul nu conține corespondențe GNM. Candidații noi trebuie inspectați pe model și pot fi corectați prin **Pick GNM Vertex**. Candidatul implicit Pogonion a fost corectat: 12284 aparține buzei inferioare în GNM; noul candidat pentru bărbie este 12261. Selecțiile manuale și indicii expliciți din CSV v3 sunt respectați. Revizuiește cazurile vechi.
+**Ce înseamnă „marker folosit”.** Un marker este folosit când este plasat, are adâncimea introdusă și este inclus în fit. Doar markerii folosiți intră în fit, în pragurile minime (cel puțin patru constrângeri plasate și trei ținte complete necoliniare) și în verificările fluxului ghidat. Un marker plasat pe os, fără adâncime, este doar informativ: apare „de completat” și nu blochează exportul. Un marker plasat, cu adâncime, dar exclus explicit cere motivul scris al excluderii.
+
+**Valorile vechi.** Adâncimile puse automat de versiunile anterioare (sursa `legacy-unvalidated` sau sursa Table 2) nu se pot deosebi de cele introduse intenționat. Ele rămân vizibile, cu numărul lor, marcate „veche, neconfirmată”, dar nu intră în fit și nu poziționează ținta din previzualizare; markerul se comportă ca „plasat, fără adâncime”. Un marker plasat care avea doar vechea valoare implicită de 5,0 mm, nescrisă niciodată, apare tot ca valoare veche neconfirmată. Markerii neplasați nu primesc nicio valoare veche, pentru că ea nu fusese aplicată. La pasul 5, **Confirmă** păstrează valoarea și sursa pentru markerul selectat, iar **Confirmă toate valorile vechi** (numărul lor este afișat) le confirmă pe toate. Modificarea manuală a valorii o confirmă implicit.
+
+**Deschiderea unei scene vechi.** O scenă salvată de o versiune anterioară se migrează o singură dată la deschidere, iar apoi primește amprenta `gnm_landmark_catalog`. Obiectele și etichetele markerilor, precum și cheile din scenă care le menționează, primesc denumirile noi. Revizuirile rămân valabile: redenumirea singură nu invalidează corespondența, diagnosticul, acceptarea sau a doua revizuire. Nu se șterge nicio valoare. Dacă migrarea eșuează, scena rămâne exact cum a fost salvată. Propunerile și previzualizările de articulare în așteptare, create înainte de migrare, trebuie regenerate. Etichetele vechi din CSV-uri și din fișierele cazului se citesc prin aliasuri, iar exportul scrie doar denumirile noi.
+
+**Necesită revizuire anatomică.** Cele 32 de vârfuri noi sunt candidați, nu corespondențe validate. Verifică în special: Basion și Opisthion (nu au un punct natural pe piele; candidații sunt pe ceafă, la 7,6 mm unul de altul); Auriculare (pielea de deasupra meatului este acoperită de pavilion; candidatul e pe linia pretragală, la aproximativ 16 mm anterior); Porion (este pe suprafața conchei); perechile apropiate (Frontomalare orbitale / anterior la aproximativ 3,5 mm, Zygoorbitale – Orbitale la 2,9 mm, Subspinale – Midphiltrum la 2,0 mm, Incision – Infradentale la 6,4 mm); Ectoconchion și Dacryon (stau pe colțurile ochiului, nu pe marginea osoasă); Prosthion și Infradentale (sunt în grupurile protejate ale buzelor); înclinarea șablonului GNM de −8,2° față de orizontala Frankfurt.
+
+Tabelul din PDF este referința „normal, female”, provenită din date Southwestern Native American, utilizată în cazul studiat. Nu este un tabel universal sau un set de măsurători al populației din România. Verifică aplicabilitatea și direcția de măsurare. Nu confunda Orbitale (fost Suborbitale) cu foramenul infraorbital, LateralOrbit cu colțul ochiului sau Menton cu Gnathion.
+
+PDF-ul nu conține corespondențe GNM. Candidații trebuie inspectați pe model și pot fi corectați prin **Pick GNM Vertex**. Candidatul implicit Pogonion a fost corectat: 12284 aparține buzei inferioare în GNM; noul candidat pentru bărbie este 12261. Selecțiile manuale și indicii expliciți din CSV v3 sunt respectați. Revizuiește cazurile vechi.
 
 ## Lucrul pe caz
 

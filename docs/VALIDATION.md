@@ -257,6 +257,46 @@ blender --background --factory-startup --python-exit-code 1 --python tools/blend
 
 The ordinary Python test suite does not import `bpy`; passing it cannot establish Blender compatibility. CI includes a Python matrix and Blender 4.5.0 Linux/Windows integration jobs. The latter verify the official model checksum and exercise the ZIP, marker exchange, external fitting/import and cancellation. Linked successful runs provide evidence only for their recorded revision. Set `GNM_EXTERNAL_PYTHON` to the external environment's Python executable to include fitting/import/cancellation in the local Blender script.
 
+## Evidence for 5.2.0a12 / add-on 21.1.0 (unified landmark catalog)
+
+Local execution on Windows 11, Python 3.12 (`.venv`), Blender 5.0, with the reviewed official GNM asset. These are software checks on synthetic geometry, not anatomical validation.
+
+| Gate | Result |
+| --- | --- |
+| `pytest -q -rs` with `GNM_MODEL_PATH` | 1733 passed, 3 skipped (environment only: POSIX virtualenv symlink, two hosts without symlink creation) |
+| Offline regression against the local baseline | `Matched 2 case(s)` |
+| `tools/build_addon.py` | `dist/gnm_cranio-5.2.0a12.zip` built |
+| Blender 5.0 `tools/blender_smoke.py` | `BLENDER_SMOKE_PASS` (it also runs the craniometry, depth, direction, extended-reference, feature, finalize, fragment, performance, scenario, surface-origin and tissue check modules) |
+| Blender 5.0 `tools/blender_catalog_checks.py` | `BLENDER_CATALOG_PASS`; `BLENDER_CATALOG_INIT_PASS: 80 markers, no depth, no marker set, no Table 2 operator` |
+| Blender 5.0 `tools/blender_workflow_checks.py` | `BLENDER_WORKFLOW_PASS` |
+
+How the gates are run (PowerShell, from `v21`):
+
+```powershell
+$env:GNM_MODEL_PATH=(Resolve-Path models\gnm_head.npz).Path
+.\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider -rs
+.\.venv\Scripts\python.exe scripts/run_baseline.py --suite examples/regression/suite.json --model models/gnm_head.npz --compare <local baseline>
+.\.venv\Scripts\python.exe tools/build_addon.py
+$blender = "C:\Program Files\Blender Foundation\Blender 5.0\blender.exe"
+& $blender --background --factory-startup --python-exit-code 1 --python tools/blender_smoke.py
+& $blender --background --factory-startup --python-exit-code 1 --python tools/blender_catalog_checks.py
+```
+
+The checked-in `baseline/5.0.0rc10` is a Linux snapshot and already differs by about 1e-13 on Windows before any change. Record a local baseline from the unchanged base commit with `--record` and compare against it (see [offline baseline](OFFLINE_BASELINE.md)). `tools/blender_catalog_checks.py` covers a fresh factory-startup Blender with the new ZIP: **Add Missing Markers** yields 80 markers without depths.
+
+Migration of a real pre-catalog scene is checked separately, because it needs a `.blend` saved by the old add-on (commit `5cd5590`, add-on 21.0.10):
+
+```powershell
+git worktree add --detach $env:TEMP\gnm-baseline 5cd5590
+.\.venv\Scripts\python.exe $env:TEMP\gnm-baseline\tools\build_addon.py
+$env:GNM_MODEL_PATH=(Resolve-Path models\gnm_head.npz).Path
+& $blender --background --factory-startup --python-exit-code 1 --python tools/make_legacy_scene.py -- $env:TEMP\gnm-baseline\dist\<old add-on ZIP> $env:TEMP\legacy-case
+.\.venv\Scripts\python.exe tools/build_addon.py
+& $blender --background --factory-startup --python-exit-code 1 --python tools/blender_legacy_scene_checks.py -- $env:TEMP\legacy-case\legacy_case.blend
+```
+
+`tools/make_legacy_scene.py` imports nothing from this branch; `tools/blender_legacy_scene_checks.py` prints `BLENDER_LEGACY_SCENE_PASS` only when every check ran (counts, labels, values, B1 legacy confirmation, receipts, review, tissue table, stamp). `tools/select_landmark_candidates.py` reproduces the 32 new vertices; its test is skipped when the model is absent.
+
 ## Blender manual acceptance checklist
 
 Run this on each advertised Blender/OS pair and record exact versions, asset hash and outcomes:

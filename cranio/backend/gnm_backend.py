@@ -80,7 +80,8 @@ LANDMARKS_V12 = [
 #     craniometric (mijlocul oaselor nazale); 12310 este iBUG 29 (puntea
 #     nazala osoasa, 25.1 mm sub Nasion, median, oglinda exacta).
 #     12296 ramane disponibil ca punct anatomic "pronasale" in
-#     landmark_vertex_map.json.
+#     landmark_vertex_map.json (acel fisier a fost eliminat; catalogul
+#     cranio/data/landmarks.json contine toate varfurile).
 #   * V13.6: Acanthion + Piriform_Dr/St pentru diagnosticul de proiectie
 #     nazala (Gerasimov, interpretarea Ullrich & Stephan 2011). Pe
 #     template-ul de PIELE corespund: 12297 = punctul median imediat sub

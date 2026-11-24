@@ -116,8 +116,9 @@ separate. The inline checks read metadata only; current source geometry and
 the strictly submillimetre bone anchor are still checked when a fit is requested.
 
 Legacy markers can retain `legacy-unvalidated` tissue sources and unconfirmed
-skin correspondences. Eurion's inherited 5 mm depth has no documented source in
-the registry, and **Apply Table 2 Tissue Depths** does not cover Eurion. Document
+skin correspondences. Eurion's inherited 5 mm depth had no documented source in
+the registry; since the unified catalog it is shown as an unconfirmed legacy value
+until you confirm or replace it (see [MARKERS](MARKERS.md)). Document
 the actual source/method and inspect the correspondence before confirming it.
 Blank, whitespace-only, non-text and reserved source placeholders are rejected.
 No review, tissue depth or source is supplied automatically by this patch.

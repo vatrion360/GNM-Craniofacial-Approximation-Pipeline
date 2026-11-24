@@ -13,7 +13,7 @@ The numeric example is illustrative, **not a recommended tissue depth**.
 
 | Field | Contract |
 | --- | --- |
-| `label` | Unique nonempty anatomical/operator label |
+| `label` | Unique nonempty catalog ID (old labels are read through aliases) or operator label |
 | `vertex` | Explicit nonnegative vertex index; manual Blender picks survive export |
 | `placed` | `1` or `0`; the origin is a valid placed point |
 | `x,y,z` | Finite target coordinates; required for placed rows |
@@ -33,6 +33,117 @@ The additional columns are backward-compatible additions to v3. Older v3 files r
 
 Suggested case metadata: case pseudonym, scan modality/resolution, source units, known calibration measurement, observer ID, placement date, tissue study DOI/table, measurement direction, cohort applicability, mean vs individual estimate, tissue variance/measurement repeatability, damaged/mirrored regions and manual assumptions. A single free-text citation is not proof that the selected value/landmark is appropriate.
 
+## Marker catalog: one set of 80 positions
+
+`cranio/data/landmarks.json` is the single source for a marker's identity, scientific name, abbreviation, type, side, mirror partner, definition, GNM vertex and old labels. There is **one marker set of 80 positions**: the 48 positions of earlier versions, renamed to scientific names with `_Right` / `_Left`, plus 32 positions from the author's craniometric landmark table. The former Extended 48, Paper 32 and Legacy 27 selector is gone. The catalog is a menu, not a checklist: a case needs only the markers it uses (see below). Midline points have no suffix; right is negative x in GNM.
+
+"Existing" keeps the vertex of earlier versions (Pogonion is 12261, see the [PDF protocol](PDF_PROTOCOL.md)). "New" is a candidate chosen by geometric rules on the neutral GNM template; `tools/select_landmark_candidates.py` reproduces all 32 vertices exactly, and the historical output stays in `docs/superpowers/specs/2026-11-23-landmark-candidates.json`. T is the type from the author's table; a dash means the position is not in that table. Condylion (`co_R` / `co_L`) is also in the catalog, as a bone reference without a GNM vertex.
+
+| ID (right / left) | Abbr. | T | GNM vertex | Old label (alias) | Status |
+|---|---|---|---|---|---|
+| `Nasion` | n | I | 12319 | — | existing |
+| `Rhinion` | rhi | I | 12310 | — | existing |
+| `Glabella` | g | II | 12337 | — | existing |
+| `Pogonion` | pg | III | 12261 | — | existing |
+| `Gnathion` | gn | III | 12258 | — | existing |
+| `Gonion_Right` / `Gonion_Left` | go | II | 8737 / 2609 | `Gonion_Dr` / `Gonion_St` | existing |
+| `Ectoconchion_Right` / `Ectoconchion_Left` | ec | II | 7426 / 1298 | `Orbita_Dr_Ext` / `Orbita_St_Ext` | existing |
+| `Dacryon_Right` / `Dacryon_Left` | d | I | 11027 / 4899 | `Orbita_Dr_Int` / `Orbita_St_Int` | existing |
+| `MidSupraorbital_Right` / `MidSupraorbital_Left` | mso | II | 7566 / 1438 | `Supraorbitale_Dr` / `Supraorbitale_St` | existing |
+| `Infraorbitale_Right` / `Infraorbitale_Left` | io | — | 9903 / 3775 | `Infraorbitale_Dr` / `Infraorbitale_St` | existing |
+| `Zygion_Right` / `Zygion_Left` | zy | III | 10002 / 3874 | `Zygion_Dr` / `Zygion_St` | existing |
+| `Alare_Right` / `Alare_Left` | al | III | 10105 / 3977 | `Alare_Dr` / `Alare_St` | existing |
+| `Eurion_Right` / `Eurion_Left` | eu | — | 7765 / 1637 | `Eurion_Dr` / `Eurion_St` | existing |
+| `Vertex` | v | III | 12398 | `Vertex_VarfCap` | existing |
+| `Nasospinale` | ns | — | 12298 | `Nasospinale_BazaNas` | existing |
+| `Prosthion` | pr | II | 12276 | `Prosthion_BuzaSup` | existing |
+| `Acanthion` | ans | — | 12297 | — | existing |
+| `PiriformAperture_Right` / `PiriformAperture_Left` | pa | — | 10215 / 4087 | `Piriform_Dr` / `Piriform_St` | existing |
+| `Supraglabella` | sg | — | 12335 | — | existing |
+| `Midphiltrum` | mp | — | 12274 | — | existing |
+| `Infradentale` | id | II | 12284 | `Infradentale_BuzaInf` | existing |
+| `Supramentale` | sm | II | 12266 | — | existing |
+| `Menton` | me | III | 12346 | — | existing |
+| `FrontalEminence_Right` / `FrontalEminence_Left` | fe | — | 7073 / 945 | `FrontalEminence_Dr` / `FrontalEminence_St` | existing |
+| `Orbitale_Right` / `Orbitale_Left` | or | II | 10880 / 4752 | `Suborbitale_Dr` / `Suborbitale_St` | existing |
+| `InferiorMalar_Right` / `InferiorMalar_Left` | im | — | 7529 / 1401 | `InferiorMalar_Dr` / `InferiorMalar_St` | existing |
+| `LateralOrbit_Right` / `LateralOrbit_Left` | lo | — | 7600 / 1472 | `LateralOrbit_Dr` / `LateralOrbit_St` | existing |
+| `Supraglenoid_Right` / `Supraglenoid_Left` | sgl | — | 11114 / 4986 | `Supraglenoid_Dr` / `Supraglenoid_St` | existing |
+| `Ectomolare_Right` / `Ectomolare_Left` | ecm | III | 7491 / 1363 | `SupraM2_Dr` / `SupraM2_St` | existing |
+| `Midmasseter_Right` / `Midmasseter_Left` | mm | — | 11258 / 5130 | `Midmasseter_Dr` / `Midmasseter_St` | existing |
+| `SubM2_Right` / `SubM2_Left` | ecm2_inf | — | 10025 / 3897 | `SubM2_Dr` / `SubM2_St` | existing |
+| `Asterion_Right` / `Asterion_Left` | ast | I | 8469 / 2341 | — | new |
+| `Auriculare_Right` / `Auriculare_Left` | au | II | 11007 / 4879 | — | new |
+| `Basion` | ba | II | 12432 | — | new |
+| `Bregma` | b | I | 12395 | — | new |
+| `Coronale_Right` / `Coronale_Left` | co | III | 9805 / 3677 | — | new |
+| `FrontomalareAnterior_Right` / `FrontomalareAnterior_Left` | fma | III | 7638 / 1510 | — | new |
+| `FrontomalareOrbitale_Right` / `FrontomalareOrbitale_Left` | fmo | II | 10838 / 4710 | — | new |
+| `FrontomalareTemporale_Right` / `FrontomalareTemporale_Left` | fmt | III | 7462 / 1334 | — | new |
+| `Frontotemporale_Right` / `Frontotemporale_Left` | ft | II | 8400 / 2272 | — | new |
+| `Incision` | inc | II | 12282 | — | new |
+| `Inion` | i | II | 12436 | — | new |
+| `Lambda` | l | I | 12444 | — | new |
+| `Mastoidale_Right` / `Mastoidale_Left` | ms | II | 8980 / 2852 | — | new |
+| `Maxillofrontale_Right` / `Maxillofrontale_Left` | mf | I | 6646 / 518 | — | new |
+| `Opisthion` | o | II | 12441 | — | new |
+| `Opisthocranion` | op | III | 12460 | — | new |
+| `Porion_Right` / `Porion_Left` | po | II | 11154 / 5026 | — | new |
+| `Subspinale` | ss | II | 12283 | — | new |
+| `Zygomaxillare_Right` / `Zygomaxillare_Left` | zm | III | 7540 / 1412 | — | new |
+| `Zygoorbitale_Right` / `Zygoorbitale_Left` | zo | II | 10878 / 4750 | — | new |
+
+### Old labels (aliases)
+
+Every old label in the table above is an alias of its catalog ID. One function, `canonical_label`, resolves aliases at each reading boundary: CSV v1, v2 and v3, case metadata (face origins, directions, reviews, proposals), tissue tables, direction manifests, reviewed maps, placement files and the open-time scene migration. Export writes catalog IDs only. `LANDMARKS_V11` / `LANDMARKS_V12` stay frozen, to decode v1/v2 indices; their labels pass through the aliases.
+
+## No default tissue depths
+
+No depth is built in: the user enters the value of every marker. Earlier versions pre-filled depths (5.0 mm and the VAR 2026 Table 2 values) and could not tell an automatic value from one entered deliberately. Removed: the marker sets Paper 32 and Legacy 27, **Apply Table 2 Tissue Depths**, the bundled tables `legacy_hardcoded.json` and `var2026_table2.json`, `landmark_vertex_map.json`, `build_landmark_map.py` and `tools/verify_tissue_migration.py`. Tables you supply yourself (`cranio.tissue`, an explicit file path) still work. The dense-region and scalp offsets (`brow_median` 5.0, `punte_nazala` 3.0, `zigomatic` 8.5, `infraorbital` 7.0, `barbie` 10.0, `scalp` 5.0 mm) are not marker values; they moved unchanged to `cranio/data/dense_regions.json`.
+
+## What a "used marker" means
+
+A marker is **used** when it is placed, has an entered depth and is included in the fit. Only used markers enter the fit, the minimum counts (at least 4 placed constraints, at least 3 complete non-collinear targets) and the guided-workflow checks.
+
+| State of the marker in the case | In the fit | What the guided flow asks |
+| --- | --- | --- |
+| Not placed, or absent from the scene | no | nothing |
+| Placed on bone, no depth | no | "to complete", informative only; never blocks export |
+| Placed, depth entered, included (**used**) | yes | correspondence review, then σ, direction and source; blocks export when incomplete |
+| Placed, depth entered, explicitly excluded | no | the written reason for the exclusion |
+
+A marker without a depth is informative only. **Add Missing Markers** adds the absent rows as unplaced, so it adds no requirements, and a guided case does not turn red because of the new positions.
+
+## Old values and how to confirm them
+
+Scenes and CSV files written before the catalog may hold depths that the software filled in automatically (source `legacy-unvalidated`, or the Table 2 source string `Rangel-de Lazaro et al. 2026, Table 2 p.30; DOI:10.4995/var.2024.24796; normal female; Southwestern Native American; Rhine 1983 via Taylor 2001`). Such a value cannot be told from a deliberate one, so it is treated as **old, unconfirmed** (Romanian: "veche, neconfirmată"):
+
+- it stays visible with its number and is never deleted;
+- it stays out of the fit and does not position the preview target; the marker behaves as "placed, no depth";
+- at step 5, **Confirm** keeps the value and its source as an entered value for the selected marker, and **Confirm all legacy values** (the count is shown) does the same for all of them;
+- editing the value by hand confirms it implicitly;
+- any other depth (another source, or a value the user typed) counts as entered by the user.
+
+An old default depth of 5.0 mm that was never written, on a placed marker, appears as an unconfirmed legacy value. Unplaced markers carry no old default depth, because it was never applied to them. The same rule applies at every reading boundary: the opened scene, an imported CSV v3 and case metadata.
+
+## Scene migration on open
+
+A scene saved by an older add-on is migrated once when it is opened; afterwards it carries the stamp `gnm_landmark_catalog`. The migration is journaled: if it fails, the scene is rolled back exactly as saved, and it can be retried. Marker labels and objects (`GNM_OS_`, `GNM_PIELE_`, `GNM_BAT_`) are renamed to catalog IDs, together with every scene key that refers to a label (correspondence, craniometry links, proposal queue, guided state, recorded articulation poses). Review digests are preserved: renaming alone invalidates no correspondence, diagnostic, acceptance or second review. No value is deleted. Proposal snapshots and pending articulation previews made before the migration must be regenerated.
+
+## Anatomical review required
+
+The 32 new vertices are candidates (`candidate_needs_review`); the inherited 48 stay `inherited_needs_review`. Do not treat any vertex as a validated bone/skin correspondence. Each of the following **needs anatomical review**:
+
+1. **Basion and Opisthion** have no natural skin point. Their candidates lie on the nape, on the horizontal posterior ray, 7.6 mm apart. If the author's literature measures differently, only the rule and the two vertices change.
+2. **Auriculare**: the skin directly over the meatus is covered by the auricle. The candidate is on the pretragal attachment line, about 16 mm anterior.
+3. **Porion** is on the surface of the concha (the GNM ear).
+4. **Near pairs**: Frontomalare Orbitale and Frontomalare Anterior (about 3.5 mm), Zygoorbitale and Orbitale (2.9 mm), Subspinale and Midphiltrum (2.0 mm), Incision (stomion) and Infradentale (6.4 mm).
+5. **Ectoconchion and Dacryon** sit on the eye corners (exocanthion and endocanthion, official GNM landmarks 36 and 39), not above the bony margin.
+6. **Prosthion (12276) and Infradentale (12284)** are in the `upper_lip` / `lower_lip` groups, declared protected.
+7. **Template tilt**: the GNM template is tilted -8.2 degrees from the Frankfurt horizontal; the selection rules account for it.
+
+Skin chords on the template, for plausibility: n-b 117.2 mm; b-l 116.2; g-op 194.0 (head length); ft-ft 101.3; fmt-fmt 115.1; eu-eu 155.6; zy-zy 135.4.
+
 ## Validation
 
 V3 exports are written to a temporary file beside the destination, closed and
@@ -47,13 +158,23 @@ The reader rejects duplicate labels or included target vertices, unknown legacy 
 
 Three markers may orient a preview, but do not make a well-constrained approximation. Four is a numerical minimum, not an anatomical sufficiency criterion. Anatomically distributed midline and bilateral points are required for meaningful review.
 
+### CSV v3 metadata added by the unified catalog
+
+| Key | Content |
+| --- | --- |
+| `unused_bones_mm` | Bone points `[x, y, z]` of markers that are placed but have no entered depth, by label. These markers are exported with `placed=0` (no skin target); the reader takes their bone points from this metadata. |
+| `legacy_depths` | Unconfirmed legacy values, by label: `depth_mm`, `source` and `target_mm`. They stay unconfirmed on import. |
+| `confirmed_legacy_depths` | Catalog IDs whose automatic legacy value the user confirmed; they are entered values again on import. |
+
+The reader accepts old labels through aliases, and export writes catalog IDs only. The columns are unchanged. In Blender, **Import marker bone points (CSV v3)** restores bone points from `unused_bones_mm`; the offline reader is unchanged.
+
 ## Legacy migration
 
 v1/v2 `gnm_landmark_index,x,y,z` remain supported. Encoded indices are decoded using the inherited tables, including the historical Rhinion correction. `(0,0,0)` retains its old unplaced meaning; v1 has no unit metadata and therefore assumes world mm with a warning. These formats cannot preserve arbitrary manual picks or bone coordinates.
 
 For an existing `.blend`, install the new ZIP, select the reviewed model, inspect every target/direction, document tissue sources, then export v3. Do not relabel a v1 file as v3: missing information cannot be recovered reliably. Legacy CSVs cannot drive the offline nasal bone diagnostic.
 
-In add-on 15, **Add Missing Markers** preserves placed objects, manually entered depths and manual vertex selections. The default Pogonion candidate changes from the lower-lip vertex 12284 to chin candidate 12261. Explicit v3/manual indices remain authoritative; review existing cases deliberately. New sites need anatomical review; the PDF does not supply GNM correspondences. See [PDF protocol](PDF_PROTOCOL.md).
+**Add Missing Markers** preserves placed objects, manually entered depths and manual vertex selections. The default Pogonion candidate changes from the lower-lip vertex 12284 to chin candidate 12261. Explicit v3/manual indices remain authoritative; review existing cases deliberately. New sites need anatomical review; the PDF does not supply GNM correspondences. See [PDF protocol](PDF_PROTOCOL.md).
 
 ## Additional v3 provenance fields in 5.0.0rc4
 

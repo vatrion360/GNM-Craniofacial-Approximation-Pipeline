@@ -15,6 +15,7 @@
 | 21.0.8 | 5.2.0a9 | Au fost adăugate punctele de caz, distanțele între două vârfuri de donor fără markeri tisulari la capete și copierea corespondenților osoși din pasul 2 în pasul 4. Valorile pot fi completate direct la pasul 4. Lungimea obținută și reziduul sunt raportate la pasul 7. |
 | 21.0.9 | 5.2.0a10 | După sesizarea erorii Windows de acces la scriere, pasul 8 a primit un dosar de export comun, salvarea raportului ca TXT și salvarea celor trei PNG-uri. Mesajul de eroare identifică destinația refuzată. |
 | 21.0.10 | 5.2.0a11 | Ancorarea unei perechi marker–punct pe aceeași sursă acceptă diferențe strict sub 1 mm. Au fost adăugați ambii corespondenți Dacryon și recuperarea markerilor lipsă. Distanțele independente pot intra și în fitul statistic. Revizia 4 a donorului manual aduce vârfurile cu constrângere completă la capetele markerilor. |
+| 21.1.0 | 5.2.0a12 | Un singur catalog de 80 de markeri, cu denumiri științifice și aliasuri pentru etichetele vechi. Nu mai există adâncimi predefinite, seturile Paper 32 și Legacy 27 sau „Apply Table 2”. Scenele vechi se migrează la deschidere, iar valorile puse automat rămân „vechi, neconfirmate” până sunt confirmate. Vezi [MARKERS](MARKERS.md). |
 
 ## Ce demonstrează verificările înregistrate
 

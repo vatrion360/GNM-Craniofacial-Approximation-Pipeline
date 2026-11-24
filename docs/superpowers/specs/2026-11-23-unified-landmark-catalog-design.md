@@ -139,7 +139,7 @@ Versiunile vechi puneau adâncimi automat. `GNM_OT_init_markers` folosea sursa `
   - fiecare punct median e propriul său mirror.
   
   Corzi pe piele, pentru plauzibilitate: n–b 117,2 mm; b–l 116,2; g–op 194,0 (lungimea capului); ft–ft 101,3; fmt–fmt 115,1; eu–eu 155,6; zy–zy 135,4.
-- Scriptul exploratoriu care a produs vârfurile este păstrat lângă acest document: [2026-11-23-select_landmark_candidates.py](2026-11-23-select_landmark_candidates.py), iar rezultatul lui în [2026-11-23-landmark-candidates.json](2026-11-23-landmark-candidates.json). Se rulează din rădăcina `v21`. Calea de ieșire e fixată în scratchpad și trebuie parametrizată la mutare.
+- Scriptul care a produs vârfurile a fost mutat, curățat, în [tools/select_landmark_candidates.py](../../../tools/select_landmark_candidates.py) (se rulează din rădăcina `v21`, cu calea de ieșire ca parametru). Rezultatul explorator rămâne ca artefact istoric în [2026-11-23-landmark-candidates.json](2026-11-23-landmark-candidates.json).
 - **Autoritatea:** vârfurile din Anexa A sunt cele care intră în catalog. Scriptul se mută, curățat, în `tools/select_landmark_candidates.py`. Testul lui (care sare peste caz dacă modelul lipsește) verifică că reproduce exact Anexa A. Dacă refactorizarea schimbă un vârf, câștigă Anexa A și se corectează scriptul. Rezultatele trebuie să fie reproductibile, nu ca selecția v13.6, al cărei script „was not committed”.
 - **Semnalări pentru revizuirea anatomică:**
   1. **Basion și Opisthion** n-au un punct natural pe piele. Candidații sunt pe ceafă, pe raza orizontală posterioară, la 7,6 mm unul de altul (vezi Întrebarea 1).
@@ -308,7 +308,7 @@ Plus un rând cu rol „referință osoasă”: Condylion (`co_R` / `co_L`, cod 
 
 ## Anexa B. Regulile de alegere a vârfurilor noi
 
-Implementarea de referință este [2026-11-23-select_landmark_candidates.py](2026-11-23-select_landmark_candidates.py). Termenii din tabel înseamnă exact ce face scriptul:
+Implementarea de referință este [tools/select_landmark_candidates.py](../../../tools/select_landmark_candidates.py). Termenii din tabel înseamnă exact ce face scriptul:
 - **conchă** = vârfurile din grupul `ears` de pe partea dreaptă, cu y ∈ (260, 300) și z > 10 mm;
 - **clusterul cel mai medial** = vârfurile din conchă aflate la cel mult 1,5 mm de cel mai medial x;
 - **centrul meatului** = media acestui cluster;

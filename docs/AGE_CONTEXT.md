@@ -54,10 +54,10 @@ case documents are rejected rather than silently accepted.
 ## Inspect table ranges before choosing a scenario
 
 ```bash
-python -m cranio.age_context compare --case-metadata case_age.json --tables legacy_hardcoded var2026_table2 --output age_comparison.json
+python -m cranio.age_context compare --case-metadata case_age.json --tables table_a.json table_b.json --output age_comparison.json
 ```
 
-`--tables` accepts bundled IDs or local JSON paths in the requested order. The
+`--tables` accepts local JSON paths in the requested order (no table is bundled). The
 output includes each table's citation, revision, SHA-256 and reported age range,
 the case-file hash, raw declarations, interval intersection and interpretation.
 Existing output paths are refused. Equal inputs produce byte-identical comparison
@@ -75,8 +75,8 @@ JSON; no timestamp is added. The command does not run any fit or pick a winner.
 
 Endpoints are inclusive: touching at one bound is an intersection, not evidence
 of applicability. There is no probability score, interpolation or automatic choice.
-The bundled `legacy_hardcoded` and `var2026_table2` tables currently have unknown
-age ranges. This change does not fill them; source-verified metadata is required.
+A table whose age range is unknown stays `table_age_unknown`. This change does not
+fill it; source-verified metadata is required.
 
 Selecting `--tissue-table` in a fit adds this comparison to the existing tissue
 context. It still requires the existing explicit label/axis controls to replace

@@ -254,7 +254,7 @@ def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='command', required=True)
     inspect = sub.add_parser('inspect')
-    inspect.add_argument('input')
+    inspect.add_argument('input', metavar='FILE')
     for command in ('template', 'import-csv', 'export-csv'):
         child = sub.add_parser(command)
         child.add_argument('--id' if command == 'template' else '--input', required=True)

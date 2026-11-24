@@ -2,8 +2,8 @@
 
 This is **sensitivity analysis**, not uncertainty estimation or anatomical
 validation. [A1.5 source-direction mode](TISSUE_DIRECTIONS.md) is an additional
-explicit option; the existing-axis workflow below retains its semantics. Existing
-bundled tables have unknown measurement directions. Nothing substitutes an
+explicit option; the existing-axis workflow below retains its semantics. Tables
+you supply may leave the measurement direction unknown. Nothing substitutes an
 assumed world vertical, GNM normal or statistically inferred direction.
 
 ## Preserve or replace case values
@@ -11,18 +11,18 @@ assumed world vertical, GNM normal or statistically inferred direction.
 All new controls default off. Selecting a table alone changes only reporting:
 
 ```bash
-python gnm_reconstruct.py --input case.csv --npz /models/gnm_head.npz --output out/selected.obj --tissue-table var2026_table2
+python gnm_reconstruct.py --input case.csv --npz /models/gnm_head.npz --output out/selected.obj --tissue-table my_table.json
 ```
 
 To replace specific targets, explicitly name the labels **and** accept the
 existing-axis scenario:
 
 ```bash
-python gnm_reconstruct.py --input case.csv --npz /models/gnm_head.npz --output out/scenario.obj --tissue-table var2026_table2 --tissue-labels Nasion Rhinion --tissue-axis existing
+python gnm_reconstruct.py --input case.csv --npz /models/gnm_head.npz --output out/scenario.obj --tissue-table my_table.json --tissue-labels Nasion Rhinion --tissue-axis existing
 ```
 
-`--tissue-table` accepts a bundled ID or a local schema-valid JSON file. IDs do
-not trigger downloads. The input CSV is never rewritten. Without replacement
+`--tissue-table` accepts a local schema-valid JSON file (no table is bundled; a bare
+ID is rejected). Nothing is downloaded. The input CSV is never rewritten. Without replacement
 labels, every case target is preserved. Weights change only if SD weighting is enabled. With explicit labels,
 those values **including manual/individual measurements** are deliberately
 replaced; all other markers retain their values. There is no provenance-based
@@ -56,7 +56,7 @@ Existing frozen protocols need a reviewed new revision for this implementation.
 ## Blender
 
 1. Use the left-hand depth selection checkboxes to choose **placed** markers.
-2. In **Versioned tissue-table scenario**, choose a bundled table or **Local JSON
+2. In **Versioned tissue-table scenario**, choose **Local JSON
    table** and its file. Selection alone preserves the current case.
 3. Review the source and marker axes. Enable **Use current axes as an explicit
    assumption** and press **Replace Selected Depths from Table**.
@@ -73,16 +73,16 @@ The `.blend` and CSV `marker_depth_adjustments` retain table hash/citation,
 assumptions and before/after history. Reusing **Run Offline Fit and Import** fits
 the already edited exported targets; it does **not** apply the selected table a
 second time. Loading the table/scene alone does not move markers. The older
-explicit **Apply Table 2 Tissue Depths** button retains its earlier semantics;
-it is not the new selected-marker transaction.
+**Apply Table 2 Tissue Depths** button no longer exists; depths come only from
+values the user enters or from this explicit replacement of selected markers.
 
 ## Offline comparison
 
 ```bash
-python gnm_reconstruct.py --input case.csv --npz /models/gnm_head.npz --output out/tissue-study.obj --tissue-compare legacy_hardcoded,var2026_table2 --tissue-labels Nasion Rhinion --tissue-axis existing
+python gnm_reconstruct.py --input case.csv --npz /models/gnm_head.npz --output out/tissue-study.obj --tissue-compare table_a.json,table_b.json --tissue-labels Nasion Rhinion --tissue-axis existing
 ```
 
-The comma-separated list accepts IDs/local JSON paths (paths containing a comma
+The comma-separated list accepts local JSON paths (paths containing a comma
 are not supported). At least two entries are required; duplicates are allowed
 for self-comparison. Every selected label must exist in **every** table. All
 variants start from the same original case, not the preceding fitted mesh.
@@ -129,7 +129,7 @@ with the project author. No new anatomical constants or model weights are added.
 
 ## Optional SD weighting (A1.4, offline fits)
 
-`--depth-weighting sd --tissue-table ID_OR_JSON` multiplies the existing fit
+`--depth-weighting sd --tissue-table FILE` multiplies the existing fit
 weight of each included marker by `1 / sd_mm^2` from the matching landmark row.
 This applies to pose and identity fitting; the existing Huber layer still acts
 on residuals in world millimetres. SD is not converted to a standard error.
@@ -153,7 +153,7 @@ offsets themselves remain unchanged.
 If a row or SD is missing, its existing base weight is retained and a warning is
 recorded. The current schema has no separate table-default weight, so A1.4 uses
 the existing case confidence / normalized dense weight as the explicit fallback.
-Both bundled tables currently have unknown SDs; this flag cannot create
+A table without SDs leaves them unknown; this flag cannot create
 uncertainty data. A used SD of zero, or a factor/effective weight that cannot be
 represented as finite positive float64, produces a clear error. No epsilon,
 variance floor, population range or replacement SD is guessed.
