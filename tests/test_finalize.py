@@ -15,12 +15,13 @@ def case(model_file):
     model = GNMBackend(str(model_file)).load(dtype=np.float32)
     xyz = model.mu.astype(float) + np.random.default_rng(48).normal(size=model.mu.shape)
     snap = dict(labels=[f'P{i}' for i in range(len(xyz))], verts=np.arange(len(xyz)),
-                targets=xyz, weights=np.linspace(.5, 1., len(xyz)), dense=False)
-    settings = dict(loo_auto=False, lambda_base=1., lambda_min=.3, lambda_max=1000.)
+                targets=xyz, weights=np.linspace(.5, 1., len(xyz)), sigma_n=[1.]*len(xyz),
+                sigma_t=[1.]*len(xyz), constraints=['FULL']*len(xyz), normals=[None]*len(xyz), chords=[])
+    settings = dict(identity_subspace='all', prior_strength=1., prior_weight=1.)
     return model, snap, settings
 
 
-@pytest.mark.skip(reason='removed in Task 9')
+@pytest.mark.skip(reason='removed in Task 9')  # TPS-corrected CLI parity; replaced by test_preview_solver.py
 def test_matches_cli_with_actual_corrected_geometry(case, model_file, tmp_path):
     model, snap, settings = case
     stored, record = finalize_snapshot(model, snap, settings)
@@ -39,14 +40,15 @@ def test_matches_cli_with_actual_corrected_geometry(case, model_file, tmp_path):
     assert not record['geometry_quality']['anatomical_accuracy_established']
 
 
-@pytest.mark.parametrize('problem', ['few', 'out_of_bounds', 'duplicate', 'collinear', 'missing_dense', 'bad_weight'])
+@pytest.mark.parametrize('problem', ['few', 'out_of_bounds', 'duplicate', 'collinear', 'bad_weight'])
 def test_no_result_on_invalid_input(case, problem):
     model, snap, settings = case
-    if problem=='few': snap['labels'] = snap['labels'][:3]
+    if problem=='few':
+        for key in ('labels', 'verts', 'targets', 'weights', 'sigma_n', 'sigma_t', 'constraints', 'normals'):
+            snap[key] = snap[key][:3]
     if problem=='out_of_bounds': snap['verts'][0] = model.vertex_count
     if problem=='duplicate': snap['verts'][1] = snap['verts'][0]
     if problem=='collinear': snap['targets'][:,1:] = 0
-    if problem=='missing_dense': snap['dense'] = True
     if problem=='bad_weight': snap['weights'][0] = np.inf
     with pytest.raises(ValueError): finalize_snapshot(model, snap, settings)
 
@@ -58,20 +60,3 @@ def test_repeat_refit_from_current_inputs_not_previous_output(case):
     changed = finalize_snapshot(model, snap, settings)[0]
     assert np.linalg.norm(initial-changed, axis=1).max() > .1
     np.testing.assert_array_equal(changed, finalize_snapshot(model, snap, settings)[0])
-
-
-def test_incomplete_dense_support(case):
-    from scipy.spatial import cKDTree
-    model, snap, settings = case
-    snap.update(labels=snap['labels'][:6], verts=snap['verts'][:6], targets=snap['targets'][:6],
-                weights=snap['weights'][:6], dense=True)
-    ids = np.arange(6, 12)
-    bones = model.mu[ids]-[0., 0., 2.]
-    dense = dict(dense_idx=ids, offsets=np.full(6, 2.), tree=cKDTree(bones), points=bones,
-        normals=np.tile([0.,0.,1.], (6,1)), use_normal=False, max_dists=np.full(6, 20.),
-        min_dot=.2, triangles=model.triangles, regions=np.array(['scalp','nasal']*3), weight_ratio=.5)
-    _, rec = finalize_snapshot(model, snap, settings, dense=dense)
-    assert rec['preparation']['counts'] == dict(markers=6, scalp=3, face=3, total=12)
-    assert 'last_diagnostics' not in dense
-    dense['max_dists'][:] = 0
-    with pytest.raises(ValueError, match='accepted dense'): finalize_snapshot(model, snap, settings, dense=dense)

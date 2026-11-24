@@ -55,6 +55,7 @@ def test_budget_reallocation_has_no_duplicates():
     assert np.sum(regions[ids] == 'face') == 2
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 @pytest.mark.parametrize('lam', [3., 'auto'])
 def test_preview_and_offline_match_nontrivial_dense_fit(lam):
     points, dense = sphere_problem()

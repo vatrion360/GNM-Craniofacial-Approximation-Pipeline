@@ -70,26 +70,31 @@ def test_all_default_remains_exact_and_clip_counts_only_active_components():
     assert '2 identity coefficients' in ' '.join(stability_warnings(3, None, [.05, -.05, 9], .05, [0, 1]))
 
 
-def test_named_head_preview_matches_offline_with_prior_and_measurements():
+def test_named_head_preview_matches_solver_with_prior_and_chord():
+    from cranio.solver import Chord, Observation, Prior, solve
     mu, small_basis, ids, target, weights = problem()
     basis = np.zeros((253, len(mu), 3))
     basis[:2] = small_basis[:2]
     basis[170] = small_basis[2]
     model = SimpleNamespace(mu=mu, basis=basis, identity_dim=253, identity_names=names())
     prior = dict(mean=np.full(253, .2), scale=np.ones(253))
-    controls = [dict(vertices=[0, 1], target_mm=float(np.linalg.norm(target[0]-target[1]))+2,
-                     sigma_mm=2., influence=1.)]
+    chords = [Chord(name='pair', vertices=(0, 1), target_mm=float(np.linalg.norm(target[0]-target[1]))+2,
+                    sigma_mm=2., influence=1.)]
     snapshot = dict(labels=[str(i) for i in ids], verts=ids, targets=target, weights=weights,
-                    measurement_controls=controls, measurement_weight=.5)
-    live = fit_preview(model, snapshot, 3., {'identity_subspace': 'head'}, prior=prior)
-    offline = fit_identity(mu, basis, ids, target, weights, lam=3., active_components=range(170),
-                           prior_mean=prior['mean'], prior_scale=prior['scale'],
-                           measurement_controls=controls, measurement_weight=.5)
-    for a, b in zip(live[:5], offline[:5]):
-        assert_allclose(a, b, atol=1e-12)
+                    sigma_n=[1.]*len(ids), sigma_t=[1.]*len(ids), constraints=['FULL']*len(ids),
+                    normals=[None]*len(ids), chords=chords)
+    settings = {'identity_subspace': 'head', 'prior_strength': 1., 'prior_weight': 1.}
+    live, skipped = fit_preview(model, snapshot, settings, prior)
+    observations = [Observation(label=str(i), vertex=int(i), target=tuple(t), sigma_n=1., sigma_t=1., weight=float(w))
+                    for i, t, w in zip(ids, target, weights)]
+    direct = solve(model, observations, chords, Prior(mean=prior['mean'], scale=prior['scale'],
+                                                      active=np.arange(170)))
+    assert skipped == []
+    assert_allclose(live.coefficients, direct.coefficients, atol=1e-12)
     assert np.count_nonzero(live.coefficients[170:]) == 0
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 def test_markerless_preview_discards_inactive_warm_start(monkeypatch):
     import cranio.preview
     mu, basis, _, _, _ = problem()

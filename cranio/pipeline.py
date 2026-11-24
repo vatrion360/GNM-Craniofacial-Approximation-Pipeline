@@ -31,7 +31,7 @@ from .landmarks import PLACEMENT_HINTS
 from .observations import from_csv
 from .report import write_stats
 from .report import write_run_json
-from .solver import Prior, posed_mean, solve
+from .solver import build_prior, posed_mean, solve
 from .validation import has_documented_tissue_source, sha256_file, validate_points
 from . import craniometry
 
@@ -168,11 +168,10 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     backend = GNMBackend(cfg.npz)
     label_to_vertex = backend.landmark_vertex_map
 
-    prior_mean = prior_scale = None
+    prior_data = None
     if cfg.prior:
         from .prior import load_prior
-        prior = load_prior(cfg.prior, backend.load().identity_dim)
-        prior_mean, prior_scale = prior['mean'], prior['scale']
+        prior_data = load_prior(cfg.prior, backend.load().identity_dim)
     if cfg.landmark_map:
         from .mapping import read_reviewed_map
         label_to_vertex = dict(label_to_vertex, **read_reviewed_map(cfg.landmark_map, input_hashes[cfg.npz], backend.load().vertex_count))
@@ -345,8 +344,7 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     label_to_vertex = {t.label: t.vertex for t in targets}
     targets_xyz = np.array([t[2] for t in targets], dtype=np.float64)
     validate_points(targets_xyz, "marker targets", minimum=_MINIMUM_MARKERS)
-    prior = Prior(mean=prior_mean, scale=prior_scale, active=active_identity,
-                  strength=cfg.prior_strength * (cfg.prior_weight if cfg.prior else 1.))
+    prior = build_prior(prior_data, active_identity, cfg.prior_strength, cfg.prior_weight)
 
     def chords_for(included):
         """Chords from the case document against the included markers; an excluded endpoint skips its chord."""

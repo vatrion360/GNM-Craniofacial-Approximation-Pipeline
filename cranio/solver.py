@@ -58,6 +58,14 @@ class Prior:
     active: np.ndarray | None = None    # component indices; None = all
 
 
+def build_prior(prior, active, prior_strength=1.0, prior_weight=1.0) -> Prior:
+    """The one Prior construction for CLI and Blender. `prior` is the load_prior dict or None;
+    prior_weight multiplies the strength only when a prior is supplied."""
+    mean, scale = (None, None) if prior is None else (prior['mean'], prior['scale'])
+    return Prior(mean=mean, scale=scale, active=active,
+                 strength=prior_strength * (prior_weight if prior is not None else 1.))
+
+
 @dataclass(frozen=True)
 class MarkerResult:
     label: str

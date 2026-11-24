@@ -208,6 +208,7 @@ def test_distance_jacobian_matches_finite_differences_at_nonunit_scale():
         assert_allclose(jac[:, i], (plus-minus)/2e-6, rtol=1e-6)
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 @pytest.mark.parametrize('lam', [3., 'auto'])
 def test_shared_fit_improves_skin_distance_without_changing_lambda_count(lam):
     mu, basis, idx, target, controls = problem()

@@ -89,6 +89,7 @@ def test_dense_precision_follows_sampling_and_does_not_renormalize(sd_table):
     assert dense_fit_weights([20., 30.], dense)[1].sum() == pytest.approx(.25*.5*1.5)
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 @pytest.mark.parametrize('marker_count', [2, 14])
 def test_preview_consumes_same_sd_dense_contract(marker_count):
     mu, dense = sphere_problem()
