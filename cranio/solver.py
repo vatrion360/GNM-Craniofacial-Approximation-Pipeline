@@ -296,7 +296,8 @@ def solve(model, observations, chords=(), prior=Prior()) -> Solution:
 
     Rows: markers sqrt(w) (e.d) / sigma_d with e = R (mu_v + B_v beta) + t - p; MINIMUM only while
     e.n < 0; prior sqrt(strength) (beta - mean) / scale; chords sqrt(influence) (|x_a - x_b| - L*) / sigma.
-    Inactive components have no column and stay exactly 0.
+    Each step solves the normal equations (J^T J) step = -J^T r in float64. Inactive components have
+    no column and stay exactly 0. Only the marker and chord rows of the basis are cast to float64.
     """
     observations = validate_observations(observations)
     chords = _validate_chords(chords)
@@ -325,7 +326,9 @@ def solve(model, observations, chords=(), prior=Prior()) -> Solution:
                    - np.asarray(basis[:, ends[:, 1]], dtype=np.float64))[active]
     chord_target = np.array([chord.target_mm for chord in chords])
     chord_scale = np.array([math.sqrt(chord.influence) / chord.sigma_mm for chord in chords])
-    prior_scale = math.sqrt(strength) / scale
+    # The prior rows sqrt(strength) (beta - mean) / scale add this diagonal to J^T J on the beta block.
+    prior_precision = strength / scale**2
+    beta_block = np.arange(6, 6 + len(active))
 
     beta = np.zeros(len(active))
     previous, converged = None, False
@@ -346,11 +349,18 @@ def solve(model, observations, chords=(), prior=Prior()) -> Solution:
                 raise ValueError(f'Chord {chord.name}: its ends coincide in the model')
         chord_jacobian = np.hstack([np.zeros((len(chords), 6)), chord_scale[:, None]
                                     * np.einsum('cd,kcd->ck', span / length[:, None], chord_basis)])
-        prior_jacobian = np.hstack([np.zeros((len(active), 6)), np.diag(prior_scale)])
-        jacobian = np.vstack([marker_jacobian, chord_jacobian, prior_jacobian])
-        residual = np.concatenate([row_scale * along[use], chord_scale * (length - chord_target),
-                                   prior_scale * (beta - mean)])
-        step = np.linalg.lstsq(jacobian, -residual, rcond=None)[0]
+        jacobian = np.vstack([marker_jacobian, chord_jacobian])
+        residual = np.concatenate([row_scale * along[use], chord_scale * (length - chord_target)])
+        hessian = jacobian.T @ jacobian
+        hessian[beta_block, beta_block] += prior_precision
+        gradient = jacobian.T @ residual
+        gradient[6:] += prior_precision * (beta - mean)
+        try:
+            step = np.linalg.solve(hessian, -gradient)
+        except np.linalg.LinAlgError:
+            step = None
+        if step is None or not np.isfinite(step).all():
+            raise ValueError('Normal equations are singular: pose or identity is not determined')
         rotation = _exp(step[:3]) @ rotation
         translation = translation + step[3:6]
         beta = beta + step[6:]
@@ -383,7 +393,9 @@ def solve(model, observations, chords=(), prior=Prior()) -> Solution:
                           for chord, length in zip(chords, fitted))
     coefficients = np.zeros(len(basis))
     coefficients[active] = beta
-    vertices = (mu + np.tensordot(coefficients, basis, axes=1)) @ rotation.T + translation
+    # Displacement in the basis dtype: casting the whole basis to float64 would copy it on every call.
+    displacement = np.tensordot(coefficients.astype(basis.dtype), basis, axes=1)
+    vertices = (mu + displacement.astype(np.float64)) @ rotation.T + translation
     return Solution(vertices, coefficients, rotation, translation, converged, iteration, tuple(markers),
                     chord_results, minimum_active, strength)
 

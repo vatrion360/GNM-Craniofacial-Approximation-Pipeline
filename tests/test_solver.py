@@ -136,11 +136,10 @@ def test_minimum_inactive_outside_and_active_inside():
     assert abs(_marker(outside, 'MIN').normal_mm) < 3.
     inside = with_minimum(-3.)
     assert inside.converged and inside.minimum_active == ()
-    # Same fit as without the marker. Not bitwise: at the initial pose (beta = 0) the target lies
-    # outside the skin, so the first iteration still uses the row.
+    # Same fit as without the marker, up to rounding. Not bitwise: at the initial pose (beta = 0) the
+    # target lies outside the skin, so the first iteration uses the row; and one more marker changes the
+    # array sizes, hence the BLAS rounding.
     np.testing.assert_allclose(inside.vertices, reference.vertices, atol=1e-9, rtol=0)
-    # Deep enough to stay inactive from the first iteration on: no trace at all.
-    assert np.array_equal(with_minimum(-8.).vertices, reference.vertices)
     assert _marker(inside, 'MIN').z == 0.
 
 
@@ -162,6 +161,15 @@ def test_iteration_cap_reports_not_converged(monkeypatch):
     model = _model()
     sol = solve(model, _observations(model, range(25), 2., 1.))
     assert not sol.converged and sol.iterations == 2
+
+
+def test_singular_normal_equations_raise_value_error(monkeypatch):
+    def singular(a, b):
+        raise np.linalg.LinAlgError('Singular matrix')
+    monkeypatch.setattr(solver.np.linalg, 'solve', singular)
+    model = _model()
+    with pytest.raises(ValueError, match='singular'):
+        solve(model, _observations(model, range(25), 2., 1.))
 
 
 def test_collapsed_chord_is_named():
