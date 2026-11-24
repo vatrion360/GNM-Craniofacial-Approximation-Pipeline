@@ -76,3 +76,9 @@ def test_synthetic_faces_n48(model):
     assert np.mean([rms for rms, _, _ in results]) <= 1.5
     assert all(iterations <= 10 for _, iterations, _ in results)
     assert all(flagged == () for _, _, flagged in results)
+
+
+def test_template_asymmetry_is_small(model):
+    from cranio.acceptance import C5_ASYMMETRY_LIMIT_MM, asymmetry_mm
+    value = asymmetry_mm(model, np.zeros(model.identity_dim))
+    assert value is not None and value < C5_ASYMMETRY_LIMIT_MM
