@@ -39,7 +39,7 @@ def test_documentation_marker_is_retained_but_cannot_affect_fit(tmp_path, model_
     assert len(targets) == 11 and skipped[0][0] == 'P0'
     assert parsed['marker_records']['P0']['target_xyz_mm'] == [9000, 8000, 7000]
     cfg = PipelineConfig(input=marker_file, npz=model_file, output=tmp_path / 'face.obj',
-                         strict=True, regularization='30')
+                         strict=True, sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg) == 0
     report = json.loads(open(cfg.output_json).read())
     assert report['metrics']['final_fit']['rmse_mm'] < .001
@@ -74,7 +74,7 @@ def test_strict_cli_exclusion_applies_before_review_gate(tmp_path, model_file, m
     rows[0].update(mapping_reviewed=0, tissue_source='legacy-unvalidated')
     write_marker_csv_v3(marker_file, rows, meta)
     cfg = PipelineConfig(input=marker_file, npz=model_file, output=tmp_path / 'face.obj',
-                         strict=True, exclude=['P0'], regularization='30')
+                         strict=True, exclude=['P0'], sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg) == 0
     report = json.loads(open(cfg.output_json).read())
     assert len(report['landmarks']) == 11
@@ -86,7 +86,7 @@ def test_repaired_bone_and_cranial_modification_are_reported(tmp_path, model_fil
                    tissue_source='DOI:10.4995/var.2024.24796; reviewed for this synthetic test')
     meta['cranial_modification'] = 'present'
     write_marker_csv_v3(marker_file, rows, meta)
-    cfg = PipelineConfig(input=marker_file, npz=model_file, output=tmp_path / 'face.obj', regularization='30')
+    cfg = PipelineConfig(input=marker_file, npz=model_file, output=tmp_path / 'face.obj', sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg) == 0
     report = json.loads(open(cfg.output_json).read())
     warnings = ' '.join(report['warnings'])

@@ -22,6 +22,12 @@ def _is_sha256(value):
     return isinstance(value, str) and len(value) == 64 and all(c in '0123456789abcdef' for c in value)
 
 
+def _chord_policy(document):
+    """The frozen chord choices of a case document; every enabled chord enters the unified fit."""
+    from .craniometry import control_protocol
+    return None if document is None else control_protocol(document)
+
+
 def frozen_from_report(report, protocol_id, split_sha256):
     if not isinstance(protocol_id, str) or not protocol_id.strip() or not _is_sha256(split_sha256):
         raise ValueError('Protocol ID and immutable subject-split SHA-256 required')
@@ -31,9 +37,8 @@ def frozen_from_report(report, protocol_id, split_sha256):
         raise ValueError('Profile refinement is not supported in frozen protocols yet')
     if report['config']['geometry_qc'] != 'full':
         raise ValueError('Development run must use full geometry QC')
-    from .craniometry import control_protocol
     return dict(schema_version=1, protocol_id=protocol_id, split_sha256=split_sha256,
-        craniometry_policy=control_protocol(report['marker_metadata']['craniometry']) if report['config'].get('measurement_weight', 0) > 0 else None,
+        craniometry_policy=_chord_policy(report['marker_metadata'].get('craniometry')),
         model_sha256=report['inputs']['model']['sha256'], source_sha256=report['software']['implementation']['source_sha256'],
         runtime_versions={key: report['software'][key] for key in ('numpy', 'scipy', 'trimesh')},
         settings=scientific_settings(report['config']), skull_required='skull' in report['inputs'],
@@ -56,8 +61,7 @@ def validate_protocol(cfg, metadata, targets, model_hash):
         runtime_versions={key: version(key) for key in ('numpy', 'scipy', 'trimesh')},
         settings=scientific_settings(cfg), skull_required=bool(cfg.skull),
         optional_inputs=optional_inputs)
-    from .craniometry import control_protocol
-    expected['craniometry_policy'] = control_protocol(metadata.get('craniometry')) if cfg.measurement_weight > 0 else None
+    expected['craniometry_policy'] = _chord_policy(metadata.get('craniometry'))
     for name, value in expected.items():
         if protocol.get(name) != value:
             raise ValueError(f'Frozen protocol mismatch: {name}')

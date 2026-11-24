@@ -29,13 +29,6 @@ def check_side_swap(targets, rot, trans, scale):
     return swapped
 
 
-def flag_outliers(labels, residuals, min_mm=20.0, factor=2.5):
-    """Marcheaza landmarkurile cu reziduu suspicios de mare dupa fit."""
-    med = float(np.median(residuals))
-    thresh = max(min_mm, factor * med)
-    return [(l, float(r)) for l, r in zip(labels, residuals) if r > thresh], thresh
-
-
 def check_landmark_consistency(targets, mu, label_to_vertex, tol=0.20):
     """Detecteaza markerii plasati gresit din geometria landmarkurilor insesi.
 

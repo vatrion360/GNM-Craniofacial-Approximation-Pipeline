@@ -110,7 +110,7 @@ def test_v3_metadata_roundtrip_and_offline_mesh_identity(marker_file, model_file
     np.testing.assert_array_equal([t.xyz for t in before], [t.xyz for t in after])
     results = []
     for name, source in [('base', marker_file), ('extra', extra)]:
-        config = PipelineConfig(input=str(source), npz=str(model_file), output=str(tmp_path/f'{name}.obj'), regularization='30')
+        config = PipelineConfig(input=str(source), npz=str(model_file), output=str(tmp_path/f'{name}.obj'), sigma_n_mm=1., sigma_t_mm=1.)
         assert run_pipeline(config) == 0
         results.append(config)
     for field in ('output', 'output_statistical', 'output_error_mesh'):

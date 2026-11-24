@@ -120,7 +120,7 @@ def test_fit_actions_reports_and_default_mesh_parity(tmp_path, model_file):
     meta.update(craniometry=doc)
     rows=[dict(label=f'P{i}',vertex=i,placed=1,weight=.8, x=x,y=y,z=z) for i,(x,y,z) in enumerate(model.mu[:7])]
     write_marker_csv_v3(csv,rows,meta)
-    cfg=PipelineConfig(input=str(csv),npz=str(model_file),output=str(tmp_path/'base.obj'),regularization='20')
+    cfg=PipelineConfig(input=str(csv),npz=str(model_file),output=str(tmp_path/'base.obj'),sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg)==0
     ref=Path(cfg.output).read_bytes()
     path=tmp_path/'policy.json'
@@ -128,7 +128,7 @@ def test_fit_actions_reports_and_default_mesh_parity(tmp_path, model_file):
     path.write_text(json.dumps(p))
     def run(name):
         c=PipelineConfig(input=str(csv),npz=str(model_file),output=str(tmp_path/(name+'.obj')),
-                         regularization='20',anomaly_policy=str(path))
+                         sigma_n_mm=1., sigma_t_mm=1.,anomaly_policy=str(path))
         assert run_pipeline(c)==0
         return c,json.loads(Path(c.output_json).read_text())
     same, report=run('empty')
@@ -142,7 +142,8 @@ def test_fit_actions_reports_and_default_mesh_parity(tmp_path, model_file):
     c,report=run('action')
     assert report['inputs']['anomaly_policy']['sha256']==sha256_file(path)
     assert 'P1' not in [r['label'] for r in report['landmarks']]
-    assert report['landmarks'][0]['weight']==.4
+    # v3 CSV weights (.8) never reach the fit; the reduction factor .5 scales the multiplier w = 1.
+    assert report['landmarks'][0]['weight']==.5
     assert len(report['landmarks'])==6
     assert report['marker_metadata']['anomaly_screen']['changes']['P1']['after'] is None
     assert 'P1: weight 0.8 -> excluded' in Path(c.output_stats).read_text()

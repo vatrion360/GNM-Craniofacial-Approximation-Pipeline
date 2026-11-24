@@ -134,3 +134,29 @@ def test_binding_donor_duplicate_pair_is_refused():
     doc['donor_distances'] = [donor_row(vertices=[1, 0])]
     with pytest.raises(ValueError, match='duplicate skin vertex pair'):
         resolve(doc, records, bones)
+
+
+@pytest.mark.parametrize('sigma', [0, 0., None, 'missing'])
+def test_validate_document_accepts_sigma_not_entered(sigma):
+    doc, records, bones = reviewed_case(sigma=sigma)
+    doc['donor_distances'] = [donor_row(sigma_mm=sigma)]
+    if sigma == 'missing':
+        del doc['bindings'][0]['sigma_mm'], doc['donor_distances'][0]['sigma_mm']
+    cm.validate_document(doc)
+    cm.control_protocol(doc)
+    chords, skipped = resolve(doc, records, bones)
+    assert chords == []
+    assert sorted(skipped) == [('A - B', cm.CHORD_SIGMA_SKIP), ('eu-eu', cm.CHORD_SIGMA_SKIP)]
+
+
+@pytest.mark.parametrize('sigma', [-1., float('nan'), float('inf'), True])
+@pytest.mark.parametrize('where', ['binding', 'donor'])
+def test_invalid_sigma_still_raises(sigma, where):
+    doc, records, bones = reviewed_case()
+    doc['donor_distances'] = [donor_row()]
+    row = doc['bindings'][0] if where == 'binding' else doc['donor_distances'][0]
+    row['sigma_mm'] = sigma
+    with pytest.raises(ValueError, match='sigma_mm'):
+        cm.validate_document(doc)
+    with pytest.raises(ValueError, match='sigma_mm'):
+        resolve(doc, records, bones)

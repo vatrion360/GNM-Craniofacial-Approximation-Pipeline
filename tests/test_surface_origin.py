@@ -51,7 +51,7 @@ def test_named_origins_survive_csv_fit_record_and_mc(tmp_path,model_file):
     write_marker_csv_v3(csv,rows,meta)
     t,_,m=read_marker_csv(csv,{},{})
     assert [v.weight for v in t]==expected
-    conf=PipelineConfig(input=str(csv),npz=str(model_file),output=str(tmp_path/'fit.obj'),regularization='30')
+    conf=PipelineConfig(input=str(csv),npz=str(model_file),output=str(tmp_path/'fit.obj'),sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(conf)==0
     from pathlib import Path
     record=compile_record(json.loads(Path(conf.output_json).read_text()))

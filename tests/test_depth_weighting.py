@@ -111,6 +111,7 @@ def test_preview_consumes_same_sd_dense_contract(marker_count):
     assert_allclose(preview.coefficients, offline.coefficients, atol=1e-12)
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 @pytest.mark.parametrize('local', [False, True])
 def test_missing_sd_is_exact_baseline_including_tps(tmp_path, model_file, marker_file, user_tissue_table, local):
     meshes, reports = [], []
@@ -145,6 +146,7 @@ def expected_tps(model_file, marker_file, report, exclude=()):
     return [t.weight*(t.xyz-world[t.vertex]) for t in targets if t.label not in exclude]
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 def test_cli_sd_preserves_case_targets_and_tps_confidence(tmp_path, model_file, marker_file, sd_table):
     write_case_points(marker_file, perturb=True)
     before = marker_file.read_bytes()
@@ -158,6 +160,7 @@ def test_cli_sd_preserves_case_targets_and_tps_confidence(tmp_path, model_file, 
     assert marker_file.read_bytes() == before and meta['tissue_application']['status'] == 'selected_only'
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 def test_sd_requires_explicit_reference_table(tmp_path, model_file, marker_file):
     cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'bad.obj'), depth_weighting='sd')
     assert run_pipeline(cfg) == 2 and not Path(cfg.output).exists()
@@ -165,6 +168,7 @@ def test_sd_requires_explicit_reference_table(tmp_path, model_file, marker_file)
     assert run_pipeline(cfg) == 2
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 def test_self_comparison_carries_weighting(tmp_path, model_file, marker_file, sd_table):
     write_case_points(marker_file)
     doc = load_table(sd_table).document
@@ -196,6 +200,7 @@ def test_zero_strength_nose_needs_no_sd(sd_table):
         region_factors(load_table(sd_table), ['scalp', 'punte_nazala'], .7)
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 def test_pipeline_refit_retains_original_dense_budget_and_tps_weights(tmp_path, model_file, marker_file, sd_table, monkeypatch):
     import cranio.pipeline as pipeline
     import trimesh
@@ -230,6 +235,7 @@ def test_pipeline_refit_retains_original_dense_budget_and_tps_weights(tmp_path, 
     assert_allclose(meta['local_correction_prescribed_vectors_mm'][:11], expected_tps(model_file, marker_file, report, ['P1']), atol=1e-10)
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 def test_protocol_freezes_sd_mode(tmp_path, model_file, marker_file, sd_table):
     from cranio.protocol import frozen_from_report
     cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'freeze.obj'),

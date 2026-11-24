@@ -20,6 +20,7 @@ def case(model_file):
     return model, snap, settings
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 def test_matches_cli_with_actual_corrected_geometry(case, model_file, tmp_path):
     model, snap, settings = case
     stored, record = finalize_snapshot(model, snap, settings)

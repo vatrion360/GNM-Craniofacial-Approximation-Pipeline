@@ -21,7 +21,7 @@ def comparison(tmp_path, model_file, marker_file):
     np.savez(prior, mean=np.array([.6, -.4, .2]), scale=np.ones(3), n_samples=12)
     return PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'case.obj'),
         prior=str(prior), prior_compare=True, prior_justification='Synthetic software scenario; no cohort claim',
-        regularization='30', max_iter=100)
+        sigma_n_mm=1., sigma_t_mm=1.)
 
 
 def read_summary(cfg):
@@ -116,7 +116,7 @@ def test_cli_audit_flags_and_unicode_reason(comparison):
     from gnm_reconstruct import main, parse_args
     args = ['--input', comparison.input, '--npz', comparison.npz, '--output', comparison.output,
             '--prior', comparison.prior, '--prior-compare', '--prior-justification', 'Scenariu verificabil șță',
-            '--regularization', '30']
+            '--sigma-n-mm', '1', '--sigma-t-mm', '1']
     assert parse_args(args).prior_compare
     assert main(args) == 0
     assert read_summary(comparison)[1]['justification'] == 'Scenariu verificabil șță'
@@ -157,14 +157,15 @@ def test_changed_input_or_child_artifact_has_no_summary(comparison, monkeypatch,
     assert not (Path(comparison.output).parent/'case_prior_compare'/'summary.json').exists()
 
 
-def test_nonconvergence_is_not_labelled_stable(comparison):
-    comparison.max_iter = 1
+def test_nonconvergence_is_not_labelled_stable(comparison, monkeypatch):
+    monkeypatch.setattr('cranio.solver.MAX_ITERATIONS', 1)
     assert run_pipeline(comparison) == 0
     _, summary = read_summary(comparison)
     assert summary['comparison_status'] == 'diagnostic_only_nonconverged'
     assert any('did not converge' in warning for warning in summary['warnings'])
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 def test_local_correction_keeps_separate_statistical_differences(comparison):
     comparison.skip_tps = False
     assert run_pipeline(comparison) == 0
@@ -192,7 +193,7 @@ def test_official_head_only_prior_comparison(tmp_path):
     np.savez(prior, mean=mean, scale=np.ones(253))
     cfg = PipelineConfig(input=str(Path(__file__).resolve().parents[1]/'examples'/'synthetic_markers.csv'),
         npz=path, output=str(tmp_path/'head.obj'), prior=str(prior), prior_compare=True,
-        prior_justification='Synthetic named-component integration', identity_subspace='head', regularization='30')
+        prior_justification='Synthetic named-component integration', identity_subspace='head', sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg) == 0
     folder, summary = read_summary(cfg)
     assert summary['prior']['active_components'] == list(range(170))

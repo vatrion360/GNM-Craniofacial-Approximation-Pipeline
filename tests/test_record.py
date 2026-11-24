@@ -17,7 +17,7 @@ from cranio.record import (build_record, compile_record, canonical_bytes, main,
 @pytest.fixture
 def run(tmp_path, model_file, marker_file):
     cfg = PipelineConfig(input=str(marker_file), npz=str(model_file),
-                         output=str(tmp_path/'fit'/'face.obj'), regularization='30')
+                         output=str(tmp_path/'fit'/'face.obj'), sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg) == 0
     return cfg
 
@@ -61,7 +61,7 @@ def test_repeated_export_identical_and_inputs_untouched(run, tmp_path):
 
 
 def test_pipeline_rerun_other_directory_has_identical_record(run, tmp_path):
-    second = PipelineConfig(input=run.input, npz=run.npz, output=str(tmp_path/'second'/'face.obj'), regularization='30')
+    second = PipelineConfig(input=run.input, npz=run.npz, output=str(tmp_path/'second'/'face.obj'), sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(second) == 0
     assert canonical_bytes(compile_record(read(run))) == canonical_bytes(compile_record(read(second)))
 

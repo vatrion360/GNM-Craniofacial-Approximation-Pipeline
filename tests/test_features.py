@@ -212,7 +212,7 @@ def test_feature_reference_metadata_default_fit_parity(marker_file, model_file, 
     extra = tmp_path/'features.csv'; extra.write_text(''.join(lines))
     configs = []
     for name, path in [('base', marker_file), ('extra', extra)]:
-        config = PipelineConfig(input=str(path), npz=str(model_file), output=str(tmp_path/f'{name}.obj'), regularization='30')
+        config = PipelineConfig(input=str(path), npz=str(model_file), output=str(tmp_path/f'{name}.obj'), sigma_n_mm=1., sigma_t_mm=1.)
         assert run_pipeline(config) == 0
         configs.append(config)
     for field in ('output', 'output_statistical', 'output_error_mesh'):

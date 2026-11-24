@@ -35,7 +35,7 @@ def _legacy_csv(marker_file, confirmed=None):
 
 def _run(tmp_path, marker_file, **settings):
     cfg = PipelineConfig(input=str(marker_file), npz=str(settings.pop('npz')), output=str(tmp_path/'face.obj'),
-                         regularization='30', **settings)
+                         sigma_n_mm=1., sigma_t_mm=1., **settings)
     code = run_pipeline(cfg)
     report = json.loads(open(cfg.output_json, encoding='utf-8').read()) if code == 0 else None
     return code, report

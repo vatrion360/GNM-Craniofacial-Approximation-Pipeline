@@ -115,8 +115,8 @@ def screen(policy, metadata, document, targets, known_labels):
     """Return new fit targets, exclusions and a serializable audit without mutating inputs."""
     case = metadata.get('case_id')
     _validate(policy, case, set(known_labels))
-    if metadata.get('version') != 3 or (document is not None and document.get('case_id') != case):
-        raise ValueError('Anomaly screening requires a v3 case and matching craniometry case ID')
+    if metadata.get('version') not in (3, 4) or (document is not None and document.get('case_id') != case):
+        raise ValueError('Anomaly screening requires a v3 or v4 case and matching craniometry case ID')
     # An old auxiliary bone manifest is not evidence of current geometry.
     doc = dict(document or cm.empty_document(case), bone_sources=metadata.get('bone_sources', []))
     points, _ = cm.validate_document(doc)

@@ -1,7 +1,6 @@
 """Compute an independent neutral Blender result from current world-mm fit inputs."""
 import numpy as np
 
-from .config import PipelineConfig
 from .geometry import build_protected_mask, build_scalp_mask, dense_correspondences
 from .local_correction import prepare_local_correction
 from .marker_audit import require_unique_landmarks
@@ -45,13 +44,12 @@ def finalize_snapshot(model, snap, settings, *, dense=None, prior=None):
         if not len(selected):
             raise ValueError('No accepted dense rows at final pose; inspect coverage and normals')
         dense_args = dict(dense_indices=selected, dense_targets=locations, dense_regions=dense['last_diagnostics']['regions'])
-    defaults = PipelineConfig()
+    # The former PipelineConfig TPS defaults; the CLI no longer has these options (Task 6a removes TPS here).
     plan = prepare_local_correction(world, ids, targets, weights,
         scalp_indices=build_scalp_mask(model.mu, model.vertex_groups, model.vertex_group_names),
         protected_indices=build_protected_mask(model.vertex_groups, model.vertex_group_names),
-        face_cap_mm=defaults.face_cap_mm, scalp_cap_mm=defaults.max_correction_mm,
-        protect_damping=defaults.protect_damping, seed=defaults.seed,
-        scalp_centres=defaults.tps_scalp_centres, face_centres=defaults.tps_face_centres, **dense_args)
+        face_cap_mm=8.0, scalp_cap_mm=15.0, protect_damping=0.25, seed=42,
+        scalp_centres=500, face_centres=200, **dense_args)
     final, _, _ = plan.apply(backend='numpy')
     stored = np.ascontiguousarray(final, dtype=np.float32)
     rounding = np.linalg.norm(stored.astype(float)-final, axis=1)

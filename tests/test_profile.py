@@ -168,12 +168,10 @@ def test_template_safe_and_unconfigured(tmp_path, profile_case):
         prepare(empty_manifest(), profile_case[0], HASH, profile_case[2])
 
 
-@pytest.mark.parametrize('kwargs', [dict(skip_tps=False), dict(measurement_weight=1.),
-    dict(symmetry_weight=1.), dict(distance_weight=1.), dict(prior_soft_sigma=1.),
-    dict(exclude_outliers=True), dict(prior='missing.npz'), dict(skull='missing.obj'),
+@pytest.mark.parametrize('kwargs', [dict(exclude_outliers=True), dict(prior='missing.npz'), dict(skull='missing.obj'),
     dict(protocol='missing.json'), dict(tissue_compare='a,b')])
 def test_incompatible_losses_fail_before_any_export(tmp_path, model_file, marker_file, kwargs):
-    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file),
+    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), sigma_n_mm=1., sigma_t_mm=1.,
         output=str(tmp_path/'face.obj'), profile_constraint='missing.json', **kwargs)
     assert run_pipeline(cfg) == 2
     assert not Path(cfg.output).exists()
@@ -207,10 +205,10 @@ def test_pipeline_report_replay_and_disabled_mesh_parity(tmp_path, model_file, m
     manifest_path = tmp_path/'profile.json'
     pipeline_manifest(model_file, marker_file, manifest_path)
     baseline = PipelineConfig(input=str(marker_file), npz=str(model_file),
-        output=str(tmp_path/'baseline.obj'), regularization='30')
+        output=str(tmp_path/'baseline.obj'), sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(baseline) == 0
     cfg = parse_args(['--input', str(marker_file), '--npz', str(model_file), '--output', str(tmp_path/'profile.obj'),
-        '--regularization', '30', '--profile-constraint', str(manifest_path)])
+        '--sigma-n-mm', '1', '--sigma-t-mm', '1', '--profile-constraint', str(manifest_path)])
     assert run_pipeline(cfg) == 0
     report = json.loads(Path(cfg.output_json).read_text())
     record = report['marker_metadata']['profile_constraint']
@@ -218,7 +216,7 @@ def test_pipeline_report_replay_and_disabled_mesh_parity(tmp_path, model_file, m
     assert all(p['final_mm'] <= p['before_mm']+1e-12 for p in record['points'])
     assert report['inputs']['profile_constraint']['sha256'] == sha256_file(manifest_path)
     assert report['identity_coefficients'] == record['final_coefficients']
-    assert report['solver']['scope'].startswith('Baseline')
+    assert any('describe the fit before refinement' in warning for warning in report['warnings'])
     assert 'Optional reviewed profile' in Path(cfg.output_stats).read_text()
     original = json.loads(Path(baseline.output_json).read_text())
     assert original['transform'] == report['transform']
@@ -245,7 +243,7 @@ def test_manifest_input_output_collision(tmp_path, model_file, marker_file):
     pipeline_manifest(model_file, marker_file, path)
     before = path.read_bytes()
     cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), profile_constraint=str(path),
-                         output=str(path), overwrite=True)
+                         output=str(path), overwrite=True, sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg) == 2
     assert path.read_bytes() == before
 

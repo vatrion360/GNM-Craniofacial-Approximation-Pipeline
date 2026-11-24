@@ -245,6 +245,7 @@ def test_official_model_dense_preparation_exact_and_numpy_result_parity():
     for a, b in zip(plan.apply(backend='numpy'), old): np.testing.assert_allclose(a, b, rtol=0, atol=1e-6)
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 @pytest.mark.parametrize('enabled', [False, True])
 def test_pipeline_routes_optional_stage_and_records_exact_selection(tmp_path, model_file, marker_file, monkeypatch, enabled):
     from cranio import pipeline

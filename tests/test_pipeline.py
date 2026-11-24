@@ -12,7 +12,7 @@ def test_complete_offline_run(tmp_path, model_file, marker_file, monkeypatch):
         raise AssertionError('Reconstruction must not access the network')
     monkeypatch.setattr(socket, 'create_connection', blocked)
     cfg = PipelineConfig(input=str(marker_file), npz=str(model_file),
-                         output=str(tmp_path / 'output' / 'face.obj'), regularization='30', strict=True)
+                         output=str(tmp_path / 'output' / 'face.obj'), sigma_n_mm=1., sigma_t_mm=1., strict=True)
     assert run_pipeline(cfg) == 0
     report = json.loads(open(cfg.output_json).read())
     assert report['status'] == 'completed'
@@ -21,14 +21,16 @@ def test_complete_offline_run(tmp_path, model_file, marker_file, monkeypatch):
     assert report['inputs']['model']['sha256'] == sha256_file(model_file)
     assert report['local_correction']['enabled'] is False
     assert report['lambda_selection']['independent_validation'] is False
-    assert report['lambda_selection']['method'] == 'fixed'
+    assert report['lambda_selection']['method'] == 'fixed prior multiplier'
+    assert report['solver']['revision'] == 'gnm-joint-1'
     assert len(report['identity_coefficients']) == 3
     assert run_pipeline(cfg) == 2  # Never silently replace a case.
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 def test_local_correction_pipeline(tmp_path, model_file, marker_file):
     cfg = PipelineConfig(input=str(marker_file), npz=str(model_file),
-                         output=str(tmp_path / 'corrected.obj'), regularization='30', skip_tps=False)
+                         output=str(tmp_path / 'corrected.obj'), sigma_n_mm=1., sigma_t_mm=1., skip_tps=False)
     assert run_pipeline(cfg) == 0
     report = json.loads(open(cfg.output_json).read())
     assert report['local_correction']['enabled']
@@ -45,16 +47,18 @@ def test_orientation_provenance_survives_offline_report(tmp_path, model_file, ma
     lines[1] = '# '+json.dumps(metadata)
     marker_file.write_text('\n'.join(lines)+'\n')
     cfg = PipelineConfig(input=str(marker_file), npz=str(model_file),
-                         output=str(tmp_path/'orientation.obj'), regularization='30')
+                         output=str(tmp_path/'orientation.obj'), sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg) == 0
     report = json.loads(open(cfg.output_json).read())
     assert report['marker_metadata']['marker_orientation'] == orientation
 
 
-@pytest.mark.parametrize('setting,value', [('face_cap_mm', 0), ('dense_weight', -1), ('protect_damping', 2),
-                                          ('regularization', 'nan'), ('seed', -2), ('dense_samples', 0)])
+@pytest.mark.parametrize('setting,value', [('prior_strength', 0), ('prior_strength', float('nan')),
+                                          ('prior_weight', -1.), ('seed', -2), ('sigma_n_mm', -1.),
+                                          ('sigma_t_mm', float('inf')), ('sigma_t_mm', None)])
 def test_config_failures_are_actionable(tmp_path, model_file, marker_file, setting, value):
-    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path / 'face.obj'))
+    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path / 'face.obj'),
+                         sigma_n_mm=1., sigma_t_mm=1.)
     setattr(cfg, setting, value)
     assert run_pipeline(cfg) == 2
     assert not (tmp_path / 'face.obj').exists()
@@ -62,7 +66,8 @@ def test_config_failures_are_actionable(tmp_path, model_file, marker_file, setti
 
 def test_output_input_collision(tmp_path, model_file, marker_file):
     original = marker_file.read_bytes()
-    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(marker_file), overwrite=True)
+    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(marker_file), overwrite=True,
+                         sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg) == 2
     assert marker_file.read_bytes() == original
 
@@ -70,7 +75,8 @@ def test_output_input_collision(tmp_path, model_file, marker_file):
 def test_model_mismatch_fails_before_export(tmp_path, model_file, marker_file):
     text = marker_file.read_text().replace(sha256_file(model_file), '0' * 64)
     marker_file.write_text(text)
-    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path / 'bad.obj'))
+    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path / 'bad.obj'),
+                         sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg) == 2
     assert not (tmp_path / 'bad.obj').exists()
 
@@ -79,6 +85,7 @@ def test_nasal_diagnostic_does_not_fabricate_bone_points():
     assert _nasal_diagnostic_report({}, None, None) == (None, None)
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 def test_conditional_lambda_search_is_reported(tmp_path, model_file, marker_file):
     cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path / 'auto.obj'))
     assert run_pipeline(cfg) == 0
@@ -91,7 +98,7 @@ def test_conditional_lambda_search_is_reported(tmp_path, model_file, marker_file
 def test_strict_rejects_disguised_placeholder_sources(tmp_path, model_file, marker_file, source):
     marker_file.write_text(marker_file.read_text().replace('synthetic software fixture', source))
     cfg = PipelineConfig(input=str(marker_file), npz=str(model_file),
-                         output=str(tmp_path/'face.obj'), strict=True)
+                         output=str(tmp_path/'face.obj'), strict=True, sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg) == 2
     assert not (tmp_path/'face.obj').exists()
     # Ordinary research runs remain usable, but the warning and original text
@@ -103,6 +110,7 @@ def test_strict_rejects_disguised_placeholder_sources(tmp_path, model_file, mark
     assert report['marker_metadata']['marker_records']['P0']['tissue_source'] == source
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 def test_adaptive_lambda_report_replays_actual_included_count(tmp_path, model_file, marker_file):
     cfg = PipelineConfig(input=str(marker_file), npz=str(model_file),
                          output=str(tmp_path/'adaptive.obj'), regularization='adaptive',

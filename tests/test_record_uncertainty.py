@@ -21,7 +21,7 @@ def read(path):
 
 @pytest.fixture
 def evidence(tmp_path, model_file, marker_file):
-    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), regularization='30',
+    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), sigma_n_mm=1., sigma_t_mm=1.,
                          output=str(tmp_path/'fit'/'face.obj'))
     assert run_pipeline(cfg) == 0
     placement = tmp_path/'placement.json'
@@ -176,7 +176,7 @@ def test_real_prior_cli_link(tmp_path, model_file, marker_file):
     prior = tmp_path/'prior.npz'
     np.savez(prior, mean=np.zeros(3), scale=np.ones(3))
     cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), prior=str(prior),
-                         regularization='30', output=str(tmp_path/'face.obj'))
+                         sigma_n_mm=1., sigma_t_mm=1., output=str(tmp_path/'face.obj'))
     assert run_pipeline(cfg) == 0
     placement = tmp_path/'placement.json'
     placement.write_bytes(canonical_bytes(dict(schema_version=1, placement={

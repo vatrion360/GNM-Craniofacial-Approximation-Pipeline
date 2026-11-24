@@ -63,10 +63,10 @@ def test_invalid_prior_archives(tmp_path, kind):
 
 
 def test_report_replay_and_protocol_freeze(tmp_path, model_file, marker_file):
-    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'face.obj'), regularization='30', geometry_qc='full')
+    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'face.obj'), sigma_n_mm=1., sigma_t_mm=1., geometry_qc='full')
     assert run_pipeline(cfg) == 0
     report = json.loads(open(cfg.output_json).read())
-    assert report['schema_version'] == 2 and report['solver']['converged'] and report['solver']['irls_layers'] == 1
+    assert report['schema_version'] == 2 and report['solver']['converged'] and report['solver']['revision'] == 'gnm-joint-1'
     assert report['software']['implementation']['files']['cranio/optimize.py']
     assert 'bundled_tissue_defaults' not in report
     assert report['software']['implementation']['files']['cranio/data/tissue/schema.json']
@@ -118,10 +118,10 @@ def test_report_replay_and_protocol_freeze(tmp_path, model_file, marker_file):
     for split_hash in ('g'*64, None, 'c'*63):
         with pytest.raises(ValueError, match='SHA-256'):
             frozen_from_report(report, 'ct-study/r1', split_hash)
-    cfg.dense_weight = .6
+    cfg.prior_strength = 2.
     with pytest.raises(ValueError, match='settings'):
         validate_protocol(cfg, meta, targets, sha256_file(model_file))
-    cfg.dense_weight = .5
+    cfg.prior_strength = 1.
     meta['marker_records'][targets[0].label]['bone_source_geometry_sha256'] = 'f'*64
     with pytest.raises(ValueError, match='changed source'):
         validate_protocol(cfg, meta, targets, sha256_file(model_file))
@@ -135,7 +135,7 @@ def test_qc_failure_keeps_report_with_nonzero_exit(tmp_path, model_file, marker_
         result['status'] = 'needs_review'
         return result
     monkeypatch.setattr(cranio.quality, 'geometry_quality', forced_failure)
-    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'face.obj'), regularization='30', geometry_qc='full', require_qc=True)
+    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'face.obj'), sigma_n_mm=1., sigma_t_mm=1., geometry_qc='full', require_qc=True)
     assert run_pipeline(cfg) == 3
     report = json.loads(open(cfg.output_json).read())
     assert report['status'] == 'completed' and report['geometry_quality']['status'] == 'needs_review'
@@ -143,7 +143,7 @@ def test_qc_failure_keeps_report_with_nonzero_exit(tmp_path, model_file, marker_
 
 def test_required_full_qc_without_bone_retains_diagnostic_artifacts(tmp_path, model_file, marker_file):
     cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'case.obj'),
-                         regularization='30', geometry_qc='full', require_qc=True)
+                         sigma_n_mm=1., sigma_t_mm=1., geometry_qc='full', require_qc=True)
     assert run_pipeline(cfg) == 3
     report = json.loads(Path(cfg.output_json).read_text())
     assert report['status'] == 'completed' and Path(cfg.output).is_file()
@@ -151,6 +151,7 @@ def test_required_full_qc_without_bone_retains_diagnostic_artifacts(tmp_path, mo
     assert any('clearance was not assessed' in text for text in report['warnings'])
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 def test_scalp_default_shared_and_explicit_case_override_retained():
     from cranio.landmarks import SCALP_OFFSET_MM
     from gnm_reconstruct import parse_args

@@ -15,7 +15,7 @@ def bundle(tmp_path, model_file, marker_file):
     prior=tmp_path/'prior.npz'
     np.savez(prior,mean=np.zeros(3),scale=np.ones(3))
     config=PipelineConfig(input=str(marker_file),npz=str(model_file),output=str(tmp_path/'case.obj'),
-        prior=str(prior),prior_compare=True,prior_justification='Synthetic scenario only',regularization='30')
+        prior=str(prior),prior_compare=True,prior_justification='Synthetic scenario only',sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(config)==0
     return tmp_path/'case_prior_compare'
 

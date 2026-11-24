@@ -91,13 +91,16 @@ def asymmetry_mm(model, coefficients) -> float | None:
 
     The mirrored shape Y_m = Y[mirror_indices] * (-1, 1, 1) is aligned to Y rigidly (Kabsch, s = 1) on
     the mask, then A = sqrt(mean(1/4 |Y - Y_m|^2)). None when the model has no `mirror_indices` or
-    `group_mask`, or when the mask holds fewer than 3 vertices.
+    `group_mask`, when it lacks either group, or when the mask holds fewer than 3 vertices.
     """
     mirror = getattr(model, 'mirror_indices', None)
     group_mask = getattr(model, 'group_mask', None)
     if mirror is None or group_mask is None:
         return None
-    mask = np.asarray(group_mask('skin_exterior'), dtype=bool) & np.asarray(group_mask('hockey_mask'), dtype=bool)
+    try:
+        mask = np.asarray(group_mask('skin_exterior'), dtype=bool) & np.asarray(group_mask('hockey_mask'), dtype=bool)
+    except KeyError:    # FaceModelData.group_mask raises for a group the model does not have
+        return None
     if mask.sum() < 3:
         return None
     shape = _displaced(model, coefficients)

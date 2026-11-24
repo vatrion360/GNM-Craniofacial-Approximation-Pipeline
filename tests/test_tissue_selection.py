@@ -101,7 +101,7 @@ def case(tmp_path, model_file, marker_file, table_file):
         weight=t.weight, tissue_source='individual manual fixture') for t in targets]
     write_marker_csv_v3(marker_file, rows, metadata)
     return PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'case.obj'),
-                          regularization='30', tissue_table=str(table_file), tissue_labels=['P0'], tissue_axis='existing')
+                          sigma_n_mm=1., sigma_t_mm=1., tissue_table=str(table_file), tissue_labels=['P0'], tissue_axis='existing')
 
 
 def test_pipeline_selection_is_exact_and_replacement_changes_effective_records(case, tmp_path):
@@ -242,7 +242,7 @@ def test_tiny_axis_rejected_consistently_with_blender_guard(table_file):
 def test_cli_compare_flags_execute_complete_workflow(comparison, tmp_path):
     from gnm_reconstruct import main
     assert main(['--input', comparison.input, '--npz', comparison.npz,
-                 '--output', str(tmp_path/'cli.obj'), '--regularization', '30',
+                 '--output', str(tmp_path/'cli.obj'), '--sigma-n-mm', '1', '--sigma-t-mm', '1',
                  '--tissue-compare', comparison.tissue_compare, '--tissue-labels', 'P0',
                  '--tissue-axis', 'existing']) == 0
     assert json.loads((tmp_path/'cli_tissue_compare'/'summary.json').read_text())['status'] == 'completed'

@@ -253,7 +253,7 @@ def test_pair_count_does_not_inflate_block_mass_and_tolerance_has_effect():
 
 
 @pytest.mark.parametrize('external', [False, True])
-def test_offline_document_report_and_active_control_roundtrip(tmp_path, model_file, external):
+def test_offline_document_report_and_chord_roundtrip(tmp_path, model_file, external):
     from cranio.backend import GNMBackend
     from cranio.config import PipelineConfig
     from cranio.pipeline import run_pipeline
@@ -265,7 +265,9 @@ def test_offline_document_report_and_active_control_roundtrip(tmp_path, model_fi
     bones = model.mu-[0, 0, 5]
     for point, xyz in zip(doc['points'], bones[:2]):
         point['xyz_mm'] = xyz.tolist()
-    doc['bindings'][0].update(marker_a='P0', marker_b='P1')
+    # A skin_markers target would count the markers twice in the solver; the chord uses a reviewed prediction.
+    doc['bindings'][0].update(marker_a='P0', marker_b='P1', target_mode='reviewed_prediction',
+                              target_mm=float(np.linalg.norm(model.mu[0]-model.mu[1])), sigma_mm=1.5)
     rows = [dict(label=f'P{i}', vertex=i, placed=1, x=x, y=y, z=z, weight=1.,
         bone_x=bones[i, 0], bone_y=bones[i, 1], bone_z=bones[i, 2], tissue_depth_mm=5.,
         tissue_source='synthetic fixture', bone_status='observed', mapping_reviewed=1,
@@ -279,13 +281,15 @@ def test_offline_document_report_and_active_control_roundtrip(tmp_path, model_fi
         del metadata['craniometry']
     write_marker_csv_v3(csv, rows, metadata)
     cfg = PipelineConfig(input=str(csv), npz=str(model_file), output=str(tmp_path/'fit.obj'),
-                         regularization='adaptive', measurement_weight=.5, geometry_qc='full',
+                         sigma_n_mm=1., sigma_t_mm=1., geometry_qc='full',
                          craniometry=str(document_path) if external else None)
     assert run_pipeline(cfg) == 0
     report = json.loads(open(cfg.output_json).read())
     assert len(report['craniometry']['bone_measurements']) == 14
-    assert report['lambda'] == pytest.approx(48/12)
-    assert abs(report['craniometry']['statistical_skin'][0]['residual_mm']) < .001
+    assert report['lambda'] == 1.
+    chord = report['craniometry']['chords'][0]
+    assert chord['name'] == 'eu-eu' and abs(chord['residual_mm']) < .001
+    assert report['solver']['chords'] == report['craniometry']['chords'] and report['chords_skipped'] == []
     assert 'eu-eu' in open(cfg.output_stats).read()
     from cranio.protocol import frozen_from_report, validate_protocol
     from cranio.io_csv import read_marker_csv
@@ -307,10 +311,10 @@ def test_offline_document_report_and_active_control_roundtrip(tmp_path, model_fi
     cfg.exclude = ['P1']
     assert run_pipeline(cfg) == 0
     report = json.loads(open(cfg.output_json).read())
-    assert not report['craniometry']['controls'] and report['craniometry']['skipped_controls']
-    assert report['lambda'] == pytest.approx(48/11)
-    # A gross misplaced skin/bone endpoint is removed automatically together
-    # with its pair; the pair must not survive through its raw vertex indices.
+    assert not report['craniometry']['chords']
+    assert report['craniometry']['skipped_chords'] == [dict(name='eu-eu', reason='skin endpoint not included in fit')]
+    # A gross misplaced skin/bone endpoint is removed by --exclude-outliers together
+    # with its chord; the chord must not survive through its raw vertex indices.
     shift = np.array([180., -90., 120.])
     for axis, delta in zip('xyz', shift):
         rows[1][axis] += delta
@@ -320,12 +324,12 @@ def test_offline_document_report_and_active_control_roundtrip(tmp_path, model_fi
     write_marker_csv_v3(csv, rows, metadata)
     cfg.output = str(tmp_path/'auto-excluded.obj')
     cfg.output_json = cfg.output_stats = cfg.output_error_mesh = cfg.output_statistical = None
-    cfg.exclude, cfg.exclude_outliers, cfg.measurement_weight = [], True, .01
+    cfg.exclude, cfg.exclude_outliers = [], True
     assert run_pipeline(cfg) == 0
     report = json.loads(open(cfg.output_json).read())
-    assert 'P1' in [row[0] for row in report['auto_excluded']]
-    assert not report['craniometry']['controls']
-    assert report['craniometry']['skipped_controls'][0]['measurement'] == 'eu-eu'
+    assert 'P1' in [row['label'] for row in report['excluded_markers']]
+    assert not report['craniometry']['chords']
+    assert report['craniometry']['skipped_chords'][0]['name'] == 'eu-eu'
 
 
 def test_bone_equivalents_are_todays_set_renamed():

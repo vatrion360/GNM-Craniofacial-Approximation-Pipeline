@@ -113,15 +113,15 @@ def resolve_direction(manifest, table, label, bone, marker_record):
 
 
 def make_template(marker_path, table, labels):
-    """Copy exact v3 anchors into an unreviewed template; never infer directions."""
+    """Copy exact v3/v4 anchors into an unreviewed template; never infer directions."""
     from .io_csv import read_marker_csv
     targets, _, meta = read_marker_csv(marker_path, {}, {})
-    if meta['version'] != 3 or not labels or len(set(labels)) != len(labels):
-        raise ValueError('Template requires v3 and distinct explicit labels')
+    if meta['version'] not in (3, 4) or not labels or len(set(labels)) != len(labels):
+        raise ValueError('Template requires v3 or v4 and distinct explicit labels')
     targets = {t.label: t for t in targets}
     labels = [canonical_label(x) for x in labels]
     if len(set(labels)) != len(labels):
-        raise ValueError('Template requires v3 and distinct explicit labels')
+        raise ValueError('Template requires v3 or v4 and distinct explicit labels')
     rows = {}
     for label in labels:
         row = meta['marker_records'].get(label, {})

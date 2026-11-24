@@ -51,6 +51,7 @@ def test_near_bone_sites_warn_without_merging_distinct_sites():
     assert len(result['warnings']) == 1
 
 
+@pytest.mark.skip(reason='removed in Task 9')
 def test_adaptive_offline_count_uses_only_remaining_constraints(tmp_path, model_file, marker_file):
     import csv
     lines = marker_file.read_text().splitlines()

@@ -6,8 +6,8 @@ from scripts.run_baseline import main
 
 def test_baseline_replay_and_drift(tmp_path, marker_file, model_file, monkeypatch, capsys):
     suite = tmp_path / 'suite.json'
-    config = {'full': ['--input', marker_file.name, '--regularization', '20'],
-              'partial': ['--input', marker_file.name, '--exclude', 'P1', '--regularization', '20']}
+    config = {'full': ['--input', marker_file.name, '--sigma-n-mm', '1', '--sigma-t-mm', '1'],
+              'partial': ['--input', marker_file.name, '--exclude', 'P1', '--sigma-n-mm', '1', '--sigma-t-mm', '1']}
     suite.write_text(json.dumps(config))
     other = tmp_path / 'unrelated'
     other.mkdir()
@@ -22,7 +22,7 @@ def test_baseline_replay_and_drift(tmp_path, marker_file, model_file, monkeypatc
     assert str(tmp_path) not in original.decode()
     assert main([*args, '--compare', str(base)]) == 0
     assert main([*args, '--record', str(base)]) == 2
-    config['partial'][-1] = '10'
+    config['partial'] += ['--prior-strength', '10']
     suite.write_text(json.dumps(config))
     assert main([*args, '--compare', str(base)]) == 1
     assert 'partial/current' in capsys.readouterr().out
@@ -34,7 +34,7 @@ def test_incomplete_or_redirected_run_never_publishes(tmp_path, marker_file, mod
     suite = tmp_path / 'suite.json'
     base = tmp_path / 'new'
     redirected = tmp_path / 'unwanted.obj'
-    valid = ['--input', marker_file.name, '--regularization', '20']
+    valid = ['--input', marker_file.name, '--sigma-n-mm', '1', '--sigma-t-mm', '1']
     for bad in (['--input', 'missing.csv'], [*valid, '--output', str(redirected)],
                 [*valid, '--npz', 'different.npz'], [*valid, '--overwrite']):
         suite.write_text(json.dumps({'valid': valid, 'invalid': bad}))

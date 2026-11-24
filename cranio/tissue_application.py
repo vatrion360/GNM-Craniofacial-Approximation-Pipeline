@@ -32,8 +32,8 @@ def apply_table(targets, metadata, table, labels=(), axis_policy='unconfigured',
         raise ValueError('Explicit --tissue-axis existing or source required')
     if labels and axis_policy == 'source' and directions is None:
         raise ValueError('Source directions require an explicit reviewed direction manifest')
-    if labels and metadata.get('version') != 3:
-        raise ValueError('Tissue replacement requires explicit v3 bone/skin coordinates')
+    if labels and metadata.get('version') not in (3, 4):
+        raise ValueError('Tissue replacement requires explicit v3 or v4 bone/skin coordinates')
     result_meta = copy.deepcopy(metadata)
     records = result_meta.get('marker_records', {})
     if not isinstance(records, dict):

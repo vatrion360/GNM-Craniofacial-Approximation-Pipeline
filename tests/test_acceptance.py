@@ -118,6 +118,14 @@ def test_c5_not_assessed_without_mirror_or_groups():
     assert asymmetry_mm(model, solution.coefficients) is None
 
 
+def test_c5_not_assessed_when_the_model_lacks_the_groups():
+    from cranio.backend import FaceModelData
+    mu = np.arange(12.).reshape(4, 3)
+    model = FaceModelData(mu=mu, basis=np.zeros((1, 4, 3)), triangles=np.array([[0, 1, 2]]),
+                          mirror_indices=np.arange(4), vertex_groups=np.ones((1, 4)), vertex_group_names=['skin'])
+    assert asymmetry_mm(model, np.zeros(1)) is None
+
+
 def _mirror_model(asymmetric):
     """Points symmetric in x; the first component moves one side only (a shear, not a rigid shift) when `asymmetric`."""
     rng = np.random.default_rng(3)

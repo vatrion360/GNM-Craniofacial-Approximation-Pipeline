@@ -36,7 +36,7 @@ def test_offline_preserves_pose_record_and_does_not_rearticulate(tmp_path,model_
     import json
     from cranio.config import PipelineConfig
     from cranio.pipeline import run_pipeline
-    cfg=PipelineConfig(input=str(marker_file),npz=str(model_file),output=str(tmp_path/'base.obj'),regularization='30')
+    cfg=PipelineConfig(input=str(marker_file),npz=str(model_file),output=str(tmp_path/'base.obj'),sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg)==0
     original=(tmp_path/'base.obj').read_bytes()
     lines=marker_file.read_text().splitlines()
@@ -46,7 +46,7 @@ def test_offline_preserves_pose_record_and_does_not_rearticulate(tmp_path,model_
     meta['mandible_pose']=record
     lines[1]='# '+json.dumps(meta)
     marker_file.write_text('\n'.join(lines)+'\n')
-    cfg=PipelineConfig(input=str(marker_file),npz=str(model_file),output=str(tmp_path/'recorded.obj'),regularization='30')
+    cfg=PipelineConfig(input=str(marker_file),npz=str(model_file),output=str(tmp_path/'recorded.obj'),sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg)==0
     assert (tmp_path/'recorded.obj').read_bytes()==original
     assert json.loads((tmp_path/'recorded_report.json').read_text())['marker_metadata']['mandible_pose']==record

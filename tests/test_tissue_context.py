@@ -88,15 +88,14 @@ def case(tmp_path,model_file,marker_file,table_file):
         weight=t.weight,tissue_source='synthetic fixture') for t in targets]
     write_marker_csv_v3(marker_file,rows,metadata)
     return PipelineConfig(input=str(marker_file),npz=str(model_file),output=str(tmp_path/'fit.obj'),
-        tissue_table=str(table_file),tissue_labels=['P0'],tissue_axis='existing',regularization='30')
+        tissue_table=str(table_file),tissue_labels=['P0'],tissue_axis='existing',sigma_n_mm=1., sigma_t_mm=1.)
 
 
-@pytest.mark.parametrize('local',[False,True])
-def test_posture_only_changes_reporting_not_fit_or_tps(case,tmp_path,local):
+def test_posture_only_changes_reporting_not_fit_or_tps(case,tmp_path):
     meshes,reports=[],[]
     original=Path(case.input).read_bytes()
     for name,posture in [('unknown',None),('matched','upright'),('mismatch','supine')]:
-        cfg=replace(case,output=str(tmp_path/name/'face.obj'),case_posture=posture,skip_tps=not local)
+        cfg=replace(case,output=str(tmp_path/name/'face.obj'),case_posture=posture)
         assert run_pipeline(cfg)==0
         meshes.append(Path(cfg.output).read_bytes())
         reports.append(json.loads(Path(cfg.output_json).read_text()))
@@ -128,7 +127,7 @@ def test_external_case_metadata_matches_single_and_comparison(case,tmp_path):
 def test_cli_and_protocol_treat_posture_as_case_metadata(case,tmp_path):
     from cranio.protocol import scientific_settings
     cfg=parse_args(['--input',case.input,'--npz',case.npz,'--tissue-table',case.tissue_table,
-                    '--case-posture','supine','--output',str(tmp_path/'cli.obj'),'--regularization','30'])
+                    '--case-posture','supine','--output',str(tmp_path/'cli.obj'),'--sigma-n-mm', '1', '--sigma-t-mm', '1'])
     assert run_pipeline(cfg)==0
     report=json.loads(Path(cfg.output_json).read_text())
     context=report['marker_metadata']['tissue_application']['context']

@@ -23,7 +23,7 @@ def test_official_asset_end_to_end(tmp_path):
     assert active_components(model, 'head').tolist() == list(range(170))
     markers = Path(__file__).resolve().parents[1] / 'examples' / 'synthetic_markers.csv'
     cfg = PipelineConfig(input=str(markers), npz=model_path, output=str(tmp_path / 'face.obj'),
-                         regularization='30', strict=True, skip_tps=False)
+                         sigma_n_mm=1., sigma_t_mm=1., strict=True)
     assert run_pipeline(cfg) == 0
     report = json.loads(Path(cfg.output_json).read_text())
     assert report['metrics']['final_fit']['rmse_mm'] < .001
@@ -47,7 +47,6 @@ def test_official_asset_end_to_end(tmp_path):
 def test_official_head_pipeline_preview_and_replay(tmp_path):
     import numpy as np
     from cranio.io_csv import write_marker_csv_v3
-    from cranio.preview import fit_preview
     model_path = os.environ.get('GNM_MODEL_PATH')
     if not model_path or not Path(model_path).is_file():
         pytest.skip('Set GNM_MODEL_PATH to the reviewed official v3 asset')
@@ -63,18 +62,26 @@ def test_official_head_pipeline_preview_and_replay(tmp_path):
         x=float(p[0]), y=float(p[1]), z=float(p[2]), weight=1, tissue_source='synthetic test')
         for label, vid, p in zip(labels, ids, targets)], {'model_sha256': OFFICIAL_V3_SHA256})
     cfg = PipelineConfig(input=str(path), npz=model_path, output=str(tmp_path/'head.obj'),
-                         regularization='3', identity_subspace='head')
+                         sigma_n_mm=1., sigma_t_mm=1., identity_subspace='head')
     assert run_pipeline(cfg) == 0
     report = json.loads(Path(cfg.output_json).read_text())
     coefficients = np.asarray(report['identity_coefficients'])
     assert coefficients.shape == (253,) and np.count_nonzero(coefficients[170:]) == 0
     assert report['config']['identity_subspace'] == 'head'
-    info = report['solver']['identity_fit']
-    assert info['active_components'] == 170 and info['inactive_policy'] == 'zero'
-    live = fit_preview(model, dict(labels=labels, verts=ids, targets=targets, weights=np.ones(len(ids))),
-                       3., {'identity_subspace': 'head'})
-    np.testing.assert_allclose(coefficients, live.coefficients, atol=1e-12)
-    transform = report['transform']
-    replay = transform['scale']*(model.generate(coefficients) @ np.array(transform['rotation']).T)+transform['translation_mm']
+    assert report['solver']['revision'] == 'gnm-joint-1' and report['solver']['converged']
+    # The CLI face is the solver face for the same observations and prior.
+    from cranio.identity import active_components
+    from cranio.io_csv import read_marker_csv
+    from cranio.observations import from_csv
+    from cranio.solver import Prior, solve
+    rows, _, meta = read_marker_csv(path, {}, {})
+    observations, _, _ = from_csv(rows, meta, sigma_n_mm=1., sigma_t_mm=1.)
+    direct = solve(model, observations, (), Prior(active=active_components(model, 'head')))
+    np.testing.assert_array_equal(coefficients, direct.coefficients)
     exported = np.array([[float(x) for x in line.split()[1:]] for line in Path(cfg.output).read_text().splitlines() if line.startswith('v ')])
-    np.testing.assert_allclose(exported, replay, atol=5.1e-7, rtol=0)
+    np.testing.assert_allclose(exported, direct.vertices, atol=5.1e-7, rtol=0)
+    transform = report['transform']
+    assert transform['scale'] == 1.
+    replay = model.generate(coefficients) @ np.array(transform['rotation']).T+transform['translation_mm']
+    # The solver adds the displacement in the stored float32 basis dtype (about 1e-5 mm).
+    np.testing.assert_allclose(exported, replay, atol=1e-4, rtol=0)

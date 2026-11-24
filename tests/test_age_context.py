@@ -134,16 +134,15 @@ def test_context_absence_and_rendering(table):
         assert 'Age at death' in text and 'synthetic method' in text and LIMITATION in text
 
 
-@pytest.mark.parametrize('local',[False,True])
 @pytest.mark.parametrize('use_table',[False,True])
-def test_age_is_reporting_only(model_file,marker_file,tmp_path,table,local,use_table):
+def test_age_is_reporting_only(model_file,marker_file,tmp_path,table,use_table):
     casefile=tmp_path/'case.json'
     casefile.write_text(json.dumps({KEY:estimate(reviewed=True)}))
     reports,meshes=[],[]
     for name,metadata in [('legacy',None),('age',str(casefile))]:
         cfg=PipelineConfig(input=str(marker_file),npz=str(model_file),output=str(tmp_path/name/'face.obj'),
             case_metadata=metadata,tissue_table=str(tmp_path/'table.json') if use_table else None,
-            regularization='30',skip_tps=not local)
+            sigma_n_mm=1., sigma_t_mm=1.)
         assert run_pipeline(cfg)==0
         reports.append(json.loads(Path(cfg.output_json).read_text()))
         meshes.append(Path(cfg.output).read_bytes())
@@ -162,7 +161,8 @@ def test_age_is_reporting_only(model_file,marker_file,tmp_path,table,local,use_t
 def test_invalid_age_fails_before_mesh_export(model_file,marker_file,tmp_path):
     casefile=tmp_path/'case.json'
     casefile.write_text(json.dumps({KEY:dict(estimate(),range_years=[2,1])}))
-    cfg=PipelineConfig(input=str(marker_file),npz=str(model_file),output=str(tmp_path/'bad.obj'),case_metadata=str(casefile))
+    cfg=PipelineConfig(input=str(marker_file),npz=str(model_file),output=str(tmp_path/'bad.obj'),case_metadata=str(casefile),
+                       sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg)==2 and not Path(cfg.output).exists()
 
 
@@ -179,7 +179,7 @@ def test_tissue_comparison_retains_same_age_audit(model_file,marker_file,tmp_pat
     casefile=tmp_path/'case.json'
     casefile.write_text(json.dumps({KEY:estimate(reviewed=True)}))
     cfg=PipelineConfig(input=str(marker_file),npz=str(model_file),output=str(tmp_path/'face.obj'),
-        case_metadata=str(casefile),tissue_table=str(tmp_path/'table.json'),regularization='30',
+        case_metadata=str(casefile),tissue_table=str(tmp_path/'table.json'),sigma_n_mm=1., sigma_t_mm=1.,
         tissue_labels=['P0'],tissue_axis='existing')
     assert run_pipeline(cfg)==0
     expected=json.loads(Path(cfg.output_json).read_text())['marker_metadata']['age_context']

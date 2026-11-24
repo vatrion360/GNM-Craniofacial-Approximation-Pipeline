@@ -177,7 +177,7 @@ def test_frame_metadata_does_not_change_fit(marker_file, model_file, tmp_path, c
     extra = tmp_path/'frame.csv'; extra.write_text(''.join(lines))
     results = []
     for name, source in [('base', marker_file), ('frame', extra)]:
-        config = PipelineConfig(input=str(source), npz=str(model_file), output=str(tmp_path/f'{name}.obj'), regularization='30')
+        config = PipelineConfig(input=str(source), npz=str(model_file), output=str(tmp_path/f'{name}.obj'), sigma_n_mm=1., sigma_t_mm=1.)
         assert run_pipeline(config) == 0
         results.append(config)
     for field in ('output', 'output_statistical', 'output_error_mesh'):

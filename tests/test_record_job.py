@@ -14,7 +14,7 @@ from cranio.record_job import prepare_request, start_record, read_result
 
 @pytest.fixture
 def request_data(tmp_path, model_file, marker_file):
-    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), regularization='30',
+    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), sigma_n_mm=1., sigma_t_mm=1.,
                          output=str(tmp_path/'caz șță & literal'/'face.obj'))
     assert run_pipeline(cfg) == 0
     return prepare_request(cfg.output_json)

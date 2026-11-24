@@ -148,7 +148,7 @@ def test_stage_and_case_bound_to_real_pipeline_report(tmp_path,model_file):
     model=GNMBackend(str(model_file)).load()
     rows=[dict(label=f'P{i}',vertex=i,placed=1,weight=1,x=x,y=y,z=z) for i,(x,y,z) in enumerate(model.mu[:7])]
     write_marker_csv_v3(csvfile,rows,dict(case_id='S01'))
-    cfg=PipelineConfig(input=str(csvfile),npz=str(model_file),output=str(p/'offline.obj'),regularization='20')
+    cfg=PipelineConfig(input=str(csvfile),npz=str(model_file),output=str(p/'offline.obj'),sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg)==0
     edit(root/'study.json',lambda d:d['runs']['live_A'].update(stage='offline_final'))
     edit(p/'case.json',lambda d:d['runs']['live_A'].update(mesh='offline.obj',fit_report=Path(cfg.output_json).name))

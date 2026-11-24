@@ -2,16 +2,17 @@
   "mean_model": [
     "--input",
     "../synthetic_markers.csv",
-    "--regularization",
-    "20"
+    "--sigma-n-mm",
+    "1",
+    "--sigma-t-mm",
+    "1"
   ],
   "sparse_offset": [
     "--input",
     "sparse_offset.csv",
-    "--regularization",
-    "adaptive",
-    "--local-correction",
-    "--max-iter",
-    "150"
+    "--sigma-n-mm",
+    "1",
+    "--sigma-t-mm",
+    "1"
   ]
 }

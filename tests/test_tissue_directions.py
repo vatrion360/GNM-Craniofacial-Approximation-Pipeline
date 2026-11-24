@@ -147,7 +147,7 @@ def pipeline_case(tmp_path, model_file, marker_file):
     bone = targets[0].xyz-np.array([0.,0.,2.])
     save_manifest(directions_path, load_table(table_path), ['P0'], [bone], [[0.,1.,0.]], ['vertical'])
     return PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'face.obj'),
-        tissue_table=str(table_path), tissue_labels=['P0'], tissue_axis='source', tissue_directions=str(directions_path), regularization='30')
+        tissue_table=str(table_path), tissue_labels=['P0'], tissue_axis='source', tissue_directions=str(directions_path), sigma_n_mm=1., sigma_t_mm=1.)
 
 
 def test_cli_pipeline_records_directions_and_preserves_csv(pipeline_case):
@@ -155,7 +155,7 @@ def test_cli_pipeline_records_directions_and_preserves_csv(pipeline_case):
     original = Path(cfg.input).read_bytes()
     parsed = parse_args(['--input', cfg.input, '--npz', cfg.npz, '--output', cfg.output,
         '--tissue-table',cfg.tissue_table, '--tissue-labels','P0','--tissue-axis','source',
-        '--tissue-directions',cfg.tissue_directions,'--regularization','30'])
+        '--tissue-directions',cfg.tissue_directions,'--sigma-n-mm', '1', '--sigma-t-mm', '1'])
     assert run_pipeline(parsed) == 0
     report = json.loads(Path(parsed.output_json).read_text())
     record = report['marker_metadata']['tissue_application']
@@ -197,13 +197,13 @@ def test_protocol_freezes_policy_but_directions_are_case_input(pipeline_case):
 
 def test_direction_change_during_fit_aborts_before_outputs(pipeline_case, monkeypatch):
     import cranio.pipeline as pipeline
-    original = pipeline.fit_identity
+    original = pipeline.solve
     def changed(*args, **kwargs):
         result = original(*args, **kwargs)
         path = Path(pipeline_case.tissue_directions)
         path.write_text(path.read_text()+'\n')
         return result
-    monkeypatch.setattr(pipeline, 'fit_identity', changed)
+    monkeypatch.setattr(pipeline, 'solve', changed)
     assert run_pipeline(pipeline_case) == 2
     assert not Path(pipeline_case.output).exists()
 
@@ -222,6 +222,21 @@ def test_template_copies_anchors_but_never_infers_axes(pipeline_case, tmp_path):
     before=Path(cfg.input).read_bytes()
     assert main(['--input',cfg.input,'--table',cfg.tissue_table,'--labels','P0','--output',cfg.input,'--overwrite']) == 2
     assert Path(cfg.input).read_bytes() == before
+
+
+def test_template_accepts_v4_markers(pipeline_case, tmp_path):
+    from cranio.io_csv import write_marker_csv_v4
+    from cranio.tissue_directions import make_template
+    cfg = pipeline_case
+    targets, _, metadata = read_marker_csv(cfg.input, {}, {})
+    rows = [dict(label=t.label, vertex=t.vertex, placed=1, x=t.xyz[0], y=t.xyz[1], z=t.xyz[2],
+        bone_x=t.xyz[0], bone_y=t.xyz[1], bone_z=t.xyz[2]-2, tissue_depth_mm=2, weight=t.weight,
+        tissue_source='synthetic source', sigma_n_mm=1, sigma_t_mm=1, constraint='FULL') for t in targets]
+    v4 = tmp_path/'markers_v4.csv'
+    write_marker_csv_v4(v4, rows, {k: v for k, v in metadata.items()
+                                   if k in ('model_sha256', 'synthetic')})
+    template = make_template(v4, load_table(cfg.tissue_table), ['P0'])
+    assert template['landmarks']['P0']['bone_xyz_mm'] == load_directions(cfg.tissue_directions).document['landmarks']['P0']['bone_xyz_mm']
 
 
 @pytest.mark.parametrize('change', ['duplicate_key', 'bad_units', 'bool_version', 'bad_hash', 'unknown_field'])

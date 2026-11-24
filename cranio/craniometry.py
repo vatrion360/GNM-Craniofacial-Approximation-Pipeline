@@ -126,6 +126,27 @@ def _sha(value):
     return isinstance(value, str) and len(value) == 64 and all(c in '0123456789abcdef' for c in value)
 
 
+def _sigma_entered(value, name):
+    """False when a chord sigma is not entered (missing, None or 0); otherwise it must be finite and positive."""
+    if value is None:
+        return False
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value < 0:
+        raise ValueError(f'{name}: sigma_mm must be finite and positive, or 0 when not entered')
+    return value > 0
+
+
+def document_sha256(document):
+    """SHA-256 of the canonical JSON of a case document, without the derived `measurements`.
+
+    The marker CSV records it as `fit_settings.craniometry_sha256`, so the CLI can tell when it
+    fits with a different document than the one exported with the markers.
+    """
+    import hashlib
+    data = json.dumps({key: value for key, value in document.items() if key != 'measurements'},
+                      ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+    return hashlib.sha256(data.encode('utf-8')).hexdigest()
+
+
 def validate_document(document):
     """Return canonical point/binding dictionaries; reject ambiguity and nonfinite data."""
     if not isinstance(document, dict) or type(document.get('schema_version')) is not int or document.get('schema_version') != 1:
@@ -153,6 +174,7 @@ def validate_document(document):
         if not isinstance(row, dict):
             raise ValueError('Invalid craniometry donor_distances row')
         _bool(row.get('sigma_confirmed', False), f"{row.get('name', 'donor distance')} sigma_confirmed")
+        _sigma_entered(row.get('sigma_mm'), row.get('name', 'donor distance'))
     for code, point in points.items():
         if point.get('status') not in ('missing', 'observed', 'reconstructed', 'unspecified'):
             raise ValueError(f'{code}: invalid bone status')
@@ -185,10 +207,11 @@ def validate_document(document):
             raise ValueError(f'{key}: skull-base measurements have no supported skin correspondence')
         if binding.get('target_mode') not in ('skin_markers', 'reviewed_prediction'):
             raise ValueError(f'{key}: invalid skin target mode')
-        for name in ('sigma_mm', 'influence'):
-            value = binding.get(name)
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
-                raise ValueError(f'{key}: {name} must be finite and positive')
+        # A sigma not entered (missing, None or 0) is valid here; resolve_chords skips that chord.
+        _sigma_entered(binding.get('sigma_mm'), key)
+        value = binding.get('influence')
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
+            raise ValueError(f'{key}: influence must be finite and positive')
         if binding['target_mode'] == 'reviewed_prediction':
             value = binding.get('target_mm')
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
@@ -203,7 +226,7 @@ def control_protocol(document):
     """Freeze control choices/tolerances/methods, excluding case-specific observations."""
     _, bindings = validate_document(document)
     fields = ('measurement', 'marker_a', 'marker_b', 'target_mode', 'sigma_mm', 'influence', 'method')
-    policy = dict(protocol=PROTOCOL, bindings=[{name: row[name] for name in fields}
+    policy = dict(protocol=PROTOCOL, bindings=[{name: row.get(name) for name in fields}
         for key, row in sorted(bindings.items()) if row.get('enabled', False)])
     if document.get('statistical_distances'):
         policy['statistical_distances'] = [{key: row[key] for key in ('codes', 'vertices', 'offset_mm', 'sigma_mm')}
@@ -349,7 +372,7 @@ def resolve_controls(document, labels, vertices, skin_targets, records, bone_pos
 
 def _sigma_skip(row):
     sigma = row.get('sigma_mm')
-    if isinstance(sigma, bool) or not isinstance(sigma, (int, float)) or not np.isfinite(sigma) or sigma <= 0:
+    if not _sigma_entered(sigma, row.get('name') or row.get('measurement') or 'chord'):
         return CHORD_SIGMA_SKIP
     if sigma == LEGACY_CHORD_SIGMA_MM and row.get('sigma_confirmed') is not True:
         return CHORD_SIGMA_UNCONFIRMED

@@ -34,7 +34,7 @@ def case(tmp_path, model_file):
     rows=[dict(label='P'+str(i), vertex=i, placed=1, weight=1, x=x, y=y, z=z) for i,(x,y,z) in enumerate(model.mu[:7])]
     write_marker_csv_v3(marker, rows, dict(case_id='synthetic', bone_sources=[dict(id='frag',geometry_sha256=SHA,
                                                                                  anatomy='MIXED')]))
-    cfg=PipelineConfig(input=str(marker),npz=str(model_file),output=str(tmp_path/'fit.obj'),regularization='20')
+    cfg=PipelineConfig(input=str(marker),npz=str(model_file),output=str(tmp_path/'fit.obj'),sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg)==0
     report=Path(cfg.output_json); sites=tmp_path/'sites.json'; out=tmp_path/'result.json'
     assert d.main(['template','--report',str(report),'--output',str(sites)])==0

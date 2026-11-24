@@ -22,7 +22,7 @@ def read(path):
 
 @pytest.fixture
 def case(tmp_path, model_file, marker_file):
-    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'fit'/'face.obj'), regularization='30')
+    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'fit'/'face.obj'), sigma_n_mm=1., sigma_t_mm=1.)
     assert run_pipeline(cfg) == 0
     report = read(cfg.output_json)
     xyz = dict(po_R=[50, 0, 0], po_L=[-50, 0, 0], or_L=[-25, 60, 0],
