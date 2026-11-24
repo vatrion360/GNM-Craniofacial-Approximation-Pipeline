@@ -69,7 +69,13 @@ def apply_target(item):
 
 
 def _follow_entered_depth(item):
-    """Move the target to the entered depth: chosen direction first, else the current marker axis."""
+    """Move the target to the entered depth: chosen direction first, else the current marker axis.
+
+    An entered depth is the user's own from now on: removing it later must not show it
+    as an old automatic default again (legacy_default_depth).
+    """
+    if item.is_property_set('wf_depth') and item.legacy_default_depth:
+        item.legacy_default_depth = False
     if apply_target(item) or not item.is_property_set('wf_depth'):
         return
     if item.tissue_depth_mm != item.wf_depth:
@@ -80,8 +86,9 @@ def _follow_entered_depth(item):
 def set_entered_depth(item, value: float) -> None:
     """The one writer of a depth besides editing wf_depth directly.
 
-    Setting wf_depth makes the value entered (0.0 included); the skin target then
-    follows it through apply_target, or along the current axis without a direction.
+    Setting wf_depth makes the value entered (0.0 included) and clears legacy_default_depth;
+    the skin target then follows it through apply_target, or along the current axis
+    without a direction.
     """
     global _batch
     previous, _batch = _batch, True
@@ -92,8 +99,11 @@ def set_entered_depth(item, value: float) -> None:
     _follow_entered_depth(item)
 
 
-def restore_depth(item, entered, depth_mm):
-    """Rollback only: put back a previous depth state exactly, without moving any object."""
+def restore_depth(item, entered, depth_mm, legacy_default=None):
+    """Rollback only: put back a previous depth state exactly, without moving any object.
+
+    legacy_default is the saved legacy_default_depth, which set_entered_depth clears.
+    """
     global _batch
     previous, _batch = _batch, True
     batch, addon._MARKER_DEPTH_BATCH = addon._MARKER_DEPTH_BATCH, True
@@ -103,6 +113,8 @@ def restore_depth(item, entered, depth_mm):
         else:
             item.wf_depth = entered
         item.tissue_depth_mm = depth_mm
+        if legacy_default is not None:
+            item.legacy_default_depth = legacy_default
     finally:
         _batch = previous
         addon._MARKER_DEPTH_BATCH = batch
@@ -426,16 +438,18 @@ def import_bone_points(context, path):
     """Recreate bone placements from a v3 marker CSV; every depth in the file is kept.
 
     Bone points come from the placed rows and from `unused_bones_mm` (placed without
-    depth). A placed row's depth follows B1 (spec 5.4c): it is entered, whatever its
-    source, unless the source is an automatic legacy one that `confirmed_legacy_depths`
-    does not list; that value and source are kept as an unconfirmed legacy value. A
-    bone-only row listed in `legacy_depths` returns as the same unconfirmed legacy value.
-    Directions and reviews are entered again (or via the values CSV). All rows are
-    checked before the scene changes; existing placements are never replaced.
+    depth). A placed row's depth follows B1 (spec 5.4c): it is entered when its source
+    is documented, or when `confirmed_legacy_depths` lists it. Otherwise it is never
+    entered automatically: an automatic legacy source, or no source ('' / 'unspecified')
+    with a value above 0, is kept as an unconfirmed legacy value; no source with 0.0 mm
+    is not entered (final review C1). A bone-only row listed in `legacy_depths` returns
+    as the same unconfirmed legacy value. Directions and reviews are entered again (or
+    via the values CSV). All rows are checked before the scene changes; existing
+    placements are never replaced.
     """
     from .blender_catalog_migration import ensure_current
-    from .catalog import canonical_label, canonicalize_keys
-    from .io_csv import read_marker_csv
+    from .catalog import auto_depth_source, canonical_label, canonicalize_keys, placeholder_source
+    from .io_csv import confirmed_legacy_labels, read_marker_csv
     from .validation import finite_array
     scene = context.scene
     if not addon._is_mm_scene(scene):
@@ -454,10 +468,7 @@ def import_bone_points(context, path):
             raise ValueError(f'{label}: listed as placed and as unused')
         record = meta['marker_records'][label]
         points[label] = (np.asarray(bone, dtype=float), record, None)
-    confirmed = meta.get('confirmed_legacy_depths') or []
-    if not isinstance(confirmed, list) or not all(isinstance(label, str) for label in confirmed):
-        raise ValueError('confirmed_legacy_depths must list marker labels')
-    confirmed = {canonical_label(label) for label in confirmed}
+    confirmed = confirmed_legacy_labels(meta)
     stray = sorted(label for label in confirmed if points.get(label, (None, None, None))[1] is None)
     if stray:
         raise ValueError('Confirmed legacy depths without a placed row: ' + ', '.join(stray))
@@ -519,12 +530,16 @@ def import_bone_points(context, path):
                     item.tissue_depth_mm = depth
                     if source:
                         item.tissue_source = source
+                    if label not in confirmed and placeholder_source(source) and depth > 0:
+                        # A value without a source, as older code wrote it: unconfirmed legacy.
+                        item.legacy_default_depth = True
                 else:
                     # Still unconfirmed: never entered here; legacy_depth() reports it.
                     item.tissue_depth_mm, legacy_source = legacy[0], legacy[1]
                     if legacy_source:
                         item.tissue_source = legacy_source
-                    item.legacy_default_depth = legacy_source.strip() not in LEGACY_AUTO_DEPTH_SOURCES
+                    item.legacy_default_depth = not auto_depth_source(legacy_source) and (
+                        legacy[0] > 0 or not placeholder_source(legacy_source))
             finally:
                 addon._MARKER_DEPTH_BATCH = batch
         context.view_layer.update()
@@ -534,7 +549,7 @@ def import_bone_points(context, path):
             blender_marker_normals.set_direction(item, axis if axis is not None else
                                                  Vector(item.bone_empty.get('gnm_normal', (0, 0, 1))),
                                                  scene.gnm_settings.peg_thickness_mm)
-        if depth is not None and (source not in LEGACY_AUTO_DEPTH_SOURCES or label in confirmed):
+        if depth is not None and (label in confirmed or not (auto_depth_source(source) or placeholder_source(source))):
             set_entered_depth(item, depth)
         apply_target(item)
     addon._refresh_marker_objects(scene)
@@ -546,7 +561,8 @@ class GNM_OT_import_marker_csv(Operator):
     bl_idname = 'gnm.import_marker_csv'
     bl_label = 'Import marker bone points (v3 CSV)'
     bl_description = ('Place markers at the bone points of a v3 marker CSV. Depths return as entered, except '
-                      'automatic legacy depths never confirmed, which wait for confirmation in step 5. '
+                      'values an older version may have filled in (automatic legacy source, or no source) that '
+                      'the file does not record as confirmed: they wait for confirmation in step 5. '
                       'Existing placements are kept')
     bl_options = {'REGISTER', 'UNDO'}
     filepath: StringProperty(subtype='FILE_PATH')

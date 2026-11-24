@@ -1063,8 +1063,11 @@ class GNM_OT_session_report(Operator):
 
         lines.append("Tissue depths: no defaults; only depths entered by the operator are used in the fit.")
         lines.append("Tissue depth sources (operator-recorded; not independently verified):")
+        adapter = _core_module('blender_workflow')
         for marker in scene.gnm_markers:
-            depth = f"{marker.wf_depth:.2f} mm" if marker.is_property_set('wf_depth') else "not entered"
+            legacy = adapter.legacy_depth(marker)
+            depth = (f"{marker.wf_depth:.2f} mm" if marker.is_property_set('wf_depth') else
+                     "not entered" if legacy is None else f"legacy value, unconfirmed: {legacy:.2f} mm")
             lines.append(f"  {marker.label}: {depth}; source: {marker.tissue_source!r}")
         lines.append("")
 
@@ -1480,7 +1483,7 @@ class GNM_OT_audit_landmarks(Operator):
                  f"Unique model vertices: {result['unique_vertex_count']}"]
         lines.extend('ERROR: ' + entry for entry in result['errors'])
         lines.extend('REVIEW: ' + entry for entry in result['warnings'])
-        lines.append(f'Registry: {len(_MARKER_DATA.LANDMARK_ORDER)} distinct labels and model vertices. Nasospinale/Acanthion candidates are 1.5 mm apart; review their distinct bone definitions. Proximity alone is not duplication.')
+        lines.append(f'Registry: {len(_MARKER_DATA.LANDMARK_ORDER)} distinct labels and model vertices. Within 2 mm: Nasospinale/Acanthion (1.50 mm) and Midphiltrum/Subspinale (1.97 mm) candidates; review their distinct bone definitions. Proximity alone is not duplication.')
         text = bpy.data.texts.get('GNM_Landmark_Audit') or bpy.data.texts.new('GNM_Landmark_Audit')
         text.clear()
         text.write('\n'.join(lines))
@@ -3502,16 +3505,17 @@ def _export_markers(scene, path, *, workflow_state=None):
             "marker_count": len(scene.gnm_markers),
             "unused_bones_mm": unused_bones,
             "legacy_depths": legacy_depths,
-            # Automatic legacy depths the user confirmed (B1): entered again on import.
+            # Entered depths whose source alone would leave them unconfirmed (B1): an automatic
+            # legacy source, or no source. Entered again on import and fitted offline.
             "confirmed_legacy_depths": [item.label for item in scene.gnm_markers
                                         if item.is_placed and item.is_property_set('wf_depth')
-                                        and item.tissue_source.strip() in _CATALOG.LEGACY_AUTO_DEPTH_SOURCES],
+                                        and (_CATALOG.auto_depth_source(item.tissue_source)
+                                             or _CATALOG.placeholder_source(item.tissue_source))],
             "marker_depth_adjustments": {item.label: _core_module('blender_marker_depths').history(item)
                                          for item in scene.gnm_markers if item.depth_adjustment_history != '[]'},
             "marker_orientation": {item.label: _core_module('blender_marker_normals').export_record(item)
                                    for item in scene.gnm_markers if item.is_placed},
             "mapping_revision": _VERTEX_DATA.MAPPING_REVISION,
-            "tissue_reference": _core_module('paper_reference').reference_metadata(),
             "cranial_modification": scene.gnm_settings.cranial_modification,
             "case_notes": scene.gnm_settings.case_notes,
             "plane_marker_labels": [item.label for item in _plane_markers(scene)],

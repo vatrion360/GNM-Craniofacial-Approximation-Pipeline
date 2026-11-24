@@ -41,6 +41,11 @@ DEPTH_NEVER_WRITTEN = 'Gonion_Dr'     # row added through the API: source typed,
 SOURCE_NEVER_WRITTEN = 'Infraorbitale_Dr'  # row added through the API: depth typed, source never written
 API_ROWS = (NEVER_WRITTEN, DEPTH_NEVER_WRITTEN, SOURCE_NEVER_WRITTEN)
 B1_PLACED = (AUTO_TABLE2, AUTO_LEGACY, TYPED, EMPTY_SOURCE, GUIDED, *API_ROWS)
+# Step 4 rows the craniometry panel created (copy_bone_marker: 0.0 mm, 'unspecified'), by craniometry code.
+CRANIOMETRY_PLACEHOLDER = 'Nasospinale_BazaNas'  # left as copied
+CRANIOMETRY_TYPED = 'Glabella'                   # copied, then a depth typed; the source left as copied
+CRANIOMETRY_COPIES = ((CRANIOMETRY_PLACEHOLDER, 'ns'), (CRANIOMETRY_TYPED, 'g'))
+CRANIOMETRY_TYPED_DEPTH = 3.0
 RECEIPTS = (TYPED, GUIDED, AUTO_TABLE2)  # reviewed with the old checkbox setter
 STALE_RECEIPT = EMPTY_SOURCE             # reviewed, then its vertex changed: invalid in the old file
 TYPED_DEPTH, TYPED_SOURCE = 4.0, 'CT manual'
@@ -183,6 +188,18 @@ def build_b1_scene(addon):
                                           sigma_t=1., source='Fixture guided value', note='')})
     markers[DEPTH_NEVER_WRITTEN].tissue_source = DEPTH_NEVER_WRITTEN_SOURCE
     markers[SOURCE_NEVER_WRITTEN].tissue_depth_mm = SOURCE_NEVER_WRITTEN_DEPTH
+    # The craniometry copy creates a step 4 row only when the list lacks it (a smaller
+    # marker set): remove the row, then let the old panel code copy the bone point.
+    craniometry = addon._core_module('blender_craniometry')
+    craniometry.initialize(scene)
+    for i, (label, code) in enumerate(CRANIOMETRY_COPIES):
+        markers.remove(markers.find(label))
+        point = scene.gnm_cranial_points[code]
+        assert craniometry.counterpart(point) == label, (code, craniometry.counterpart(point))
+        warning = craniometry.place_reference(bpy.context, point, Vector((-10. + 10. * i, -30., 0.)), surface)
+        assert warning == '', warning
+        assert markers[label].tissue_depth_mm == 0. and markers[label].tissue_source == 'unspecified'
+    markers[CRANIOMETRY_TYPED].tissue_depth_mm = CRANIOMETRY_TYPED_DEPTH  # the old update moves the target
     for label in (*RECEIPTS, STALE_RECEIPT):
         markers[label].mapping_reviewed = True
     stale = markers[STALE_RECEIPT]
@@ -217,9 +234,14 @@ def read_scene(addon, scene):
             objects={attr: getattr(item, attr).name if getattr(item, attr) else None
                      for attr in ('bone_empty', 'target_empty', 'peg_object')},
             bone_mm=_location(item.bone_empty), target_mm=_location(item.target_empty)))
+    # Marker labels the craniometry stores hold (step 4 links, skin-distance endpoints).
+    cranial_labels = [getattr(point, name) for point in scene.gnm_cranial_points
+                      for name in ('linked_marker', 'copied_marker')]
+    cranial_labels += [getattr(row, name) for row in scene.gnm_cranial_bindings for name in ('marker_a', 'marker_b')]
     return dict(tissue_table=scene.gnm_settings.tissue_table, case_id=scene.gnm_settings.case_id,
                 verified_vertices=json.loads(scene.workflow.verified_vertices or '{}'),
                 ghosts=sorted(obj.name for obj in scene.objects if obj.name.startswith(addon.GNM_GHOST_PREFIX)),
+                cranial_labels=[label for label in cranial_labels if label],
                 markers=markers)
 
 
@@ -281,6 +303,13 @@ def main():
         assert all(b1[label]['mapping_reviewed'] for label in RECEIPTS)
         assert b1[AUTO_TABLE2]['tissue_source'] == addon._core_module('paper_reference').TISSUE_SOURCE
         assert b1[AUTO_LEGACY]['tissue_source'] == 'legacy-unvalidated'
+        for label, _ in CRANIOMETRY_COPIES:
+            row = b1[label]
+            assert row['placed'] and row['depth_written'] and row['source_written'] and row['wf_depth'] is None, row
+            assert row['tissue_source'] == 'unspecified', row
+        assert b1[CRANIOMETRY_PLACEHOLDER]['tissue_depth_mm'] == 0.
+        assert b1[CRANIOMETRY_TYPED]['tissue_depth_mm'] == CRANIOMETRY_TYPED_DEPTH
+        assert CRANIOMETRY_PLACEHOLDER in scenes[B1_SCENE]['cranial_labels']
         for row in b1.values():
             if row['placed']:
                 offset = np.subtract(row['target_mm'], row['bone_mm'])
@@ -291,7 +320,8 @@ def main():
             model_path=model_path,
             roles=dict(auto_table2=AUTO_TABLE2, auto_legacy=AUTO_LEGACY, typed=TYPED, empty_source=EMPTY_SOURCE,
                        guided=GUIDED, never_written=NEVER_WRITTEN, depth_never_written=DEPTH_NEVER_WRITTEN,
-                       source_never_written=SOURCE_NEVER_WRITTEN, receipts=list(RECEIPTS),
+                       source_never_written=SOURCE_NEVER_WRITTEN, craniometry_placeholder=CRANIOMETRY_PLACEHOLDER,
+                       craniometry_typed=CRANIOMETRY_TYPED, receipts=list(RECEIPTS),
                        stale_receipt=STALE_RECEIPT, reviewed_sites=list(REVIEWED_SITES),
                        reviewed_map_label=REVIEWED_MAP_LABEL),
             files={blend.name: REVIEWED_SCENE, copy.name: B1_SCENE},

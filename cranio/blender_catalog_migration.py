@@ -12,7 +12,7 @@ import bpy
 
 from . import blender_workflow as adapter, workflow
 from .backend.gnm_backend import OFFICIAL_V3_SHA256
-from .catalog import REVISION, canonical_label
+from .catalog import REVISION, canonical_label, placeholder_source
 from .mapping import correspondence_key
 
 # Scenes written by catalog-aware code carry this stamp. Only an unstamped scene can
@@ -57,12 +57,26 @@ class _Journal:
         setattr(owner, name, value)
 
     def undo(self):
+        """Restore every entry, newest first; one that fails does not stop the others.
+
+        Returns the failures. The caller re-raises the error that started the rollback.
+        """
+        failures = []
         for owner, name, value in reversed(self._entries):
             try:
                 setattr(owner, name, value)
-            except _UNREADABLE as exc:
-                print(f'GNM catalog migration: could not restore {name!r}: {exc}')
+            except Exception as exc:  # keep restoring the rest
+                failures.append(f'could not restore {name!r}: {type(exc).__name__}: {exc}')
+                print(f'GNM catalog migration: {failures[-1]}')
         self._entries.clear()
+        return failures
+
+
+class _DryRun:
+    """A journal that records nothing: counts what step 3 would rename."""
+
+    def set(self, owner, name, value):
+        pass
 
 
 def migrate_scene(scene) -> dict:
@@ -71,11 +85,15 @@ def migrate_scene(scene) -> dict:
     Retryable: a failure in steps 2 to 4 restores every label, key and digest, and the
     scene stays unstamped, so the next run (or the next open) starts again from step 1.
     Steps 5 and 6 only complete what an earlier run left; they are safe to repeat.
+    A stamped scene with nothing to rename skips steps 1 to 5 and their snapshots.
     """
     counts = dict(renamed=0, auto_entered=0, legacy_unconfirmed=0, digests_rewritten=0, tissue_table_reset=0)
     legacy = STAMP not in scene
+    if not legacy and not _needs_rename(scene):
+        counts['tissue_table_reset'] = _reset_tissue_table(scene)  # 6
+        return counts
     before = _review_state(scene)                                   # 1
-    journal, done = _Journal(), False
+    journal = _Journal()
     try:
         kept, objects = _rename_markers(scene, counts, journal)     # 2
 
@@ -83,10 +101,13 @@ def migrate_scene(scene) -> dict:
             return label if label in kept else canonical_label(label)
         counts['renamed'] += _rename_stores(scene, rename, objects, journal)  # 3
         counts['digests_rewritten'] = _rewrite_digests(scene, before, rename, journal)  # 4
-        done = True
-    finally:
-        if not done:
-            journal.undo()
+    except BaseException as exc:
+        # The original error is raised again; entries the rollback could not restore are noted on it.
+        failures = journal.undo()
+        if failures and hasattr(exc, 'add_note'):
+            for failure in failures:
+                exc.add_note('Rollback ' + failure)
+        raise
     if legacy:                                                      # 5 (B1)
         _restore_legacy_defaults(scene)
         for item in scene.gnm_markers:
@@ -94,13 +115,27 @@ def migrate_scene(scene) -> dict:
                 continue
             if adapter.legacy_depth(item) is not None:
                 counts['legacy_unconfirmed'] += 1
-            elif item.tissue_source.strip():
+            elif not placeholder_source(item.tissue_source):
                 adapter.set_entered_depth(item, item.tissue_depth_mm)
                 counts['auto_entered'] += 1
-            # An empty source stays "not entered" (Review focus 5); its value is kept.
+            # No source ('' or 'unspecified', as older code wrote placeholders) is never entered
+            # here: 0.0 mm stays "not entered"; a value above 0 is already unconfirmed legacy.
     counts['tissue_table_reset'] = _reset_tissue_table(scene)      # 6
     mark_current(scene)
     return counts
+
+
+def _needs_rename(scene):
+    """Whether steps 2 to 4 would change anything, found without a snapshot (M2)."""
+    labels = {item.label for item in scene.gnm_markers}
+    if any(canonical_label(label) != label and canonical_label(label) not in labels for label in labels):
+        return True
+    # Every old label left has its catalog ID beside it: step 2 keeps it unchanged.
+    kept = {label for label in labels if canonical_label(label) != label}
+
+    def rename(label):
+        return label if label in kept else canonical_label(label)
+    return bool(_rename_stores(scene, rename, {}, _DryRun()))
 
 
 def _state(scene):
@@ -352,8 +387,9 @@ def _restore_legacy_defaults(scene):
 
     A never-written depth was the automatic 5.0 mm default: it stays an unconfirmed
     legacy value whatever source was typed (legacy_default_depth), and is never
-    entered automatically. A never-written source was 'legacy-unvalidated'. An
-    explicitly empty source is a value: that marker stays not entered (Review focus 5).
+    entered automatically. A never-written source was 'legacy-unvalidated'. No source
+    ('' or 'unspecified') with a depth above 0 is unconfirmed legacy too (final review
+    C1: older code wrote such placeholders); with 0.0 mm it stays not entered.
     Written without moving any object: the saved target already sits at that depth.
     The depth is written last, so a run stopped halfway still sees it as never written.
     """
@@ -366,8 +402,8 @@ def _restore_legacy_defaults(scene):
             default_depth = not item.is_property_set('tissue_depth_mm')
             if not item.is_property_set('tissue_source'):
                 item.tissue_source = LEGACY_DEFAULT_SOURCE
-            elif default_depth and item.tissue_source.strip():
-                # The user's source is kept; only the depth is marked as the old default.
+            elif default_depth or (placeholder_source(item.tissue_source) and item.tissue_depth_mm > 0):
+                # The user's source is kept; only the depth is marked as unconfirmed legacy.
                 item.legacy_default_depth = True
             if default_depth:
                 item.tissue_depth_mm = LEGACY_DEFAULT_DEPTH_MM

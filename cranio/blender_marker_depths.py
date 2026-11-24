@@ -105,7 +105,7 @@ def _apply_changes(addon, context, selected, depth_for, audit_for, record_unchan
         planned.append(dict(item=item, value=value, direction=direction, history=records,
             old_depth=float(item.tissue_depth_mm), old_source=item.tissue_source,
             old_entered=float(item.wf_depth) if item.is_property_set('wf_depth') else None,
-            old_history=item.depth_adjustment_history,
+            old_legacy=item.legacy_default_depth, old_history=item.depth_adjustment_history,
             normal=list(item.bone_empty['gnm_normal']) if item.bone_empty and 'gnm_normal' in item.bone_empty else None,
             transforms=[(o, o.matrix_world.copy(), o.rotation_mode) for o in objects]))
     if not planned:
@@ -131,7 +131,7 @@ def _apply_changes(addon, context, selected, depth_for, audit_for, record_unchan
         # calls the geometry adapter explicitly so failures can roll back.
         for row in planned:
             item = row['item']
-            adapter.restore_depth(item, row['old_entered'], row['old_depth'])
+            adapter.restore_depth(item, row['old_entered'], row['old_depth'], row['old_legacy'])
             item.tissue_source = row['old_source']
             item.depth_adjustment_history = row['old_history']
             for obj, matrix, rotation_mode in row['transforms']:

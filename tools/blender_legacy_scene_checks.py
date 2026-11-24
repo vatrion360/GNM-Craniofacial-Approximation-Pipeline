@@ -57,11 +57,16 @@ def check_counts(addon, manifest, calls, tag):
         renamed = sum(canonical(label) != label for label in _rows(manifest, name))
         stored = manifest['scenes'][name]['verified_vertices']
         renamed += sum(canonical(label) != label for label in stored)  # the case's reviewed map
+        # Craniometry step 4 links and skin-distance endpoints.
+        renamed += sum(canonical(label) != label for label in manifest['scenes'][name]['cranial_labels'])
         assert counts[name]['renamed'] == renamed, (name, counts[name], renamed)
         assert counts[name]['tissue_table_reset'] == 1, (name, counts[name])
-    assert counts[B1_SCENE]['auto_entered'] == 1, counts  # the typed source
-    # Table 2, inherited, never written, depth never written, source never written.
-    assert counts[B1_SCENE]['legacy_unconfirmed'] == 5, counts
+    # The typed source only: the craniometry placeholders have no source (final review C1).
+    assert counts[B1_SCENE]['auto_entered'] == 1, counts
+    # Table 2, inherited, never written, depth never written, source never written, and the
+    # values without a source: the depth left when the user cleared the source, and the depth
+    # typed on a craniometry copy.
+    assert counts[B1_SCENE]['legacy_unconfirmed'] == 7, counts
     assert counts[B1_SCENE]['digests_rewritten'] == 0, counts
     # Diagnostic, acceptance, second review and export key, all valid in the old file.
     assert counts[REVIEWED_SCENE]['digests_rewritten'] == 4, counts
@@ -130,7 +135,10 @@ def check_values(addon, manifest, tag):
 
 
 def check_b1(addon, manifest, tag):
-    """Automatic and never-written depths wait for confirmation; typed and guided ones are entered."""
+    """Automatic, never-written and source-less depths wait for confirmation; typed and guided ones are entered.
+
+    A row with no source and 0.0 mm (the craniometry copy's placeholder) is simply not entered.
+    """
     adapter = addon._core_module('blender_workflow')
     catalog = addon._core_module('catalog')
     scene, rows, roles = bpy.data.scenes[B1_SCENE], _rows(manifest, B1_SCENE), manifest['roles']
@@ -144,7 +152,10 @@ def check_b1(addon, manifest, tag):
     legacy = dict(auto_table2=rows[roles['auto_table2']]['tissue_depth_mm'],
                   auto_legacy=rows[roles['auto_legacy']]['tissue_depth_mm'],
                   never_written=5., depth_never_written=5.,
-                  source_never_written=rows[roles['source_never_written']]['tissue_depth_mm'])
+                  source_never_written=rows[roles['source_never_written']]['tissue_depth_mm'],
+                  empty_source=rows[roles['empty_source']]['tissue_depth_mm'],
+                  craniometry_typed=rows[roles['craniometry_typed']]['tissue_depth_mm'])
+    assert legacy['empty_source'] > 0 and legacy['craniometry_typed'] == 3., legacy
     for role, depth in legacy.items():
         marker = item(role)
         assert not marker.is_property_set('wf_depth'), role
@@ -160,10 +171,17 @@ def check_b1(addon, manifest, tag):
     typed = item('typed')
     assert typed.is_property_set('wf_depth') and typed.wf_depth == 4. and typed.tissue_source == 'CT manual'
     assert adapter.legacy_depth(typed) is None and typed.label in fit
-    empty = item('empty_source')
-    assert not empty.is_property_set('wf_depth') and adapter.legacy_depth(empty) is None
-    assert empty.tissue_source == '' and empty.label not in fit
-    assert adapter.marker_status(empty, adapter.marker_state(scene, empty)) == 'Depth not entered'
+    # No source and a value above 0: unconfirmed legacy, the source kept as it was.
+    empty, copied = item('empty_source'), item('craniometry_typed')
+    assert empty.tissue_source == '' and empty.legacy_default_depth
+    assert copied.label == 'Glabella' and copied.tissue_source == 'unspecified' and copied.legacy_default_depth
+    # The craniometry copy's placeholder (0.0 mm, 'unspecified') is not entered and not legacy.
+    placeholder = item('craniometry_placeholder')
+    assert placeholder.label == 'Nasospinale' and not placeholder.is_property_set('wf_depth')
+    assert adapter.legacy_depth(placeholder) is None and not placeholder.legacy_default_depth
+    assert placeholder.tissue_depth_mm == 0. and placeholder.tissue_source == 'unspecified'
+    assert placeholder.label not in fit
+    assert adapter.marker_status(placeholder, adapter.marker_state(scene, placeholder)) == 'Depth not entered'
     guided = item('guided')
     assert guided.wf_depth == 6.5 and guided.tissue_depth_mm == 6.5 and adapter.legacy_depth(guided) is None
     assert fit == {'Zygion_Right', 'Ectoconchion_Right'}, fit
@@ -288,7 +306,7 @@ def check_confirm_all(addon, manifest):
     _evaluate(scene)
     legacy = {m.label: (m.tissue_depth_mm, m.tissue_source, _location(m.target_empty))
               for m in scene.gnm_markers if adapter.legacy_depth(m) is not None}
-    assert len(legacy) == 5, legacy
+    assert len(legacy) == 7, legacy
     assert bpy.ops.gnm.confirm_all_legacy_depths() == {'FINISHED'}
     bpy.context.view_layer.update()
     for label, (depth, source, target) in legacy.items():
@@ -297,8 +315,8 @@ def check_confirm_all(addon, manifest):
         assert item.tissue_depth_mm == depth and item.tissue_source == source, label
         assert adapter.legacy_depth(item) is None and _location(item.target_empty) == target, label
     placed = {catalog.canonical_label(row['label']) for row in manifest['scenes'][B1_SCENE]['markers'] if row['placed']}
-    empty = catalog.canonical_label(manifest['roles']['empty_source'])
-    assert _fit_labels(addon, scene) == placed - {empty}, _fit_labels(addon, scene)
+    placeholder = catalog.canonical_label(manifest['roles']['craniometry_placeholder'])
+    assert _fit_labels(addon, scene) == placed - {placeholder}, _fit_labels(addon, scene)
     assert not any(adapter.legacy_depth(m) is not None for m in scene.gnm_markers)
     ran.append(('confirm_all', B1_SCENE))
 
