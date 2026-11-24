@@ -13,8 +13,12 @@ from .landmarks import BONE_REFERENCE_EXTENSIONS, FEATURE_REFERENCE_EXTENSIONS, 
 from . import donor_distances
 from .catalog import CATALOG
 from .mapping import GNM_V3_VERTEX_COUNT
+from .solver import Chord
 
 ANCHOR_LIMIT_MM = 1.0
+LEGACY_CHORD_SIGMA_MM = 2.0
+CHORD_SIGMA_SKIP = 'chord sigma not entered'
+CHORD_SIGMA_UNCONFIRMED = 'chord sigma not confirmed (legacy 2 mm default)'
 
 PROTOCOL = 'table3-chords-v1'
 REFERENCE = 'https://doi.org/10.4995/var.2024.24796 (Table 3; definitions attributed to White et al. 2012)'
@@ -142,6 +146,13 @@ def validate_document(document):
             if (name not in registry and not (kind == 'points' and case_reference(name))) or name in output:
                 raise ValueError(f'Unknown or duplicate craniometry {key}: {name}')
             output[name] = dict(row, **{key: name})
+    donors = document.get('donor_distances', [])
+    if not isinstance(donors, list):
+        raise ValueError('Craniometry donor_distances must be a list')
+    for row in donors:
+        if not isinstance(row, dict):
+            raise ValueError('Invalid craniometry donor_distances row')
+        _bool(row.get('sigma_confirmed', False), f"{row.get('name', 'donor distance')} sigma_confirmed")
     for code, point in points.items():
         if point.get('status') not in ('missing', 'observed', 'reconstructed', 'unspecified'):
             raise ValueError(f'{code}: invalid bone status')
@@ -167,6 +178,7 @@ def validate_document(document):
     for key, binding in bindings.items():
         _bool(binding.get('enabled', False), f'{key} enabled')
         _bool(binding.get('mapping_reviewed', False), f'{key} mapping_reviewed')
+        _bool(binding.get('sigma_confirmed', False), f'{key} sigma_confirmed')
         if not binding.get('enabled', False):
             continue
         if not BY_KEY[key].skin_control_allowed:
@@ -333,6 +345,59 @@ def resolve_controls(document, labels, vertices, skin_targets, records, bone_pos
             sigma_mm=row['sigma_mm'], influence=1., target_mode='donor_vertices',
             method='Measured bone chord plus case length adjustment', bone_mm=length))
     return controls, skipped
+
+
+def _sigma_skip(row):
+    sigma = row.get('sigma_mm')
+    if isinstance(sigma, bool) or not isinstance(sigma, (int, float)) or not np.isfinite(sigma) or sigma <= 0:
+        return CHORD_SIGMA_SKIP
+    if sigma == LEGACY_CHORD_SIGMA_MM and row.get('sigma_confirmed') is not True:
+        return CHORD_SIGMA_UNCONFIRMED
+    return ''
+
+
+def resolve_chords(document, labels, vertices, skin_targets, records, bone_positions, model_sha256):
+    """The one authoritative chord set: enabled donor distances and reviewed bindings.
+
+    Returns ``(chords, skipped)``; ``skipped`` holds ``(name, reason)``. The
+    legacy ``statistical_distances`` list is not read. A binding whose target is
+    the skin-marker distance is refused: it would count the markers twice.
+    """
+    # Raw rows: a missing sigma must be a skip, which validate_document would reject.
+    enabled = {}
+    for row in document.get('bindings', []):
+        if row.get('enabled') is True:
+            key = ALIASES.get(row.get('measurement'), row.get('measurement'))
+            if row.get('target_mode') == 'skin_markers':
+                raise ValueError(f'{key}: the skin_markers target depends on the markers, '
+                                 'so the solver would count it twice; use a reviewed prediction')
+            enabled[key] = row
+    chords, skipped = [], []
+    usable = {}
+    for key, row in enabled.items():
+        if _sigma_skip(row) == CHORD_SIGMA_SKIP:
+            skipped.append((key, CHORD_SIGMA_SKIP))
+        else:
+            usable[key] = row
+    kept = dict(document, bindings=[row for row in document.get('bindings', [])
+                                    if row.get('enabled') is not True or row in usable.values()])
+    kept.pop('statistical_distances', None)
+    controls, _ = resolve_controls(kept, labels, vertices, skin_targets, records, bone_positions, model_sha256)
+    for control in controls:
+        reason = _sigma_skip(usable[control['measurement']])
+        if reason:
+            skipped.append((control['measurement'], reason))
+        else:
+            chords.append(Chord(control['measurement'], tuple(control['vertices']), control['target_mm'],
+                                control['sigma_mm'], control['influence']))
+    for row in document.get('donor_distances', []):
+        name = row['name']
+        reason = row.get('issue') or ('bone distance not measured' if row.get('bone_mm') is None else _sigma_skip(row))
+        if reason:
+            skipped.append((name, reason))
+        else:
+            chords.append(Chord(name, tuple(row['vertices']), row['bone_mm'] + row['offset_mm'], row['sigma_mm']))
+    return chords, skipped
 
 
 def control_residuals(controls, vertices_world):
