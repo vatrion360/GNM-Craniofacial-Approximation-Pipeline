@@ -1,18 +1,18 @@
 # Placement atlas (B2.1)
 
 In **GNM Scientific Markers**, select a list row and toggle **Placement atlas for
-selected marker**. This works with any of the three marker sets, without a GNM
+selected marker**. This works for any marker of the catalog, without a GNM
 model, a placed marker, or a reference mesh. The card follows the selected row;
 the adjustment checkboxes and **Include in fit** are independent of it.
 
-The atlas covers the 48 tissue-marker labels. It reuses the existing paraphrases
-for the 32 Table 2 positions and identifies their source and table row. The
-other 16 have no sourced definition in this catalogue; project placement notes
+The atlas covers the catalog markers (80 labels). It reuses the existing paraphrases
+for the 32 Table 2 positions and identifies their source and table row. Positions
+without a sourced definition in the catalog have none shown; project placement notes
 are shown separately when available. A missing caveat is not evidence of easy
 or repeatable placement. All definitions are marked **needs expert review**.
 The atlas does not certify a case marker, assign a depth or change a mapping.
 
-For example, the card distinguishes the Suborbitale inferior-rim site from the
+For example, the card distinguishes the Orbitale (former Suborbitale) inferior-rim site from the
 inherited Infraorbitale foramen site, and shows the source caveat for Midphiltrum.
 Right and left refer to the catalogue label; a view from a mesh axis does not
 establish anatomical orientation. Separate craniometry-only landmarks are not

@@ -207,7 +207,7 @@ follow reviewed sampled bone normals and are not replaced by selected-marker tab
 | `--tissue-labels LABEL ...` | Empty | Explicit authorization to replace these case depths/targets |
 | `--tissue-axis {existing,source}` | Unconfigured | Preserve current axes explicitly, or use reviewed world-frame source directions |
 | `--tissue-directions FILE` | None | Manifest required for source mode; normal, vertical or explicit in-sagittal-plane vectors; no inferred frame |
-| `--tissue-compare ID1,ID2,...` | None | Independent per-table fits, corresponding-vertex difference PLYs and summary; fresh output prefix required |
+| `--tissue-compare FILE1,FILE2,...` | None | Independent per-table fits, corresponding-vertex difference PLYs and summary; fresh output prefix required |
 
 ## Marker-error propagation
 

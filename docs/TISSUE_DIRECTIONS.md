@@ -2,8 +2,8 @@
 
 This optional mode applies **selected landmark** depths using explicit reviewed
 world-frame vectors. It does not infer source methods, automatically orient a
-skull, or assume Blender Z/GNM Y is anatomical vertical. Existing bundled tissue
-tables retain unknown measurement directions; source mode refuses those rows.
+skull, or assume Blender Z/GNM Y is anatomical vertical. Tables you supply
+may leave the measurement direction unknown (no table is bundled); source mode refuses those rows.
 No source definitions, anatomical thresholds or empirical values are supplied.
 
 ## Direction contract

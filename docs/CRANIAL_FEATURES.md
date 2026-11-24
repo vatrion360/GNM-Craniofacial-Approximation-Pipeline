@@ -11,9 +11,9 @@ The original reference initialization remains **22** rows; extended initializati
 remains **34**. **Add Feature Bone References** explicitly initializes **38** by
 adding `pr` (Prosthion), `pg` (Pogonion), `go_R` and `go_L`. These reuse bone-site
 text already in `paper_reference.py` (Table 2), still requiring case review.
-They associate with existing Prosthion_BuzaSup, Pogonion, Gonion_Dr and Gonion_St
-markers. They do not add tissue targets or guess GNM vertices. The original
-48 tissue sites and 14 chord definitions/skin controls are unchanged.
+They associate with existing `Prosthion`, `Pogonion`, `Gonion_Right` and `Gonion_Left`
+markers (old labels `Prosthion_BuzaSup`, `Gonion_Dr`, `Gonion_St` are aliases). They do not add tissue targets or guess GNM vertices. The existing
+catalog markers and 14 chord definitions/skin controls are unchanged.
 
 Place or link bone references using craniometry, then confirm definitions and
 positions. Registered source hashes and observed/reconstructed status remain

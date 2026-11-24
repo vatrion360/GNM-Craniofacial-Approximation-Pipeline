@@ -1,6 +1,6 @@
 # A4.1 — optional extended bone-reference catalogue
 
-The standard lists remain **48 skin/tissue markers, 22 bone references and 14
+The standard lists remain **the 80 catalog skin/tissue markers, 22 bone references and 14
 Table 3 chords**. In Blender, **Add Extended Bone References (+12)** explicitly
 extends the bone list to 34 positions. It adds no skin targets, tissue depths,
 GNM vertices, measurement constraints or automatic mirroring. The existing fit,
@@ -12,10 +12,10 @@ marker-count lambda and 14 measurement controls are unchanged.
 |---|---|---|
 | `ss` (alias `A`) | Subspinale | None configured |
 | `sm` (alias `B`) | Supramentale | `Supramentale` |
-| `id` | Infradentale | `Infradentale_BuzaInf` |
+| `id` | Infradentale | `Infradentale` (alias `Infradentale_BuzaInf`) |
 | `me` | Menton | `Menton`; not `Gnathion` |
 | `po_R`, `po_L` | Porion right/left | None configured; reference-frame only |
-| `or_R`, `or_L` | Orbitale, using the existing Suborbitale definition | `Suborbitale_Dr`, `Suborbitale_St`; not the infraorbital-foramen markers |
+| `or_R`, `or_L` | Orbitale, using the existing Orbitale (former Suborbitale) definition | `Orbitale_Right`, `Orbitale_Left`; not the infraorbital-foramen markers |
 | `co_R`, `co_L` | Condylion right/left | None configured |
 | `zm_R`, `zm_L` | Zygomaxillare right/left | None configured |
 
@@ -64,7 +64,7 @@ existing marker values stay in the original registry and case, not duplicated he
    Only the catalogued label is accepted for these new entries; other anatomy
    must be placed as a separate bone reference. Confirm the reference separately.
 
-For example, `or_R` can link `Suborbitale_Dr`, but not `Infraorbitale_Dr`.
+For example, `or_R` can link `Orbitale_Right`, but not `Infraorbitale_Right` (old labels `Suborbitale_Dr`, `Infraorbitale_Dr` are aliases).
 The linked skin marker may already participate in fitting under its own existing
 settings; the bone-reference row adds no extra fitting observation. Clearing the
 reference does not delete a borrowed skin marker's bone object.
