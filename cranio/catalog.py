@@ -13,6 +13,8 @@ REVISION = 'landmark-catalog-v1'
 LEGACY_TABLE2_SOURCE = ('Rangel-de Lazaro et al. 2026, Table 2 p.30; DOI:10.4995/var.2024.24796; '
                         'normal female; Southwestern Native American; Rhine 1983 via Taylor 2001')
 LEGACY_AUTO_DEPTH_SOURCES = frozenset({'legacy-unvalidated', LEGACY_TABLE2_SOURCE})
+# No source at all, as older code wrote it next to a placeholder depth (compared after strip/casefold).
+PLACEHOLDER_SOURCES = frozenset({'', 'unspecified'})
 
 SIDES = ('right', 'left', 'midline')
 ROLES = ('marker', 'bone_reference')
@@ -163,6 +165,25 @@ _ALIASES = {alias: lm.id for lm in CATALOG for alias in lm.aliases}
 def canonical_label(name):
     """Catalog ID for an ID or an old alias; anything else is returned unchanged."""
     return _ALIASES.get(name, name)
+
+
+def auto_depth_source(source):
+    """A source older versions wrote together with an automatic depth."""
+    return isinstance(source, str) and source.strip() in LEGACY_AUTO_DEPTH_SOURCES
+
+
+def placeholder_source(source):
+    """No source: missing, '' or 'unspecified' (spaces and case ignored)."""
+    return source is None or (isinstance(source, str) and source.strip().casefold() in PLACEHOLDER_SOURCES)
+
+
+def depth_needs_confirmation(source, depth_mm):
+    """B1 (spec 5.4c): a depth older code may have written, not the user; never entered automatically.
+
+    An automatic legacy source, or no source with a depth above 0.0 mm. No source with
+    0.0 mm (or no depth) is a placeholder, not a value.
+    """
+    return auto_depth_source(source) or (placeholder_source(source) and depth_mm is not None and depth_mm > 0)
 
 
 def canonicalize_keys(mapping):

@@ -219,6 +219,9 @@ def write_run_json(cfg, metadata, model_hash, targets, skipped, excluded_auto,
     }
     if not cfg.anomaly_policy:
         report['config'].pop('anomaly_policy')
+    if not cfg.accept_legacy_depths:
+        # Recorded only when used, so reports and baselines from before the option compare equal.
+        report['config'].pop('accept_legacy_depths')
     for row, weight in zip(report['landmarks'], fit_info.diagnostics['final_irls_weights']):
         row['baseline_final_irls_weight' if cfg.profile_constraint else 'final_irls_weight'] = weight
     with atomic_text(cfg.output_json) as stream:

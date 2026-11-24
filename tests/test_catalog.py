@@ -60,6 +60,18 @@ def test_legacy_depth_sources():
     assert C.LEGACY_AUTO_DEPTH_SOURCES == frozenset({'legacy-unvalidated', C.LEGACY_TABLE2_SOURCE})
 
 
+def test_depth_needs_confirmation():
+    """B1 with final-review C1: no source is never a confirmation; 0.0 mm without a source is a placeholder."""
+    for source in ('legacy-unvalidated', ' legacy-unvalidated ', C.LEGACY_TABLE2_SOURCE):
+        assert C.auto_depth_source(source) and not C.placeholder_source(source)
+        assert C.depth_needs_confirmation(source, 0.) and C.depth_needs_confirmation(source, None)
+    for source in (None, '', '  ', 'unspecified', ' Unspecified ', 'UNSPECIFIED'):
+        assert C.placeholder_source(source) and not C.auto_depth_source(source)
+        assert C.depth_needs_confirmation(source, 3.5)
+        assert not C.depth_needs_confirmation(source, 0.) and not C.depth_needs_confirmation(source, None)
+    assert not C.placeholder_source('CT manual') and not C.depth_needs_confirmation('CT manual', 5.)
+
+
 def test_mirror_and_sides():
     for lm in C.CATALOG:
         if lm.side == 'midline':

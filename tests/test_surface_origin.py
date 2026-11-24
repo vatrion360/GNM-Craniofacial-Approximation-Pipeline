@@ -44,7 +44,7 @@ def test_named_origins_survive_csv_fit_record_and_mc(tmp_path,model_file):
         factor=1 if kind=='original' else p[kind]['weight_factor']
         expected.append(.8*factor)
         rows.append(dict(label=k,vertex=i,placed=1,weight=expected[-1],x=xyz[0],y=xyz[1],z=xyz[2],
-            bone_x=bone[0],bone_y=bone[1],bone_z=bone[2],tissue_depth_mm=1,
+            bone_x=bone[0],bone_y=bone[1],bone_z=bone[2],tissue_depth_mm=1,tissue_source='Synthetic fixture',
             bone_source_id=kind,bone_source_geometry_sha256='c'*64,bone_status='observed' if kind=='original' else 'reconstructed'))
         plac[k]=dict(sigma_mm=.2,source='Synthetic baseline')
     csv=tmp_path/'markers.csv'
@@ -79,3 +79,42 @@ def test_named_origins_survive_csv_fit_record_and_mc(tmp_path,model_file):
     bad['face_origins']['P1']['origin']='original'
     with pytest.raises(ValueError,match='disagrees'):
         write_marker_csv_v3(tmp_path/'bad.csv',rows,bad)
+
+
+def test_origin_policy_csv_with_old_labels_reads_under_catalog_ids(tmp_path):
+    """Rows, receipts and pre-factor weights written under pre-catalog labels validate and come back keyed by ID."""
+    from cranio.catalog import BY_ID,canonical_label
+    p=policy()
+    old,kinds=['Orbita_Dr_Ext','Suborbitale_St','Zygion_Dr'],['original','mirrored','donor']
+    new=['Ectoconchion_Right','Orbitale_Left','Zygion_Right']
+    meta=dict(case_id='fixture',face_origin_policy=p,face_origins={},face_origin_base_weights={})
+    rows=[]
+    for i,(label,kind) in enumerate(zip(old,kinds)):
+        bone=[10.*i,0.,0.]
+        meta['face_origins'][label]=dict(origin=kind,polygon=i,point_mm=bone,source_id=kind,
+                                         geometry_sha256='c'*64,lineage_sha256='e'*64)
+        meta['face_origin_base_weights'][label]=.8
+        factor=1 if kind=='original' else p[kind]['weight_factor']
+        rows.append(dict(label=label,vertex=BY_ID[canonical_label(label)].gnm_vertex,placed=1,weight=.8*factor,
+            x=bone[0],y=bone[1]+5.,z=bone[2],bone_x=bone[0],bone_y=bone[1],bone_z=bone[2],tissue_depth_mm=5.,
+            tissue_source='Synthetic fixture',bone_source_id=kind,bone_source_geometry_sha256='c'*64,
+            bone_status='observed' if kind=='original' else 'reconstructed'))
+    path=tmp_path/'old-labels.csv'
+    write_marker_csv_v3(path,rows,meta)  # the writer validates the file through the reader
+    targets,_,m=read_marker_csv(path,{},{})
+    assert [t.label for t in targets]==new and [t.weight for t in targets]==[.8,.4,.2]
+    assert set(m['face_origins'])==set(m['face_origin_base_weights'])==set(m['marker_records'])==set(new)
+    for label,kind,source in zip(new,kinds,old):
+        record=m['marker_records'][label]
+        assert record['face_origin']==meta['face_origins'][source] and record['face_origin']['origin']==kind
+        assert record['weight_before_origin_factor']==.8
+    # Metadata keyed by catalog IDs validates the same old-label rows.
+    keyed=dict(meta,face_origins={canonical_label(k):v for k,v in meta['face_origins'].items()},
+               face_origin_base_weights={canonical_label(k):v for k,v in meta['face_origin_base_weights'].items()})
+    write_marker_csv_v3(tmp_path/'id-keys.csv',rows,keyed)
+    assert [t.label for t in read_marker_csv(tmp_path/'id-keys.csv',{},{})[0]]==new
+    # Two spellings of one landmark are refused, never merged.
+    both=copy.deepcopy(meta)
+    both['face_origin_base_weights']['Zygion_Right']=.8
+    with pytest.raises(ValueError,match='Duplicate landmark'):
+        write_marker_csv_v3(tmp_path/'both.csv',rows,both)

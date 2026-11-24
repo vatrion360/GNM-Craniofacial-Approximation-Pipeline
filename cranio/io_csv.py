@@ -202,6 +202,17 @@ def read_marker_csv(csv_path, index_to_label, label_to_vertex):
     return targets, skipped, metadata
 
 
+def confirmed_legacy_labels(metadata):
+    """Catalog IDs in `confirmed_legacy_depths`: depths the user entered or confirmed (B1).
+
+    Older exports may lack the key, or list old labels.
+    """
+    confirmed = metadata.get('confirmed_legacy_depths') or []
+    if not isinstance(confirmed, list) or not all(isinstance(label, str) for label in confirmed):
+        raise ValueError('confirmed_legacy_depths must list marker labels')
+    return {canonical_label(label) for label in confirmed}
+
+
 def write_marker_csv_v3(csv_path, rows, metadata=None):
     """Validate the serialized v3 interchange before atomically publishing it.
 

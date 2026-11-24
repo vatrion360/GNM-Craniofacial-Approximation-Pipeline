@@ -147,6 +147,12 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
         cfg.input, backend.index_to_label, label_to_vertex)
     if 'workflow' in _csv_meta:
         raise ValueError('Manual donor CSV requires the donor solver: python -m cranio.donor_fit')
+    # B1 (spec 5.4c), read before a tissue table may replace a depth: values older versions wrote.
+    from .catalog import depth_needs_confirmation
+    from .io_csv import confirmed_legacy_labels
+    legacy_labels = {label for label, record in _csv_meta.get('marker_records', {}).items()
+                     if depth_needs_confirmation(record.get('tissue_source'), record.get('tissue_depth_mm'))}
+    confirmed = confirmed_legacy_labels(_csv_meta)
     label_to_vertex = dict(label_to_vertex, **{target.label: target.vertex for target in targets})
     from .tissue_context import with_case_metadata
     _csv_meta = with_case_metadata(_csv_meta, cfg.case_metadata)
@@ -220,6 +226,23 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
         else:
             warnings_list.append('Tissue table selected only: no replacement labels; all case targets preserved')
     records = _csv_meta.get("marker_records", {})
+    # B1: a depth an older version wrote, not the user, is fitted only once confirmed
+    # (confirmed_legacy_depths) or explicitly accepted, as in Blender. A value the selected
+    # table replaced is no longer that depth.
+    replaced = set((_csv_meta.get('tissue_application') or {}).get('replaced_labels', ()))
+    legacy_rows = [t.label for t in targets if t.label in legacy_labels and t.label not in replaced]
+    if cfg.strict and legacy_rows:
+        raise ValueError('Strict preflight rejects depths that older versions filled in (automatic legacy source, '
+                         'or no source with a depth above 0): ' + ', '.join(legacy_rows))
+    unconfirmed = [label for label in legacy_rows if label not in confirmed]
+    if unconfirmed and cfg.accept_legacy_depths:
+        warnings_list.append('Unconfirmed legacy depths fitted (--accept-legacy-depths): ' + ', '.join(unconfirmed))
+    elif unconfirmed:
+        skipped.extend((label, 'unconfirmed legacy depth') for label in unconfirmed)
+        dropped = set(unconfirmed)
+        targets = [t for t in targets if t.label not in dropped]
+        warnings_list.append('Unconfirmed legacy depths skipped; confirm them in Blender or pass '
+                             '--accept-legacy-depths: ' + ', '.join(unconfirmed))
     warnings_list.extend(_csv_meta.get('landmark_audit', {}).get('warnings', []))
     unreviewed = [t.label for t in targets if not has_documented_tissue_source(
         records.get(t.label, {}).get("tissue_source"))]
@@ -240,8 +263,10 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     for label, reason in skipped:
         logger.info(f"    - excluded {label}: {reason}")
     if len(targets) < 4:
+        hint = (f" {len(unconfirmed)} skipped as unconfirmed legacy depths: confirm them in Blender "
+                "or pass --accept-legacy-depths." if unconfirmed and not cfg.accept_legacy_depths else "")
         logger.error(f"[FATAL ERROR] Too few valid markers ({len(targets)}). "
-              f"At least 4 are required (>=10 recommended).")
+              f"At least 4 are required (>=10 recommended).{hint}")
         return 2
     if len(targets) < 10:
         warnings_list.append(

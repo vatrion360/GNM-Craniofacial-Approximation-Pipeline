@@ -91,11 +91,15 @@ class PipelineConfig:
     geometry_qc: str = 'basic'
     require_qc: bool = False
     anomaly_policy: Optional[str] = None
+    # Opt-in: fit depths older versions wrote (B1) without a confirmation recorded in the CSV.
+    accept_legacy_depths: bool = False
 
 
     def validate(self):
         if type(self.prior_compare) is not bool:
             raise ValueError('prior_compare must be boolean')
+        if type(self.accept_legacy_depths) is not bool:
+            raise ValueError('accept_legacy_depths must be boolean')
         if self.prior_compare or self.prior_justification is not None:
             from .prior_compare import validate_request
             validate_request(self)

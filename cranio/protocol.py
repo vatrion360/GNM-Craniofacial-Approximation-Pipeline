@@ -12,7 +12,10 @@ CASE_FIELDS = {'input', 'output', 'output_error_mesh', 'output_stats', 'output_j
 
 def scientific_settings(config):
     values = config if isinstance(config, dict) else asdict(config)
-    return {key: value for key, value in values.items() if key not in CASE_FIELDS}
+    settings = {key: value for key, value in values.items() if key not in CASE_FIELDS}
+    if not settings.get('accept_legacy_depths', False):
+        settings.pop('accept_legacy_depths', None)  # absent when off, as in run reports
+    return settings
 
 
 def _is_sha256(value):
