@@ -98,3 +98,39 @@ def test_sigma_confirmed_must_be_boolean():
     doc['donor_distances'] = [donor_row(sigma_confirmed=1)]
     with pytest.raises(ValueError, match='sigma_confirmed'):
         cm.validate_document(doc)
+
+
+def test_excluded_marker_binding_is_reported_as_skipped():
+    doc, records, bones = reviewed_case()
+    chords, skipped = cm.resolve_chords(doc, ['right'], [0], [[65., 0, 0]], records, bones, 'a' * 64)
+    assert chords == []
+    assert skipped == [('eu-eu', 'skin endpoint not included in fit')]
+
+
+def test_duplicate_enabled_binding_is_refused():
+    doc, records, bones = reviewed_case()
+    doc['bindings'].append(dict(doc['bindings'][0]))
+    with pytest.raises(ValueError, match='duplicate'):
+        resolve(doc, records, bones)
+
+
+def test_non_dict_binding_row_raises_value_error():
+    doc, records, bones = reviewed_case()
+    doc['bindings'].append('x')
+    with pytest.raises(ValueError):
+        resolve(doc, records, bones)
+
+
+def test_donor_donor_duplicate_pair_is_refused():
+    doc, records, bones = case()
+    doc['bindings'] = []
+    doc['donor_distances'] = [donor_row(name='one'), donor_row(name='two', vertices=[20, 10])]
+    with pytest.raises(ValueError, match='duplicate skin vertex pair'):
+        resolve(doc, records, bones)
+
+
+def test_binding_donor_duplicate_pair_is_refused():
+    doc, records, bones = reviewed_case()
+    doc['donor_distances'] = [donor_row(vertices=[1, 0])]
+    with pytest.raises(ValueError, match='duplicate skin vertex pair'):
+        resolve(doc, records, bones)

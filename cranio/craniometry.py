@@ -364,39 +364,50 @@ def resolve_chords(document, labels, vertices, skin_targets, records, bone_posit
     the skin-marker distance is refused: it would count the markers twice.
     """
     # Raw rows: a missing sigma must be a skip, which validate_document would reject.
-    enabled = {}
+    chords, skipped, kept, usable, seen = [], [], [], {}, set()
     for row in document.get('bindings', []):
-        if row.get('enabled') is True:
-            key = ALIASES.get(row.get('measurement'), row.get('measurement'))
-            if row.get('target_mode') == 'skin_markers':
-                raise ValueError(f'{key}: the skin_markers target depends on the markers, '
-                                 'so the solver would count it twice; use a reviewed prediction')
-            enabled[key] = row
-    chords, skipped = [], []
-    usable = {}
-    for key, row in enabled.items():
+        if not isinstance(row, dict) or row.get('enabled') is not True:
+            kept.append(row)
+            continue
+        key = ALIASES.get(row.get('measurement'), row.get('measurement'))
+        if row.get('target_mode') == 'skin_markers':
+            raise ValueError(f'{key}: the skin_markers target depends on the markers, '
+                             'so the solver would count it twice; use a reviewed prediction')
+        if key in seen:
+            raise ValueError(f'Unknown or duplicate craniometry measurement: {key}')
+        seen.add(key)
         if _sigma_skip(row) == CHORD_SIGMA_SKIP:
             skipped.append((key, CHORD_SIGMA_SKIP))
         else:
+            kept.append(row)
             usable[key] = row
-    kept = dict(document, bindings=[row for row in document.get('bindings', [])
-                                    if row.get('enabled') is not True or row in usable.values()])
+    kept = dict(document, bindings=kept)
     kept.pop('statistical_distances', None)
-    controls, _ = resolve_controls(kept, labels, vertices, skin_targets, records, bone_positions, model_sha256)
+    controls, unresolved = resolve_controls(kept, labels, vertices, skin_targets, records, bone_positions, model_sha256)
+    skipped.extend((entry['measurement'], entry['reason']) for entry in unresolved)
+    pairs = {}
+
+    def add(chord):
+        pair = tuple(sorted(chord.vertices))
+        if pair in pairs:
+            raise ValueError(f'{chord.name}: duplicate skin vertex pair, already used by {pairs[pair]}')
+        pairs[pair] = chord.name
+        chords.append(chord)
+
     for control in controls:
         reason = _sigma_skip(usable[control['measurement']])
         if reason:
             skipped.append((control['measurement'], reason))
         else:
-            chords.append(Chord(control['measurement'], tuple(control['vertices']), control['target_mm'],
-                                control['sigma_mm'], control['influence']))
+            add(Chord(control['measurement'], tuple(control['vertices']), control['target_mm'],
+                      control['sigma_mm'], control['influence']))
     for row in document.get('donor_distances', []):
         name = row['name']
         reason = row.get('issue') or ('bone distance not measured' if row.get('bone_mm') is None else _sigma_skip(row))
         if reason:
             skipped.append((name, reason))
         else:
-            chords.append(Chord(name, tuple(row['vertices']), row['bone_mm'] + row['offset_mm'], row['sigma_mm']))
+            add(Chord(name, tuple(row['vertices']), row['bone_mm'] + row['offset_mm'], row['sigma_mm']))
     return chords, skipped
 
 
