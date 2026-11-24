@@ -1,4 +1,4 @@
-"""Explicit v3 marker interchange in world millimetres; legacy v1/v2 readable."""
+"""Explicit v3/v4 marker interchange in world millimetres; legacy v1/v2 readable."""
 import csv
 import io
 import json
@@ -12,9 +12,41 @@ from .export import atomic_text
 
 V2_MAGIC = "# gnm-marker-csv v2"
 V3_MAGIC = "# gnm-marker-csv v3"
+V4_MAGIC = "# gnm-marker-csv v4"
 V3_FIELDS = ["label", "vertex", "placed", "x", "y", "z", "weight",
              "bone_x", "bone_y", "bone_z", "tissue_depth_mm", "tissue_source",
              "use_for_fit", "bone_status", "mapping_reviewed", "mapping_source", "marker_notes", "bone_source_id", "bone_source_geometry_sha256", "bone_anatomy", "articulation_reviewed"]
+V4_FIELDS = V3_FIELDS + ["sigma_n_mm", "sigma_t_mm", "constraint", "normal_x", "normal_y", "normal_z"]
+CONSTRAINT_NAMES = ("FULL", "NORMAL", "MINIMUM")
+
+
+def _optional_sigma(value, name):
+    """A declared sigma: empty means not entered; otherwise finite and positive."""
+    if value in ("", None):
+        return None
+    sigma = float(value)
+    if not np.isfinite(sigma) or sigma <= 0:
+        raise ValueError(f"{name} must be finite and positive")
+    return sigma
+
+
+def _v4_fields(row):
+    """sigma_n_mm, sigma_t_mm, constraint and normal of a v4 row; empty cells mean not entered."""
+    constraint = (row.get("constraint") or "").strip() or "FULL"
+    if constraint not in CONSTRAINT_NAMES:
+        raise ValueError(f"unknown constraint {constraint!r}; expected one of {', '.join(CONSTRAINT_NAMES)}")
+    cells = [row.get("normal_" + axis, "") for axis in "xyz"]
+    normal = None
+    if any(c not in ("", None) for c in cells):
+        if any(c in ("", None) for c in cells):
+            raise ValueError("normal needs all of normal_x, normal_y and normal_z")
+        normal = [float(c) for c in cells]
+        length = float(np.linalg.norm(normal)) if np.all(np.isfinite(normal)) else float("nan")
+        if not length >= 0.5:
+            raise ValueError("normal must be finite with length at least 0.5")
+    return {"sigma_n_mm": _optional_sigma(row.get("sigma_n_mm"), "sigma_n_mm"),
+            "sigma_t_mm": _optional_sigma(row.get("sigma_t_mm"), "sigma_t_mm"),
+            "constraint": constraint, "normal": normal}
 
 
 class MarkerTarget(NamedTuple):
@@ -29,7 +61,7 @@ def read_marker_csv(csv_path, index_to_label, label_to_vertex):
         lines = stream.read().splitlines(keepends=True)
     if not lines:
         raise ValueError("Marker CSV is empty")
-    version = {V2_MAGIC: 2, V3_MAGIC: 3}.get(lines[0].strip(), 1)
+    version = {V2_MAGIC: 2, V3_MAGIC: 3, V4_MAGIC: 4}.get(lines[0].strip(), 1)
     metadata = {"version": version}
     if version > 1:
         if len(lines) < 2 or not lines[1].lstrip().startswith("#"):
@@ -42,15 +74,15 @@ def read_marker_csv(csv_path, index_to_label, label_to_vertex):
             raise ValueError("Marker metadata must be a JSON object")
         metadata.update(meta)
         metadata["version"] = version
-    if version == 3 and (metadata.get("units") != "mm" or
+    if version >= 3 and (metadata.get("units") != "mm" or
                          metadata.get("coordinate_space") != "world"):
-        raise ValueError("v3 requires units='mm' and coordinate_space='world'")
+        raise ValueError(f"v{version} requires units='mm' and coordinate_space='world'")
     if metadata.get("units", "mm") != "mm":
         raise ValueError("Marker units must be mm; explicitly convert before fitting")
     origin_policy=None
     if 'face_origins' in metadata or 'face_origin_policy' in metadata:
         from . import surface_origin as origin
-        if version!=3:
+        if version<3:
             raise ValueError('Face provenance requires v3 marker rows')
         if 'face_origin_policy' in metadata:
             origin_policy=origin.policy(metadata['face_origin_policy'])
@@ -73,8 +105,10 @@ def read_marker_csv(csv_path, index_to_label, label_to_vertex):
         raise ValueError(f'Malformed CSV: {exc}') from exc
     if len(fields) != len(set(fields)):
         raise ValueError('CSV has duplicate column headers')
-    required = {"label", "vertex", "placed", "x", "y", "z", "weight"} if version == 3 else {
+    required = {"label", "vertex", "placed", "x", "y", "z", "weight"} if version >= 3 else {
         "gnm_landmark_index", "x", "y", "z"}
+    if version == 4:
+        required |= set(V4_FIELDS[len(V3_FIELDS):])
     if not required.issubset(reader.fieldnames or []):
         raise ValueError(f"CSV is missing required columns: {sorted(required)}")
     targets, skipped, seen_labels, seen_vertices = [], [], set(), set()
@@ -84,7 +118,7 @@ def read_marker_csv(csv_path, index_to_label, label_to_vertex):
             use_for_fit = True
             if None in row:
                 raise ValueError("extra columns")
-            if version == 3:
+            if version >= 3:
                 label = row["label"].strip()
                 if not label:
                     raise ValueError("empty label")
@@ -120,7 +154,7 @@ def read_marker_csv(csv_path, index_to_label, label_to_vertex):
                 raise ValueError(f"negative or duplicate vertex {vertex}")
             if not np.isfinite(weight) or not 0 < weight <= 1:
                 raise ValueError("weight must be finite and in (0, 1]")
-            if version == 3:
+            if version >= 3:
                 review = row.get('mapping_reviewed') or ''
                 if review not in ('', '0', '1'):
                     raise ValueError('mapping_reviewed must be 0 or 1 when specified')
@@ -171,6 +205,8 @@ def read_marker_csv(csv_path, index_to_label, label_to_vertex):
                         if f is None or type(base) not in (int,float) or not 0<base<=1 or weight!=base*f:
                             raise ValueError('CSV weight differs from the configured origin factor')
                         record.update(weight_before_origin_factor=base,origin_weight_factor=f)
+                if version == 4:
+                    record.update(_v4_fields(row))
                 records[label] = record
             if not use_for_fit:
                 skipped.append((canonical_label(label), 'documentation only (use_for_fit=0)'))
@@ -272,6 +308,19 @@ def write_marker_csv_v3(csv_path, rows, metadata=None):
         stream.write(V3_MAGIC + "\n# " + json.dumps(meta, sort_keys=True, ensure_ascii=False,
                                                    allow_nan=False) + "\n")
         writer = csv.DictWriter(stream, fieldnames=V3_FIELDS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows(rows)
+    return meta
+
+
+def write_marker_csv_v4(csv_path, rows, metadata=None):
+    """Validate the serialized v4 interchange (v3 plus sigma, constraint and normal) before publishing."""
+    meta = dict(metadata or {})
+    meta.update(version=4, units="mm", coordinate_space="world")
+    with atomic_text(csv_path, validate=lambda path: read_marker_csv(path, {}, {})) as stream:
+        stream.write(V4_MAGIC + "\n# " + json.dumps(meta, sort_keys=True, ensure_ascii=False,
+                                                   allow_nan=False) + "\n")
+        writer = csv.DictWriter(stream, fieldnames=V4_FIELDS, lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
     return meta

@@ -257,7 +257,7 @@ def validate_exchange(meta, csv_rows, records):
     """A reviewed workflow and its ordinary v3 rows describe the same fit."""
     state = meta['workflow']
     try:
-        if (meta['version'] != 3 or state['schema'] != 1 or state['method'] != 'manual_donor'
+        if (meta['version'] not in (3, 4) or state['schema'] != 1 or state['method'] != 'manual_donor'
                 or state['case']['donor_hash'] != meta['model_sha256']
                 or any(state['case'][k] != meta[k] for k in ('case_id', 'observer_id', 'protocol_id'))
                 or set(state['markers']) != {r['label'] for r in csv_rows}
