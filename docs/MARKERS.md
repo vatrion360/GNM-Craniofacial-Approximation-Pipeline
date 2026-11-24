@@ -27,7 +27,7 @@ The numeric example is illustrative, **not a recommended tissue depth**.
 | `mapping_source` | Candidate-map revision or `operator-selected`; describes the skin correspondence, distinct from tissue provenance |
 | `marker_notes` | Operator notes on placement, measurement direction, restoration and assumptions |
 
-The additional columns are backward-compatible additions to v3. Older v3 files remain readable; missing review fields are not invented. New exports include case notes, cranial-modification status, requested marker set and the reference-table metadata. Per-row sources determine which tissue values were actually used.
+The additional columns are backward-compatible additions to v3. Older v3 files remain readable; missing review fields are not invented. New exports include case notes and cranial-modification status. Per-row sources determine which tissue values were actually used.
 
 `model_sha256` identifies the **actual model archive**, including topology. It is checked when supplied and required by `--strict`. The metadata may carry acquisition, observer and tissue-table details; it is copied to the run report. Avoid direct identifiers in shared case metadata.
 
@@ -122,9 +122,13 @@ Scenes and CSV files written before the catalog may hold depths that the softwar
 - it stays out of the fit and does not position the preview target; the marker behaves as "placed, no depth";
 - at step 5, **Confirm** keeps the value and its source as an entered value for the selected marker, and **Confirm all legacy values** (the count is shown) does the same for all of them;
 - editing the value by hand confirms it implicitly;
-- any other depth (another source, or a value the user typed) counts as entered by the user.
+- a depth with a documented source counts as entered by the user.
+
+**No source is not a confirmation.** Older code also wrote rows with no source: a step 4 marker copied from craniometry got 0.0 mm and the source `unspecified`. A depth whose source is empty or `unspecified` (spaces and letter case ignored) is never entered automatically. Above 0 mm it is shown as an old, unconfirmed value, as above; at 0.0 mm the marker is simply "placed, no depth", with no legacy value shown. The value and the source are kept either way.
 
 An old default depth of 5.0 mm that was never written, on a placed marker, appears as an unconfirmed legacy value. Unplaced markers carry no old default depth, because it was never applied to them. The same rule applies at every reading boundary: the opened scene, an imported CSV v3 and case metadata.
+
+**Offline fit (CLI).** `gnm_reconstruct.py` applies the same rule to a CSV v3. A placed row whose source is automatic (`legacy-unvalidated` or the Table 2 string), or empty / `unspecified` with a depth above 0, is fitted only if the metadata `confirmed_legacy_depths` lists it, or if you pass `--accept-legacy-depths` (`PipelineConfig.accept_legacy_depths`). Otherwise it is skipped with the reason `unconfirmed legacy depth`: it appears under `skipped` and in the warnings of the run report. If too few markers remain, the run stops with an error that names the option. A depth replaced through `--tissue-table` / `--tissue-labels` is no longer the old value and is fitted. `--strict` rejects these rows outright, both automatic sources included, even when confirmed. A row with no source and 0.0 mm (or no depth) is fitted as before; `--strict` rejects it as an undocumented source. Exports from this add-on list every entered depth that needs it in `confirmed_legacy_depths`, so they fit without the option.
 
 ## Scene migration on open
 
@@ -164,9 +168,9 @@ Three markers may orient a preview, but do not make a well-constrained approxima
 | --- | --- |
 | `unused_bones_mm` | Bone points `[x, y, z]` of markers that are placed but have no entered depth, by label. These markers are exported with `placed=0` (no skin target); the reader takes their bone points from this metadata. |
 | `legacy_depths` | Unconfirmed legacy values, by label: `depth_mm`, `source` and `target_mm`. They stay unconfirmed on import. |
-| `confirmed_legacy_depths` | Catalog IDs whose automatic legacy value the user confirmed; they are entered values again on import. |
+| `confirmed_legacy_depths` | Catalog IDs of entered depths whose source alone would leave them unconfirmed (an automatic legacy source, or no source): the user confirmed or typed them. They are entered values again on import, and the offline fit uses them. |
 
-The reader accepts old labels through aliases, and export writes catalog IDs only. The columns are unchanged. In Blender, **Import marker bone points (CSV v3)** restores bone points from `unused_bones_mm`; the offline reader is unchanged.
+The reader accepts old labels through aliases, and export writes catalog IDs only. The columns are unchanged. In Blender, **Import marker bone points (CSV v3)** restores bone points from `unused_bones_mm`. The offline fit applies the confirmation rule above. Exports no longer carry `tissue_reference`: no Table 2 depth is applied, so it described nothing in the file.
 
 ## Legacy migration
 

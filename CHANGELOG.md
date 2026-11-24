@@ -8,6 +8,18 @@ Blender: one marker set; the depth must be entered. A scene saved by an older ad
 
 **Removed:** the marker sets Paper 32 and Legacy 27 and their selector; **Apply Table 2 Tissue Depths**; the bundled tissue tables `legacy_hardcoded.json` and `var2026_table2.json` (tables are now always your own files, and a bare ID is rejected); `landmark_vertex_map.json` and `build_landmark_map.py`; `tools/verify_tissue_migration.py`. The dense-region and scalp offsets (`brow_median` 5.0, `punte_nazala` 3.0, `zigomatic` 8.5, `infraorbital` 7.0, `barbie` 10.0, `scalp` 5.0 mm) moved unchanged to `cranio/data/dense_regions.json`.
 
+Changes from the final review of this release:
+
+- A depth with no source (`''` or `unspecified`, spaces and case ignored) is never entered automatically, neither when an old scene opens nor on **Import marker bone points (CSV v3)**. Above 0 mm it is shown as an old, unconfirmed value; at 0.0 mm (the placeholder that older craniometry copies wrote) the marker is placed without a depth. Values and sources are kept.
+- The offline CLI applies the same rule: a placed CSV row with an automatic legacy source, or with no source and a depth above 0, is fitted only if `confirmed_legacy_depths` lists it or with the new option `--accept-legacy-depths` (`PipelineConfig.accept_legacy_depths`). Otherwise it is skipped as `unconfirmed legacy depth` and reported; if too few markers remain, the error names the option. `--strict` now rejects these rows, the Table 2 source included. The option is recorded in the run report only when used.
+- Exports list in `confirmed_legacy_depths` every entered depth whose source is automatic or missing, so a typed depth without a source survives re-import and the offline fit.
+- Exports no longer write `tissue_reference`: it named Table 2 although no Table 2 depth is applied.
+- The landmark audit message and [Fragment restoration](docs/FRAGMENT_RESTORATION.md) state the 80-marker result: two pairs within 2 mm (Nasospinale / Acanthion 1.50 mm, Midphiltrum / Subspinale 1.97 mm).
+- Opening a current scene with nothing to rename no longer re-verifies its placements.
+- Entering a depth clears the old-default mark, so removing that depth later no longer shows the user's value as an old, unconfirmed one; a failed depth edit restores the mark.
+- The session report shows an unconfirmed value with its number ("legacy value, unconfirmed: X mm") instead of "not entered".
+- A failed scene migration restores every other entry even when one cannot be restored, and raises its original error, noting the failed entries.
+
 Tools: `tools/select_landmark_candidates.py` reproduces the 32 new vertices; `tools/make_legacy_scene.py` (run with the pre-catalog add-on) and `tools/blender_legacy_scene_checks.py` verify the migration on a scene saved by that add-on; `tools/blender_catalog_checks.py` checks the catalog in Blender. The numerical regression suite is unchanged against a local baseline; the checked-in Linux snapshot `baseline/5.0.0rc10` already differs at about 1e-13 on Windows before any change ([offline baseline](docs/OFFLINE_BASELINE.md)). Version references: package 5.2.0a12, add-on 21.1.0.
 
 # 5.2.0a11 / add-on 21.0.10
