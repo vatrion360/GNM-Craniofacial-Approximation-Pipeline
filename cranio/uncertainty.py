@@ -264,6 +264,8 @@ def main(argv=None) -> int:
     parser.add_argument('--identity-subspace', choices=('all', 'head'), default='all')
     parser.add_argument('--prior')
     parser.add_argument('--prior-variants', nargs='+', choices=('off', 'on'), default=['off'])
+    parser.add_argument('--accept-legacy-depths', action='store_true',
+                        help='Also use depths older versions wrote and the user never confirmed (B1)')
     args = parser.parse_args(argv)
     try:
         from .backend import GNMBackend
@@ -283,6 +285,13 @@ def main(argv=None) -> int:
         targets, skipped, metadata = read_marker_csv(args.input, backend.index_to_label, backend.landmark_vertex_map)
         if metadata.get('model_sha256') and metadata['model_sha256'] != hashes[args.npz]:
             raise ValueError('Marker/model SHA-256 mismatch')
+        from .catalog import canonical_label
+        from .io_csv import gate_unentered_depths, unentered_depth_reasons
+        # A depth a selected table replaces (--depth-labels) is no longer the unentered one.
+        replaced = {canonical_label(label) for label in args.depth_labels} if args.tissue_table else set()
+        targets, gated, gate_warnings = gate_unentered_depths(
+            targets, metadata, unentered_depth_reasons(metadata), accept=args.accept_legacy_depths, replaced=replaced)
+        skipped = skipped + gated
         prior = load_prior(args.prior, backend.load().identity_dim) if args.prior else None
         placement = _json(Path(args.placement).read_text(encoding='utf-8-sig')) if args.placement else None
         if args.repeatability:
@@ -297,6 +306,7 @@ def main(argv=None) -> int:
             directions=load_directions(args.tissue_directions) if args.tissue_directions else None,
             regularization='auto' if args.regularization == 'auto' else float(args.regularization),
             identity_subspace=args.identity_subspace, prior=prior, prior_variants=args.prior_variants)
+        result['warnings'].extend(gate_warnings)
         result.update(input_hashes=hashes, marker_metadata=metadata, skipped=skipped,
                       prior_record=None if prior is None else dict(sha256=prior['sha256'],
                           mean=prior['mean'].tolist(), scale=prior['scale'].tolist()))

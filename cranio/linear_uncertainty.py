@@ -175,6 +175,8 @@ def main(argv=None) -> int:
     parser.add_argument('--draws', type=int, default=10000)
     parser.add_argument('--seed', type=int, default=0)
     parser.add_argument('--identity-subspace', choices=('all', 'head'), default='all')
+    parser.add_argument('--accept-legacy-depths', action='store_true',
+                        help='Also use depths older versions wrote and the user never confirmed (B1)')
     args = parser.parse_args(argv)
     try:
         from . import __version__
@@ -205,9 +207,15 @@ def main(argv=None) -> int:
         targets, skipped, metadata = read_marker_csv(args.input, backend.index_to_label, backend.landmark_vertex_map)
         if metadata.get('model_sha256') and metadata['model_sha256'] != hashes[args.npz]:
             raise ValueError('Marker/model SHA-256 mismatch')
+        from .io_csv import gate_unentered_depths, unentered_depth_reasons
+        targets, gated, gate_warnings = gate_unentered_depths(
+            targets, metadata, unentered_depth_reasons(metadata), accept=args.accept_legacy_depths)
+        skipped = skipped + gated
         labels = [t.label for t in targets]
         if assumptions['labels'] != labels:
-            raise ValueError('Assumption labels must match included CSV labels in exact order')
+            hint = (f'; {len(gated)} rows were skipped as depths the user did not enter '
+                    '(confirm or enter them in Blender, or pass --accept-legacy-depths)' if gated else '')
+            raise ValueError('Assumption labels must match included CSV labels in exact order' + hint)
         pose = assumptions['pose']
         if not isinstance(pose, dict) or set(pose) != {'scale', 'rotation', 'translation_mm'}:
             raise ValueError('pose requires scale, rotation, translation_mm')
@@ -232,6 +240,7 @@ def main(argv=None) -> int:
         if not metadata.get('model_sha256'):
             warnings.append('CSV model hash missing; correspondence compatibility not verified.')
         warnings.extend(metadata.get('landmark_audit', {}).get('warnings', []))
+        warnings.extend(gate_warnings)
         report = dict(schema_version=1, method='conditional_linear_gaussian', calibration_status='uncalibrated',
             units='world_mm', assumptions=assumptions, input_hashes=hashes, marker_metadata=metadata,
             skipped=skipped, labels=labels, vertex_indices=[t.vertex for t in targets],

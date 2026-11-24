@@ -47,12 +47,18 @@ def main(argv=None):
     parser.add_argument('--output', required=True)
     parser.add_argument('--regularization', default='30', help='Positive fixed lambda, or auto nested within each fold')
     parser.add_argument('--identity-subspace', choices=('all', 'head'), default='all')
+    parser.add_argument('--accept-legacy-depths', action='store_true',
+                        help='Also use depths older versions wrote and the user never confirmed (B1)')
     args = parser.parse_args(argv)
     try:
+        from .io_csv import gate_unentered_depths, unentered_depth_reasons
         from .validation import validate_outputs
         validate_outputs([args.input, args.npz], [args.output])
         backend = GNMBackend(args.npz)
         targets, skipped, metadata = read_marker_csv(args.input, backend.index_to_label, backend.landmark_vertex_map)
+        targets, gated, warnings = gate_unentered_depths(targets, metadata, unentered_depth_reasons(metadata),
+                                                         accept=args.accept_legacy_depths)
+        skipped = skipped + gated
         digest = sha256_file(args.npz)
         if metadata.get('model_sha256') and metadata['model_sha256'] != digest:
             raise ValueError('Marker/model SHA-256 mismatch')
@@ -60,7 +66,7 @@ def main(argv=None):
                                   [x.xyz for x in targets], [x.weight for x in targets],
                                   'auto' if args.regularization == 'auto' else float(args.regularization),
                                   identity_subspace=args.identity_subspace)
-        result.update(labels=[x.label for x in targets], skipped=skipped,
+        result.update(labels=[x.label for x in targets], skipped=skipped, warnings=warnings,
                       input_sha256=sha256_file(args.input), model_sha256=digest)
         with atomic_text(args.output) as stream:
             json.dump(result, stream, indent=2, allow_nan=False)

@@ -77,7 +77,8 @@ def test_a2_consumes_report_only_with_documented_model(model_file,tmp_path):
     a,b=pair(labels)
     meta=metadata(labels)
     rows=[dict(label=k,vertex=i,placed=1,weight=1.,bone_x=x,bone_y=y,bone_z=z,
-               x=x,y=y,z=z+1.,tissue_depth_mm=1,**meta['marker_records'][k]) for i,(k,(x,y,z))
+               x=x,y=y,z=z+1.,tissue_depth_mm=1,tissue_source='synthetic software fixture',
+               **meta['marker_records'][k]) for i,(k,(x,y,z))
           in enumerate(zip(labels,model.mu))]
     csv=tmp_path/'m.csv'
     write_marker_csv_v3(csv,rows,{k:v for k,v in meta.items() if k!='marker_records'})

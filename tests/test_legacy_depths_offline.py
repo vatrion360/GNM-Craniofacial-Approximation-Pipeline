@@ -7,7 +7,7 @@ import pytest
 
 from cranio.catalog import LEGACY_TABLE2_SOURCE
 from cranio.config import PipelineConfig
-from cranio.io_csv import write_marker_csv_v3
+from cranio.io_csv import PLACEHOLDER_SKIP_REASON, write_marker_csv_v3
 from cranio.pipeline import run_pipeline
 from gnm_reconstruct import parse_args
 
@@ -45,9 +45,10 @@ def test_unconfirmed_legacy_depths_are_skipped_and_reported(tmp_path, model_file
     code, report = _run(tmp_path, _legacy_csv(marker_file), npz=model_file)
     assert code == 0
     fitted = [row['label'] for row in report['landmarks']]
-    # A 0.0 mm placeholder is not a legacy value: the CLI fits it as before (ruling I1).
-    assert fitted == ['P4', 'P5', 'P6', 'P7', 'P8', 'P9', 'P10', 'P11']
+    # The 0.0 mm placeholder older code wrote with no source is not a value either: never fitted by default.
+    assert fitted == ['P5', 'P6', 'P7', 'P8', 'P9', 'P10', 'P11']
     assert [label for label, reason in report['skipped'] if reason == SKIP_REASON] == ['P0', 'P1', 'P2', 'P3']
+    assert [label for label, reason in report['skipped'] if reason == PLACEHOLDER_SKIP_REASON] == ['P4']
     assert any('P0, P1, P2, P3' in w and '--accept-legacy-depths' in w for w in report['warnings'])
     # Off by default, the option is absent from the report (baselines recorded before it compare equal).
     assert 'accept_legacy_depths' not in report['config']

@@ -213,6 +213,54 @@ def confirmed_legacy_labels(metadata):
     return {canonical_label(label) for label in confirmed}
 
 
+LEGACY_SKIP_REASON = 'unconfirmed legacy depth'
+PLACEHOLDER_SKIP_REASON = 'depth not entered (0.0 mm placeholder)'
+
+
+def unentered_depth_reasons(metadata):
+    """B1 (spec 5.4c): rows whose depth the user did not enter, label -> skip reason.
+
+    Read before a tissue table may replace a depth. An automatic legacy source, or no
+    source with a depth above 0, is an unconfirmed legacy value; no source with an
+    explicit 0.0 mm is the placeholder older code wrote. Rows without a depth are untouched.
+    """
+    from .catalog import depth_needs_confirmation, placeholder_source
+    reasons = {}
+    for label, record in metadata.get('marker_records', {}).items():
+        source, depth = record.get('tissue_source'), record.get('tissue_depth_mm')
+        if depth_needs_confirmation(source, depth):
+            reasons[label] = LEGACY_SKIP_REASON
+        elif placeholder_source(source) and depth == 0.0:
+            reasons[label] = PLACEHOLDER_SKIP_REASON
+    return reasons
+
+
+def gate_unentered_depths(targets, metadata, reasons, *, accept=False, replaced=()):
+    """Keep a depth the user did not enter only if confirmed in the CSV or explicitly accepted.
+
+    Shared by every offline reader so they agree with Blender. A label a selected table
+    replaced is no longer that depth. Returns (kept targets, skipped [(label, reason)], warnings).
+    """
+    confirmed = confirmed_legacy_labels(metadata)
+    pending = {reason: [t.label for t in targets if reasons.get(t.label) == reason
+                        and t.label not in replaced and t.label not in confirmed]
+               for reason in (LEGACY_SKIP_REASON, PLACEHOLDER_SKIP_REASON)}
+    titles = {LEGACY_SKIP_REASON: 'Unconfirmed legacy depths',
+              PLACEHOLDER_SKIP_REASON: '0.0 mm placeholder depths without a source'}
+    warnings, dropped = [], {}
+    for reason, labels in pending.items():
+        if not labels:
+            continue
+        if accept:
+            warnings.append(f'{titles[reason]} fitted (--accept-legacy-depths): ' + ', '.join(labels))
+        else:
+            warnings.append(f'{titles[reason]} skipped; confirm or enter them in Blender, or pass '
+                            '--accept-legacy-depths: ' + ', '.join(labels))
+            dropped.update(dict.fromkeys(labels, reason))
+    kept = [t for t in targets if t.label not in dropped]
+    return kept, [(t.label, dropped[t.label]) for t in targets if t.label in dropped], warnings
+
+
 def write_marker_csv_v3(csv_path, rows, metadata=None):
     """Validate the serialized v3 interchange before atomically publishing it.
 
