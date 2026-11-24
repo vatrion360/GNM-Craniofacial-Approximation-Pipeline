@@ -297,9 +297,10 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     skipped.extend(sigma_skipped)
     if _csv_meta['version'] != 4 and cfg.anomaly_policy:
         # A reviewed anomaly reduction is an explicit, case-bound multiplier. A v4 observation already
-        # carries it in its weight; from v1-v3 only the face-origin factor was read, so apply it here.
-        factors = {label: row['after'] / row['before'] for label, row in _csv_meta['anomaly_screen']['changes'].items()
-                   if row['after'] is not None}
+        # carries it in its weight; from v1-v3 only the face-origin factor was read, so apply the recorded
+        # factor here (never after / before, which would bring back the CSV catalog weight in rounding).
+        factors = {label: row['factor'] for label, row in _csv_meta['anomaly_screen']['changes'].items()
+                   if row['factor'] is not None}
         observations = [replace(obs, weight=obs.weight * factors.get(obs.label, 1.)) for obs in observations]
     fitted = {obs.label for obs in observations}
     targets = [t for t in targets if t.label in fitted]

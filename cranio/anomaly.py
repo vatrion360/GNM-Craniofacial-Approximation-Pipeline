@@ -167,14 +167,16 @@ def screen(policy, metadata, document, targets, known_labels):
             continue
         rules = [policy['rules'][k] for k in triggered]
         exclude = any(r['action'] == 'exclude' for r in rules)
-        weight = None if exclude else t.weight * min(r['factor'] for r in rules)
+        factor = None if exclude else min(r['factor'] for r in rules)
+        weight = None if exclude else t.weight * factor
         if exclude:
             skipped.append((t.label, 'anomaly policy: '+', '.join(triggered)))
         elif not 0 < weight <= t.weight:
             raise ValueError(f'{t.label}: anomaly reduction produced an invalid fit weight')
         else:
             kept.append(t._replace(weight=weight))
-        changes[t.label] = dict(triggered=triggered, before=t.weight, after=weight)
+        # The factor itself is kept: dividing after by before does not round-trip in floating point.
+        changes[t.label] = dict(triggered=triggered, before=t.weight, after=weight, factor=factor)
     return kept, skipped, dict(schema=policy['schema'], case_id=case, scores=results,
                                changes=changes, interpretation='Descriptive screening only; no diagnosis or retro-deformation.')
 

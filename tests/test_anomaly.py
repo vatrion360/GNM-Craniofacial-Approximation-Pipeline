@@ -150,6 +150,28 @@ def test_fit_actions_reports_and_default_mesh_parity(tmp_path, model_file):
     assert compile_record(report)['run']['marker_metadata']['anomaly_screen'] == report['marker_metadata']['anomaly_screen']
     assert csv.read_bytes()==before
 
+def test_reduction_factor_reaches_w_exactly_whatever_the_csv_weight(tmp_path, model_file):
+    # (0.1 * 0.7) / 0.1 != 0.7 in floating point: w must carry the factor, never a ratio of CSV weights.
+    doc, meta = inputs()
+    model = GNMBackend(str(model_file)).load()
+    csv = tmp_path/'markers.csv'
+    meta.update(craniometry=doc)
+    rows = [dict(label=f'P{i}', vertex=i, placed=1, weight=.1, x=x, y=y, z=z) for i, (x, y, z) in enumerate(model.mu[:7])]
+    write_marker_csv_v3(csv, rows, meta)
+    path = tmp_path/'policy.json'
+    policy = anomaly.template(CASE)
+    policy['rules']['vault_breadth_length'] = rule('vault_breadth_length', high=.5, action='reduce', labels=['P0'], factor=.7)
+    path.write_text(json.dumps(policy))
+    cfg = PipelineConfig(input=str(csv), npz=str(model_file), output=str(tmp_path/'face.obj'),
+                         sigma_n_mm=1., sigma_t_mm=1., anomaly_policy=str(path))
+    assert run_pipeline(cfg) == 0
+    report = json.loads(Path(cfg.output_json).read_text())
+    assert report['marker_metadata']['anomaly_screen']['changes']['P0']['factor'] == .7
+    weights = {row['label']: row['weight'] for row in report['landmarks']}
+    assert weights['P0'] == 1. * .7
+    assert all(weight == 1. for label, weight in weights.items() if label != 'P0')
+
+
 def test_reject_case_mismatch_and_undocumented_source():
     doc, meta = inputs()
     p = anomaly.template('wrong')
