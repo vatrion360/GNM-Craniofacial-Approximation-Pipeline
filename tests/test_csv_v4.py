@@ -3,6 +3,7 @@ import csv
 import pytest
 
 from cranio.io_csv import V4_FIELDS, V4_MAGIC, read_marker_csv, write_marker_csv_v4
+from cranio.observations import SIGMA_SKIP_REASON, from_csv
 
 
 def row(i, **change):
@@ -37,7 +38,7 @@ def test_v4_round_trip(tmp_path):
 
 
 @pytest.mark.parametrize('change', [
-    dict(constraint='SLIDE'), dict(sigma_n_mm=0.), dict(sigma_n_mm=-1.), dict(sigma_t_mm='inf'),
+    dict(constraint='SLIDE'), dict(sigma_n_mm=-1.), dict(sigma_t_mm=-.5), dict(sigma_t_mm='inf'),
     dict(sigma_n_mm='nan'), dict(normal_x=0.1, normal_y=0.1, normal_z=0.1),
     dict(normal_x=1., normal_y='', normal_z=''),
 ])
@@ -46,6 +47,22 @@ def test_v4_rejects_bad_values(tmp_path, change):
     write_raw(path, [row(0), row(1, **change)])
     with pytest.raises(ValueError, match='row 2'):
         read_marker_csv(path, {}, {})
+
+
+@pytest.mark.parametrize('zero', [0, 0., '0', '0.0', '-0'])
+def test_v4_sigma_zero_is_not_entered(tmp_path, zero):
+    """Spec 5.3: an empty or 0 sigma is not entered, so the marker is skipped, never refused."""
+    path = tmp_path / 'm.csv'
+    write_raw(path, [row(0), row(1, sigma_n_mm=zero), row(2, sigma_t_mm=zero),
+                     row(3, constraint='NORMAL', sigma_t_mm=zero, normal_x=0., normal_y=1., normal_z=0.)])
+    targets, _, metadata = read_marker_csv(path, {}, {})
+    records = metadata['marker_records']
+    assert records['P1']['sigma_n_mm'] is None and records['P1']['sigma_t_mm'] == 1.0
+    assert records['P2']['sigma_n_mm'] == 0.5 and records['P2']['sigma_t_mm'] is None
+    assert records['P3']['sigma_t_mm'] is None
+    observations, skipped, _ = from_csv(targets, metadata)
+    assert skipped == [('P1', SIGMA_SKIP_REASON), ('P2', SIGMA_SKIP_REASON)]
+    assert [obs.label for obs in observations] == ['P0', 'P3'] and observations[1].sigma_t is None
 
 
 def test_v4_requires_the_new_columns(tmp_path):

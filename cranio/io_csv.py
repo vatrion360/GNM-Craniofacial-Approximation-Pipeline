@@ -21,12 +21,14 @@ CONSTRAINT_NAMES = ("FULL", "NORMAL", "MINIMUM")
 
 
 def _optional_sigma(value, name):
-    """A declared sigma: empty means not entered; otherwise finite and positive."""
+    """A declared sigma: empty or 0 means not entered (spec 5.3); otherwise finite and positive."""
     if value in ("", None):
         return None
     sigma = float(value)
-    if not np.isfinite(sigma) or sigma <= 0:
-        raise ValueError(f"{name} must be finite and positive")
+    if sigma == 0:
+        return None
+    if not np.isfinite(sigma) or sigma < 0:
+        raise ValueError(f"{name} must be finite and positive, or empty or 0 when not entered")
     return sigma
 
 
