@@ -1,13 +1,8 @@
-import json
-
 import numpy as np
 import pytest
 
 from cranio.backend import GNMBackend
-from cranio.config import PipelineConfig
 from cranio.finalize import finalize_snapshot
-from cranio.io_csv import write_marker_csv_v3
-from cranio.pipeline import run_pipeline
 
 
 @pytest.fixture
@@ -19,25 +14,6 @@ def case(model_file):
                 sigma_t=[1.]*len(xyz), constraints=['FULL']*len(xyz), normals=[None]*len(xyz), chords=[])
     settings = dict(identity_subspace='all', prior_strength=1., prior_weight=1.)
     return model, snap, settings
-
-
-@pytest.mark.skip(reason='removed in Task 9')  # TPS-corrected CLI parity; replaced by test_preview_solver.py
-def test_matches_cli_with_actual_corrected_geometry(case, model_file, tmp_path):
-    model, snap, settings = case
-    stored, record = finalize_snapshot(model, snap, settings)
-    json.dumps(record, allow_nan=False)
-    assert record['local_displacement']['max_mm'] > .1
-    csv, obj = tmp_path/'markers.csv', tmp_path/'face.obj'
-    write_marker_csv_v3(csv, [dict(label=l, vertex=int(i), placed=1, x=x, y=y, z=z, weight=w)
-        for l, i, (x,y,z), w in zip(snap['labels'], snap['verts'], snap['targets'], snap['weights'])])
-    assert run_pipeline(PipelineConfig(input=str(csv), npz=str(model_file), output=str(obj),
-                         regularization='adaptive', skip_tps=False)) == 0
-    coords = np.array([line.split()[1:] for line in obj.read_text().splitlines() if line.startswith('v ')], float)
-    assert np.linalg.norm(stored-coords, axis=1).max() < .01
-    assert stored.dtype == np.float32
-    assert record['preparation']['counts']['markers'] == len(snap['labels'])
-    np.testing.assert_allclose(record['final_marker_residuals_mm'], np.linalg.norm(stored-snap['targets'],axis=1))
-    assert not record['geometry_quality']['anatomical_accuracy_established']
 
 
 @pytest.mark.parametrize('problem', ['few', 'out_of_bounds', 'duplicate', 'collinear', 'bad_weight'])

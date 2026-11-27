@@ -6,12 +6,21 @@ import numpy as np
 import pytest
 
 from cranio.catalog import MARKERS
-from cranio.geometry import compute_vertex_normals
 from cranio.solver import Observation, solve
 
 CASES = 6
 MARKER_COUNT = 48
 SIGMA_N, SIGMA_T = 2., 1.
+
+
+def compute_vertex_normals(vertices, triangles):
+    """Unit per-vertex normals from accumulated face normals."""
+    v0 = vertices[triangles[:, 0]]
+    face_n = np.cross(vertices[triangles[:, 1]] - v0, vertices[triangles[:, 2]] - v0)
+    vn = np.zeros_like(vertices)
+    for k in range(3):
+        np.add.at(vn, triangles[:, k], face_n)
+    return vn / np.maximum(np.linalg.norm(vn, axis=1, keepdims=True), 1e-12)
 
 
 @pytest.fixture(scope='module')

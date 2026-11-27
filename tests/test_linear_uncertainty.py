@@ -8,7 +8,6 @@ import pytest
 from cranio.backend import GNMBackend
 from cranio.linear_uncertainty import (linear_gaussian, fixed_pose_design, propagate_covariance,
                                        covariance_crosscheck, main)
-from cranio.optimize import _ridge_solve
 from cranio.validation import sha256_file
 
 
@@ -39,11 +38,11 @@ def test_correlated_covariance_and_prior_direct_small_algebra():
     np.testing.assert_allclose(result.estimator_covariance, gain @ c @ gain.T)
 
 
-def test_fixed_unclipped_ridge_matches_shared_solver():
+def test_fixed_ridge_matches_weighted_normal_equations():
     rng = np.random.default_rng(5)
     a, y = rng.normal(size=(12, 3)), rng.normal(size=12)
     weights, lam, tau = np.linspace(.2, 2, 12), 7., .3
-    expected = _ridge_solve(a, y, weights, lam, 3)
+    expected = np.linalg.solve(a.T @ (weights[:, None]*a)+lam*np.eye(3), a.T @ (weights*y))
     result = linear_gaussian(a, y, np.diag(tau**2/weights), np.zeros(3), tau**2/lam*np.eye(3))
     np.testing.assert_allclose(result.mean, expected, atol=1e-14)
 

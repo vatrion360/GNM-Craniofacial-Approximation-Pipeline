@@ -18,15 +18,6 @@ def selected_table_path(settings):
     return Path(bpy.path.abspath(settings.tissue_table_path)).expanduser()
 
 
-def offline_weight_table(settings):
-    """Capture one version for the external run before creating its case directory."""
-    if not settings.offline_depth_weighting:
-        return None
-    raw = selected_table_path(settings).read_bytes()
-    parse_table(raw)
-    return raw
-
-
 def apply_selected_table(addon, context, source, axis_acknowledged=False, direction_source=None, source_acknowledged=False):
     """Explicit placed-marker replacement, preserving unselected case data and undo.
 

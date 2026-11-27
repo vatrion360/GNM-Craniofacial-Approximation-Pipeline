@@ -16,11 +16,6 @@ def test_weights():
     assert L.CONFIDENCE_WEIGHTS['Asterion_Left'] == 0.5
 
 
-def test_dense_offsets_unchanged():
-    assert L.REGION_OFFSETS_MM == {'brow_median': 5.0, 'punte_nazala': 3.0, 'zigomatic': 8.5, 'infraorbital': 7.0, 'barbie': 10.0}
-    assert L.SCALP_OFFSET_MM == 5.0
-
-
 def test_extension_existing_markers_renamed():
     assert L.REFERENCE_EXTENSIONS['or_R']['existing_marker'] == 'Orbitale_Right'
     assert L.REFERENCE_EXTENSIONS['ss']['existing_marker'] is None and L.REFERENCE_EXTENSIONS['co_R']['name'] == 'Condylion right'

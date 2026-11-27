@@ -15,7 +15,7 @@ def implementation_manifest():
     files = {'cranio/'+p.relative_to(package).as_posix(): sha256_file(p) for p in sorted(package.rglob('*.py'))}
     for path in sorted((package/'data'/'tissue').glob('*.json')):
         files['cranio/'+path.relative_to(package).as_posix()] = sha256_file(path)
-    for name in ('landmarks.json', 'dense_regions.json'):
+    for name in ('landmarks.json',):
         if (package/'data'/name).exists():
             files['cranio/data/'+name] = sha256_file(package/'data'/name)
     for name in ('gnm_reconstruct.py', 'addon_v13.py'):

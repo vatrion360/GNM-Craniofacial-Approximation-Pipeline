@@ -14,9 +14,9 @@ Module:
     landmarks   - registru anatomic unic (etichete, adancimi, ponderi).
     backend     - interfata abstracta FaceModelBackend + implementarea GNM.
     io_csv      - citire/scriere fisiere de markeri (legacy v11/v12 + v2).
-    geometry    - utilitare de mesh (normale, masti de regiuni, cranii).
+    geometry    - utilitare de mesh (grupuri protejate, cranii, proiectia nazala).
     checks      - verificari de consistenta a plasarii markerilor.
-    optimize    - aliniere, fit statistic, corectie TPS, termeni de loss.
+    optimize    - aliniere de similaritate ponderata (Umeyama).
     config      - PipelineConfig (configuratia completa a unei rulari).
     export      - export OBJ / PLY heatmap.
     report      - raport TXT de reconstructie.

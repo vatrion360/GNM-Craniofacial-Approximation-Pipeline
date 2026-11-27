@@ -1,14 +1,9 @@
 """Independent NumPy spline parity against the existing SciPy backend."""
-import builtins
-import os
-from pathlib import Path
-
 import numpy as np
 import pytest
 from scipy.interpolate import RBFInterpolator
 
 from cranio.tps import LinearPolyharmonic3D
-from cranio.optimize import bounded_tps_correction
 
 
 def sample(seed=12, n=48, m=139):
@@ -112,92 +107,3 @@ def test_bad_evaluation_points(query):
 def test_bad_chunk_sizes(chunk):
     c, d, q = sample()
     with pytest.raises(ValueError): LinearPolyharmonic3D(c, d)(q, chunk_size=chunk)
-
-
-@pytest.mark.parametrize('damping', [0., .25, 1.])
-def test_shared_caps_and_damping_parity(damping):
-    c, d, q = sample()
-    d *= 30
-    caps = np.linspace(1, 15, len(q))  # synthetic caps, not new defaults
-    protected = np.arange(0, len(q), 3)
-    before = [x.copy() for x in (c, d, q, caps, protected)]
-    a = bounded_tps_correction(q, c, d, caps, protected, damping)
-    b = bounded_tps_correction(q, c, d, caps, protected, damping, backend='numpy')
-    for va, vb in zip(a, b): np.testing.assert_allclose(va, vb, rtol=0, atol=1e-6)
-    assert np.all(np.linalg.norm(b[1], axis=1) <= caps+1e-12)
-    assert np.all(np.linalg.norm(b[1][protected], axis=1) <= damping*caps[protected]+1e-12)
-    for old, new in zip(before, (c, d, q, caps, protected)): np.testing.assert_array_equal(old, new)
-
-
-def test_default_scipy_arithmetic_is_exactly_unchanged():
-    c, d, q = sample(m=2055)
-    caps = np.linspace(1, 15, len(q))
-    protected = np.arange(5)
-    origin = c.mean(axis=0)
-    interpolator = RBFInterpolator(c-origin, d, kernel='linear', degree=1, smoothing=0.)
-    expected = np.vstack([interpolator(q[i:i+2048]-origin) for i in range(0, len(q), 2048)])
-    magnitudes = np.linalg.norm(expected, axis=1)
-    expected *= (caps*np.tanh(magnitudes/caps)/np.maximum(magnitudes, 1e-12))[:, None]
-    expected[protected] *= .25
-    actual = bounded_tps_correction(q, c, d, caps, protected, .25)
-    np.testing.assert_array_equal(actual[0], q+expected)
-    np.testing.assert_array_equal(actual[1], expected)
-    np.testing.assert_array_equal(actual[2], np.linalg.norm(d, axis=1))
-
-
-@pytest.mark.parametrize('indices', [[-1], [999], [1, 1], [1.], [True], [[1]], 1])
-@pytest.mark.parametrize('backend', ['numpy', 'scipy'])
-def test_invalid_protected_indices_rejected(indices, backend):
-    c, d, q = sample()
-    with pytest.raises(ValueError): bounded_tps_correction(q, c, d, np.ones(len(q)), indices, backend=backend)
-
-
-def test_numpy_path_does_not_import_optional_runtime_modules(monkeypatch):
-    c, d, q = sample()
-    original = builtins.__import__
-    def guarded(name, *args, **kwargs):
-        if name.split('.')[0] in ('scipy', 'trimesh', 'tensorflow', 'bpy'):
-            raise AssertionError('Unexpected numerical dependency: '+name)
-        return original(name, *args, **kwargs)
-    monkeypatch.setattr(builtins, '__import__', guarded)
-    result = bounded_tps_correction(q, c, d, np.ones(len(q)), backend='numpy')
-    assert np.isfinite(result[0]).all()
-
-
-@pytest.mark.parametrize('backend', ['scipy', 'numpy'])
-@pytest.mark.parametrize('invalid', ['empty_mesh', 'mesh_shape', 'zero_cap', 'nan_cap', 'damping'])
-def test_shared_input_contracts_for_both_backends(backend, invalid):
-    c, d, q = sample()
-    caps = np.ones(len(q))
-    damping = .25
-    if invalid == 'empty_mesh': q, caps = np.empty((0, 3)), np.empty(0)
-    elif invalid == 'mesh_shape': q = q[:, :2]
-    elif invalid == 'zero_cap': caps[0] = 0
-    elif invalid == 'nan_cap': caps[0] = np.nan
-    else: damping = np.nan
-    with pytest.raises(ValueError): bounded_tps_correction(q, c, d, caps, protect_damping=damping, backend=backend)
-
-
-def test_no_implicit_backend_fallback():
-    c, d, q = sample()
-    with pytest.raises(ValueError, match='backend'): bounded_tps_correction(q, c, d, np.ones(len(q)), backend='auto')
-
-
-@pytest.mark.integration
-def test_official_mesh_700_centres_numpy_scipy_parity():
-    from cranio.backend import GNMBackend
-    path = os.environ.get('GNM_MODEL_PATH')
-    if not path or not Path(path).is_file(): pytest.skip('Set GNM_MODEL_PATH for official-mesh parity')
-    model = GNMBackend(path).load()
-    rng = np.random.default_rng(3101)
-    vertices = model.mu.astype(float)
-    # Distinct physical locations, rather than different IDs at a seam.
-    _, unique = np.unique(vertices, axis=0, return_index=True)
-    ids = rng.choice(unique, 700, replace=False)
-    centers = vertices[ids]
-    values = rng.normal(size=(700, 3))*3  # synthetic prescribed displacements
-    caps = np.full(len(vertices), 8.)
-    protected = np.flatnonzero(model.group_mask('eyes'))
-    a = bounded_tps_correction(vertices, centers, values, caps, protected, .25)
-    b = bounded_tps_correction(vertices, centers, values, caps, protected, .25, backend='numpy')
-    for va, vb in zip(a, b): np.testing.assert_allclose(va, vb, atol=1e-6, rtol=0)

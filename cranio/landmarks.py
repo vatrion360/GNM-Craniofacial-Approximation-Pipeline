@@ -17,9 +17,6 @@ Weights are relative influence controls, not probabilities or inverse variances.
 See docs/SCIENCE.md and docs/SPECIALIST_WORKFLOW.md before casework.
 """
 
-import json
-from pathlib import Path
-
 from .catalog import BY_ID, CATALOG, MARKERS, canonical_label
 
 LANDMARK_ORDER = [lm.id for lm in MARKERS]
@@ -66,24 +63,6 @@ PLACEMENT_HINTS = {lm.id: lm.placement_hint for lm in MARKERS if lm.placement_hi
 # direct): campul TPS interpolat le deformeaza nerealist -> amortizate.
 PROTECTED_GROUPS = ("eyes", "eye_interiors", "mouth_sock",
                     "upper_lip", "lower_lip")
-
-# Inherited engineering offsets (mm); no verified row-level source or SD.
-_DENSE = json.loads((Path(__file__).resolve().parent / 'data' / 'dense_regions.json').read_text(encoding='utf-8'))
-REGION_OFFSETS_MM = dict(_DENSE['regions'])
-SCALP_OFFSET_MM = _DENSE['scalp']
-
-# Geometria regiunii dense "punte_nazala" (V13.3, corectata).
-# Puntea osoasa se afla pe segmentul Nasion -> pronasale (vertex 12296),
-# la ~45% din lungime (oasele nazale ocupa jumatatea superioara a nasului
-# extern). Centrul patch-ului este interpolat acolo, cu raza de 14 mm, iar
-# tot ce e sub 6 mm deasupra varfului este exclus (cartilaj/apertura).
-# Istoric: pana in V13.3 patch-ul era centrat direct pe pronasale (sub
-# numele eronat "Rhinion" - quirk corectat separat in V13.4 prin remaparea
-# Rhinion -> 12310), deci constrangea apertura, nu puntea osoasa.
-NOSE_BRIDGE_RADIUS_MM = 14.0    # raza patch-ului pe puntea osoasa
-NOSE_BRIDGE_CENTER_FRAC = 0.45  # pozitia centrului pe Nasion -> pronasale
-NOSE_BRIDGE_TIP_CUT_MM = 6.0    # exclude vertecsii sub varf+6 mm (cartilaj)
-
 
 MANDIBULAR_LANDMARKS = frozenset(lm.id for lm in MARKERS if lm.mandibular)
 

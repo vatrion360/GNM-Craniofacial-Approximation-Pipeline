@@ -26,7 +26,6 @@ def test_addon_zip_contains_core_and_cli(tmp_path):
                 'gnm_cranio/cranio/check_policy.py',
                 'gnm_cranio/cranio/consistency.py',
                 'gnm_cranio/cranio/tps.py',
-                'gnm_cranio/cranio/local_correction.py',
                 'gnm_cranio/cranio/review_export.py',
                 'gnm_cranio/cranio/capture_plan.py',
                 'gnm_cranio/cranio/capture_render.py',
@@ -46,6 +45,9 @@ def test_addon_zip_contains_core_and_cli(tmp_path):
                 'gnm_cranio/cranio/rules/ears.py',
                 'gnm_cranio/cranio/blender_postfit.py',
                 'gnm_cranio/cranio/blender_marker_depths.py'}.issubset(names)
+        removed = {'cranio/local_correction.py', 'cranio/regularization.py', 'cranio/measurement_fit.py',
+                   'cranio/fit_contract.py', 'cranio/data/dense_regions.json'}
+        assert not removed & {name.removeprefix('gnm_cranio/') for name in names}
         assert not any(name.endswith('.npz') or '__pycache__' in name for name in names)
         for name in names:
             if name.endswith('.py'):

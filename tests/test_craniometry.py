@@ -1,13 +1,9 @@
 """Anatomical bookkeeping and observable numerical effects; no accuracy claims."""
 import copy
 import json
-from types import SimpleNamespace
 import numpy as np
 import pytest
-from numpy.testing import assert_allclose
-from cranio import craniometry as cm, measurement_fit as mf
-from cranio.optimize import fit_identity
-from cranio.preview import fit_preview
+from cranio import craniometry as cm
 
 
 def case():
@@ -182,75 +178,6 @@ def test_endpoint_metadata_diagnostic_reports_only_the_failed_field(field, value
     with pytest.raises(ValueError) as error:
         resolve(doc, records, bones)
     assert str(error.value) == f'eu-eu: right: {issues[0]}'
-
-
-def problem():
-    rng = np.random.default_rng(62)
-    mu = rng.normal(size=(20, 3))*35
-    basis = rng.normal(size=(3, 20, 3))*3
-    idx = np.arange(20)
-    target = mu.copy()*1.4+[10, -20, 50]
-    control = dict(vertices=[0, 1], target_mm=np.linalg.norm(target[0]-target[1])+9., sigma_mm=3., influence=1.)
-    return mu, basis, idx, target, [control]
-
-
-def test_distance_jacobian_matches_finite_differences_at_nonunit_scale():
-    mu, basis, _, _, controls = problem()
-    prepared = mf.prepare(controls, len(mu), 20., .5)
-    c, scale = np.array([.2, -.4, .3]), 1.7
-    jac, rhs = mf.linear_rows(c, mu, basis, prepared, scale, np.ones(1))
-    _, _, _, dist = mf.differences(c, mu, basis, prepared[0])
-    assert_allclose(jac @ c-rhs, dist-prepared[1]/scale)
-    for i in range(3):
-        delta = np.eye(3)[i]*1e-6
-        plus = mf.differences(c+delta, mu, basis, prepared[0])[3]
-        minus = mf.differences(c-delta, mu, basis, prepared[0])[3]
-        assert_allclose(jac[:, i], (plus-minus)/2e-6, rtol=1e-6)
-
-
-@pytest.mark.skip(reason='removed in Task 9')
-@pytest.mark.parametrize('lam', [3., 'auto'])
-def test_shared_fit_improves_skin_distance_without_changing_lambda_count(lam):
-    mu, basis, idx, target, controls = problem()
-    weights = np.ones(len(idx))
-    base = fit_identity(mu, basis, idx, target, weights, lam=lam)
-    settings = dict(measurement_controls=controls, measurement_weight=2.)
-    offline = fit_identity(mu, basis, idx, target, weights, lam=lam, **settings)
-    model = SimpleNamespace(mu=mu, basis=basis, identity_dim=3)
-    snapshot = dict(labels=['P'+str(i) for i in idx], verts=idx, targets=target, weights=weights, **settings)
-    live = fit_preview(model, snapshot, lam, {})
-    for a, b in zip(live[:5], offline[:5]):
-        assert_allclose(a, b, atol=1e-10)
-    def error(result):
-        vertices = result.scale*(mu+np.einsum('i,ivk->vk', result.coefficients, basis))
-        return abs(cm.control_residuals(controls, vertices)[0]['residual_mm'])
-    # Conditional LOO is marker-only and may deliberately choose stronger ridge;
-    # require an observable pair improvement, not an assumed percentage gain.
-    assert error(offline) < error(base)-.5
-    disabled = fit_identity(mu, basis, idx, target, weights, lam=lam, measurement_controls=controls, measurement_weight=0.)
-    assert_allclose(base.coefficients, disabled.coefficients, atol=0)
-    assert base.scale == disabled.scale
-
-
-def test_final_scale_retains_distance_control_even_without_deformation_basis():
-    mu, basis, idx, target, controls = problem()
-    basis[:] = 0
-    result = fit_identity(mu, basis, idx, target, np.ones(len(idx)), lam=3,
-        measurement_controls=controls, measurement_weight=5.)
-    assert result.scale > 1.401  # Final marker-only Umeyama would reset this to exactly 1.4.
-    assert_allclose(np.mean(result.scale*(mu @ result.rotation.T)+result.translation, axis=0), target.mean(axis=0))
-
-
-def test_pair_count_does_not_inflate_block_mass_and_tolerance_has_effect():
-    _, _, _, _, controls = problem()
-    first = mf.prepare(controls, 20, 48, .5)[3]
-    controls += [dict(controls[0], vertices=[2, 3])]
-    second = mf.prepare(controls, 20, 48, .5)[3]
-    assert first.sum() == pytest.approx(second.sum())
-    controls[0]['sigma_mm'] *= 2
-    assert mf.prepare(controls, 20, 48, .5)[3][0] == pytest.approx(second[0]/4)
-    with pytest.raises(ValueError, match='Duplicate'):
-        mf.prepare(controls*2, 20, 48, .5)
 
 
 @pytest.mark.parametrize('external', [False, True])

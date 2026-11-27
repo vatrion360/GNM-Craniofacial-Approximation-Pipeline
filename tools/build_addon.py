@@ -22,7 +22,6 @@ def build(destination=None):
              (root / 'gnm_reconstruct.py', 'gnm_cranio/gnm_reconstruct.py'),
              (root / 'cranio/data/scenarios.json', 'gnm_cranio/cranio/data/scenarios.json'),
              (root / 'cranio/data/landmarks.json', 'gnm_cranio/cranio/data/landmarks.json'),
-             (root / 'cranio/data/dense_regions.json', 'gnm_cranio/cranio/data/dense_regions.json'),
              (root / 'LICENSE', 'gnm_cranio/LICENSE'),
              (root / 'NOTICE', 'gnm_cranio/NOTICE'),
              (root / 'README.md', 'gnm_cranio/README.md'),

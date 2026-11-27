@@ -28,7 +28,7 @@ py-modules = ["gnm_reconstruct"]
 version = {attr = "cranio.__version__"}
 
 [tool.setuptools.package-data]
-"cranio.data" = ["scenarios.json", "landmarks.json", "dense_regions.json"]
+"cranio.data" = ["scenarios.json", "landmarks.json"]
 "cranio.data.tissue" = ["schema.json"]
 "cranio.rules" = ["*.json"]
 

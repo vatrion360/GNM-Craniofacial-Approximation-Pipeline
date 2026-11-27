@@ -165,18 +165,6 @@ def test_nonconvergence_is_not_labelled_stable(comparison, monkeypatch):
     assert any('did not converge' in warning for warning in summary['warnings'])
 
 
-@pytest.mark.skip(reason='removed in Task 9')
-def test_local_correction_keeps_separate_statistical_differences(comparison):
-    comparison.skip_tps = False
-    assert run_pipeline(comparison) == 0
-    folder, summary = read_summary(comparison)
-    assert set(summary['differences_to_neutral']) == {'final', 'statistical'}
-    for row in summary['scenarios']:
-        report = json.loads((folder/row['report']).read_text(encoding='utf-8'))
-        assert report['local_correction']['enabled']
-    assert summary['differences_to_neutral']['statistical']['all_vertices']['max_mm'] > 0
-
-
 def test_tissue_ply_default_caption_bytes_unchanged(tmp_path):
     path = tmp_path/'difference.ply'
     export_difference_ply(path, np.zeros((1, 3)), [[0, 0, 0]], [0.], 0.)

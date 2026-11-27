@@ -7,31 +7,7 @@ from cranio.config import PipelineConfig
 from cranio.io_csv import write_marker_csv_v3
 from cranio.marker_audit import audit_landmarks, require_unique_landmarks
 from cranio.pipeline import run_pipeline
-from cranio.regularization import adaptive_lambda, tuning_key
 from cranio.restoration import donor_half, fit_reference_plane, reflect_points
-
-
-@pytest.mark.parametrize('n,expected', [(0, 1000), (4, 12), (6, 8), (12, 4), (24, 2), (32, 1.5), (48, 1)])
-def test_count_based_regularization(n, expected):
-    assert adaptive_lambda(n) == expected
-
-
-def test_lambda_bounds_and_invalid_settings():
-    assert adaptive_lambda(1000) == .3
-    assert adaptive_lambda(1, 100) == 1000
-    for args in [(-1,), (2.5,), (4, float('nan')), (4, 1, 20, 10)]:
-        with pytest.raises(ValueError):
-            adaptive_lambda(*args)
-
-
-def test_loo_cache_depends_on_constraint_identity_not_just_count():
-    vertices, xyz, weights = [1, 2, 3], np.eye(3), np.ones(3)
-    key = tuning_key(vertices, xyz, weights, 'model1')
-    assert key == tuning_key(vertices, xyz.copy(), weights.copy(), 'model1')
-    assert key != tuning_key([1, 2, 4], xyz, weights, 'model1')
-    assert key != tuning_key(vertices, xyz + .1, weights, 'model1')
-    assert key != tuning_key(vertices, xyz, [1, 1, .5], 'model1')
-    assert key != tuning_key(vertices, xyz, weights, 'model2')
 
 
 @pytest.mark.parametrize('labels,vertices,xyz,match', [
@@ -51,19 +27,18 @@ def test_near_bone_sites_warn_without_merging_distinct_sites():
     assert len(result['warnings']) == 1
 
 
-@pytest.mark.skip(reason='removed in Task 9')
-def test_adaptive_offline_count_uses_only_remaining_constraints(tmp_path, model_file, marker_file):
+def test_offline_fit_uses_only_remaining_constraints(tmp_path, model_file, marker_file):
     import csv
     lines = marker_file.read_text().splitlines()
     rows = list(csv.DictReader(lines[2:]))
     rows[0]['use_for_fit'] = 0
     write_marker_csv_v3(marker_file, rows, json.loads(lines[1][1:]))
     cfg = PipelineConfig(input=marker_file, npz=model_file, output=tmp_path/'face.obj',
-                         regularization='adaptive', exclude=['P1', 'P2'])
+                         sigma_n_mm=1., sigma_t_mm=1., exclude=['P1', 'P2'])
     assert run_pipeline(cfg) == 0
     report = json.loads(open(cfg.output_json).read())
     assert len(report['landmarks']) == 9
-    assert report['lambda'] == pytest.approx(48 / 9)
+    assert report['lambda'] == 1.
 
 
 def test_plane_and_reflection_work_in_rotated_translated_frame():
