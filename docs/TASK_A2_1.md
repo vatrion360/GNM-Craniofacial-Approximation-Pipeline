@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** This task record describes the solver before 5.3.0a1; modules and options it names (`fit_identity`, LOO, dense, local correction, `depth_weighting`) were removed or replaced by `cranio.solver`. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # A2.1 — seeded marker-error propagation
 
 Base: `fb875614d0117a829b7aaa10d6b9474b09e375ba`,

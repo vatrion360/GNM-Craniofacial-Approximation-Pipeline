@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** The lambda and LOO parts (adaptive `base * 48 / N`, `--regularization`, `--lambda-*`) were removed in 5.3.0a1; fragment restoration and the duplicate audit are unchanged. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # Mixed fragments, duplicate audit and adaptive lambda (5.0.0rc3 / add-on 16)
 
 For explicit polygon provenance on preserved, mirrored or external donor fragments see [Face origin](FACE_ORIGIN.md).

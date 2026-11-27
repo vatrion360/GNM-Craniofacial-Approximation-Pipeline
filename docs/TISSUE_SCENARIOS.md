@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** Mentions of Huber, LOO, `--depth-weighting` and dense offsets describe the solver before 5.3.0a1; sigma per marker replaces SD weighting. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # Explicit tissue-table selection and comparison (A1.3)
 
 This is **sensitivity analysis**, not uncertainty estimation or anatomical

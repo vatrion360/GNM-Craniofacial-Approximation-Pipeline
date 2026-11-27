@@ -122,7 +122,7 @@ prior variance is `tau^2 * prior_scale_i^2 / (lambda * prior_weight)`.
 Positive lambda and positive variances are required. The solver weights and
 lambda alone do not determine `tau`; the program does not infer it.
 The tests check equivalence of the fixed ridge means, not equivalence of all
-stages of `fit_identity`.
+stages of the former `fit_identity` (replaced by `cranio.solver.solve` in 5.3.0a1).
 
 ## Scope and pending validation
 

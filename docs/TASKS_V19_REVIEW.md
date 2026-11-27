@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** It records work before 5.3.0a1; options and modules it names (LOO, dense, local correction, `fit_identity`) were removed. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # GNM Craniofacial Approximation — analiza TASKS.md și plan revizuit
 
 Data: 29 octombrie 2026. Cod analizat: `main`, commit

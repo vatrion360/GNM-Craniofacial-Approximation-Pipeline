@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** The `--local-correction` paragraph describes an option removed in 5.3.0a1. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # Specialist workflow
 
 ## Guided donor workflow in Blender

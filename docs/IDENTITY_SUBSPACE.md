@@ -78,7 +78,7 @@ process argument/report propagation. No subject CT cases were used.
 the 48 mapped mean landmarks in dictionary order, plus independent coordinate
 perturbations from `numpy.random.default_rng(1901).normal(size=(48, 3))` mm;
 weights all one, lambda 3, other solver settings unchanged, one BLAS thread.
-Compare using `fit_identity`, with head indices supplied only for head mode.
+Compare using `cranio.solver.solve` (earlier `fit_identity`), with head indices supplied only for head mode.
 
 Against baseline commit `0a51bd5`, default/all coefficients and vertex coordinates
 were unchanged; exported OBJ hashes matched exactly. Head/all marker RMSE was

@@ -1,4 +1,6 @@
-# Marker CSV v3
+# Marker CSV v3 and v4
+
+Version 4 (5.3.0a1) adds the sigma, constraint and normal columns of the unified solver ([below](#csv-v4-sigma-constraint-and-normal)). Everything on this page about v3 applies to v4, which is v3 plus six columns.
 
 CSV coordinates are **skin targets** in millimetres in the Blender world frame. Bone landmarks are separate columns. The pipeline does not silently convert units or infer bone positions by subtracting a population average.
 
@@ -17,7 +19,7 @@ The numeric example is illustrative, **not a recommended tissue depth**.
 | `vertex` | Explicit nonnegative vertex index; manual Blender picks survive export |
 | `placed` | `1` or `0`; the origin is a valid placed point |
 | `x,y,z` | Finite target coordinates; required for placed rows |
-| `weight` | Relative influence in `(0,1]`; not a confidence probability |
+| `weight` | Explicit multiplier w in `(0,1]` of the marker's precision (precision w/σ²), default 1; not a confidence probability. In v4 it holds only a weight the user set (or the face-origin factor). From v1-v3 files only the face-origin factor is kept; the catalog confidence weights are ignored by the fit |
 | `bone_x,bone_y,bone_z` | Either all present and finite, or all absent |
 | `tissue_depth_mm` | Optional nonnegative value; when bone coordinates are present, must match target distance within 0.05 mm |
 | `tissue_source` | Review note citing study/table/landmark definition or explicit operator assumption |
@@ -172,11 +174,36 @@ Three markers may orient a preview, but do not make a well-constrained approxima
 
 The reader accepts old labels through aliases, and export writes catalog IDs only. The columns are unchanged. In Blender, **Import marker bone points (CSV v3)** restores bone points from `unused_bones_mm`. The offline fit applies the confirmation rule above. Exports no longer carry `tissue_reference`: no Table 2 depth is applied, so it described nothing in the file.
 
+## CSV v4: sigma, constraint and normal
+
+A v4 file starts with `# gnm-marker-csv v4` and has the v3 columns plus:
+
+| Field | Contract |
+| --- | --- |
+| `sigma_n_mm` | Uncertainty along the surface normal, in mm, above 0. An empty cell (or 0) means not entered |
+| `sigma_t_mm` | Uncertainty in the tangent plane, in mm, above 0. May be empty for `NORMAL` and `MINIMUM`; not entered for `FULL` otherwise |
+| `constraint` | `FULL` (3 directions: normal and both tangents), `NORMAL` (the normal direction only; the tangent is free) or `MINIMUM` (the normal direction, active only while the skin is short of the target). **An empty cell is read as `FULL`.** |
+| `normal_x`, `normal_y`, `normal_z` | Surface normal; all three or none, length at least 0.5. Required when σn differs from σt or the constraint is not `FULL`. When missing, the normal is derived from the bone point to the target (depth above 0); otherwise the marker is skipped with a stated reason |
+
+No sigma is ever assumed: a marker with no sigma is skipped with the reason `sigma not entered` and the report lists it, as for a marker with no depth. The weight of a marker is w/σ², so the effective sigma is σ/√w. The metadata of a v4 file records the fit settings used at export (`fit_settings`: prior multiplier, identity subspace, digests of the prior and of the craniometry document), a `sigma_declaration` list when a case-wide sigma was declared, and the exported craniometry document. The CLI warns when its own settings differ from the recorded ones.
+
+**Case-wide declaration.** A v1-v3 file has no sigma. The CLI needs `--sigma-n-mm X --sigma-t-mm Y` (both above 0, together; refused on a v4 file and on a guided-workflow file that carries its own sigma); the report records the source as declared by the user for the whole case. Without it the fit is refused and the message names both ways: the declaration or a v4 re-export. In Blender, **Declare Case Sigma** fills the markers that still have no sigma, keeps those already entered and records each declaration.
+
+**Guided-workflow files** (v3 `manual_donor` or v4) carry the sigma, constraint and normal of each marker in `meta.workflow`; the CLI reads them from there.
+
+**Flagged markers.** The solver does not remove markers. A marker whose z (the residual in units of its sigma) exceeds 4.03 (`FULL`) or 3.29 (`NORMAL`, `MINIMUM`) is flagged: the CLI status becomes `needs_review`; with `--exclude-outliers` the worst one is removed, refitted and reported, and so on. In Blender a flagged marker blocks the exports that produce a face until it is repositioned or excluded with a written reason.
+
+**Chords with a confirmed sigma.** A reviewed craniometry chord enters the fit only with a sigma of its own (confirmed by the user); a chord without sigma is skipped with its reason. The legacy 2 mm default counts as unconfirmed until the user confirms or changes it.
+
+**Donor replay.** A signed guided case made with the earlier donor method (revisions 1-4) reproduces its signed face through `python -m cranio.donor_fit` (Blender does it automatically while the inputs match the signature). `gnm_reconstruct.py` on such a file gives the solver face. Replay of a real 21.0.10 case matches within 1e-6 mm, not byte for byte.
+
+**Retired options.** `--regularization`, `--lambda-*`, `--max-iter`, `--local-correction`, the dense options, `--measurement-weight`, `--depth-weighting` and the others in the [CHANGELOG, section 5.3.0a1](../CHANGELOG.md) stop with an explanation.
+
 ## Legacy migration
 
 v1/v2 `gnm_landmark_index,x,y,z` remain supported. Encoded indices are decoded using the inherited tables, including the historical Rhinion correction. `(0,0,0)` retains its old unplaced meaning; v1 has no unit metadata and therefore assumes world mm with a warning. These formats cannot preserve arbitrary manual picks or bone coordinates.
 
-For an existing `.blend`, install the new ZIP, select the reviewed model, inspect every target/direction, document tissue sources, then export v3. Do not relabel a v1 file as v3: missing information cannot be recovered reliably. Legacy CSVs cannot drive the offline nasal bone diagnostic.
+For an existing `.blend`, install the new ZIP, select the reviewed model, inspect every target/direction, document tissue sources, then export v4. Do not relabel a v1 file as v3: missing information cannot be recovered reliably. Legacy CSVs cannot drive the offline nasal bone diagnostic.
 
 **Add Missing Markers** preserves placed objects, manually entered depths and manual vertex selections. The default Pogonion candidate changes from the lower-lip vertex 12284 to chin candidate 12261. Explicit v3/manual indices remain authoritative; review existing cases deliberately. New sites need anatomical review; the PDF does not supply GNM correspondences. See [PDF protocol](PDF_PROTOCOL.md).
 

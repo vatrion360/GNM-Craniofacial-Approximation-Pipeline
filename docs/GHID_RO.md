@@ -1,15 +1,28 @@
-# Ghid rapid în română: 5.1.0rc1 / addon 20.0.0
+# Ghid rapid în română: 5.3.0a1 / addon 22.0.0
 
 Addon-ul oferă **un singur set de 80 de markeri**, pipeline offline și verificarea mediului Python înainte de calcul. Tabelul 2 din PDF are 21 de tipuri anatomice, adică **32 de poziții**: 10 mediane și 11 perechi bilaterale. Reunirea lor cu cei 27 de markeri anteriori a dat 48 de poziții; cu cele 32 de poziții din tabelul autorului, catalogul actual are 80.
 
 Versiunea 18 adaugă separat **22 de repere osoase pentru cele 14 măsurători din Table 3**. Nu le adaugă automat ca ținte cutanate la markerii din catalog.
 
+## Solverul statistic unic (5.3.0a1 / addon 22.0.0)
+
+Toate căile care transformă markerii într-o față (CLI-ul offline, previzualizarea live, finalizarea din Blender, fluxul ghidat și exportul lui, `cranio.evaluation`, `cranio.uncertainty`) folosesc același solver, `cranio/solver.py`. El potrivește împreună poza rigidă și coeficienții de identitate, cu scara fixată la 1, multiplicatorul priorului 1 și cel mult 50 de iterații. Aceleași intrări dau aceeași față în CLI și în Blender: identică bit cu bit în același mediu și la cel mult 0,001 mm între medii.
+
+- **σ per marker.** Greutatea unui marker vine numai din incertitudinea pe care o declari: `sigma_n_mm` pe normală și `sigma_t_mm` în planul tangent. Nicio valoare σ nu e presupusă: un marker fără σ e sărit, cu motivul „σ neintrodus”. Ponderile de încredere din catalog nu mai intră în fit. Tipuri: `FULL` (3 direcții), `NORMAL` (doar pe normală) și `MINIMUM` (activ numai când pielea e sub țintă).
+- **CSV v4** = v3 + `sigma_n_mm`, `sigma_t_mm`, `constraint` (o celulă goală se citește ca `FULL`) și `normal_x/y/z`; Blender exportă v4. Vezi [MARKERS](MARKERS.md#csv-v4-sigma-constraint-and-normal).
+- **Declarația σ pentru tot cazul.** Un CSV vechi (v1–v3) nu are σ: CLI-ul cere `--sigma-n-mm X --sigma-t-mm Y`, amândouă, refuzate pe un CSV v4. În Blender, **Declare Case Sigma** completează markerii care nu au încă σ și păstrează valorile deja introduse.
+- **Markerii aberanți sunt semnalați, nu excluși.** Un marker cu z peste 4,03 (`FULL`) sau 3,29 (`NORMAL`, `MINIMUM`) trece starea QC în `needs_review` și apare în raport. `--exclude-outliers` scoate pe rând, la cerere, cel mai depărtat marker. În Blender, un marker semnalat blochează exporturile care produc o față până îl repoziționezi sau îl excluzi cu un motiv scris.
+- **Criterii raportate** la fiecare rulare: C1 (z), C3 (plauzibilitatea identității), C4 (scară și corzi), C5 (simetrie) și C6 (convergență).
+- **Corzi.** Distanțele craniometrice revizuite intră în fit numai cu un σ propriu, confirmat; fără σ, coarda e sărită, cu motiv. Valoarea veche de 2 mm rămâne neconfirmată până o confirmi sau o schimbi.
+- **Replay donor.** Un caz ghidat semnat cu metoda veche (donor, reviziile 1–4) își reproduce fața semnată prin `python -m cranio.donor_fit`. CLI-ul pe un astfel de CSV dă fața solverului, nu fața semnată. Un caz real 21.0.10 se reproduce la cel mult 1e-6 mm, nu octet cu octet.
+- **Opțiuni retrase.** `--regularization`, `--lambda-*`, `--max-iter`, `--tolerance`, `--clip-sigma`, `--local-correction` și opțiunile TPS, opțiunile dense, `--symmetry-weight`, `--distance-weight`, `--prior-soft-*`, `--measurement-weight` și `--depth-weighting` se opresc cu o explicație; lista completă e în [CHANGELOG](../CHANGELOG.md). Corecția locală TPS și constrângerile dense au fost scoase; runda 2 va aduce osul ca inegalitate și o corecție netezită.
+
 ## Expresie, dantură, ochi și textură după fit (19.0.0)
 
 După finalizarea și verificarea aproximării, deschide **Post-fit Presentation /
 GNM UV**, selectează mesh-ul final la **Fitted source** și apasă **Create
-Presentation Copy**. Se păstrează suprafața finală, inclusiv corecția locală
-offline. Originalul rămâne în scenă, ascuns în viewport și randare; îl poți
+Presentation Copy**. Se păstrează suprafața finală.
+Originalul rămâne în scenă, ascuns în viewport și randare; îl poți
 reafișa din Outliner. Live se oprește. Într-o scenă live din versiuni mai vechi,
 rulează un refit înainte de creare; un rezultat offline trebuie să aibă raportul
 JSON complet accesibil.
@@ -64,11 +77,11 @@ ancorării se execută la cererea unui fit.
 
 V18 construia un snapshot complet la fiecare redesenare a panoului pentru a afișa numărul de markeri și lambda. Cu **Skin-distance strength > 0**, această operație recitea geometria osului și calcula amprenta fișierului GNM, inclusiv cu Live oprit. În 18.0.1, afișarea numărului de markeri este o operație simplă, fără aceste citiri.
 
-Fitul automat pornește după **0,35 s fără modificări**; opțiunea **Refit after idle (s)** controlează pauza. Mutarea reperelor exclusiv osoase nu declanșează fitul când ponderea distanțelor cutanate este zero. LOO reutilizează descompunerile numerice între valorile lambda, cu aceeași funcție obiectiv și aceeași grilă.
+Fitul automat pornește după **0,35 s fără modificări**; opțiunea **Refit after idle (s)** controlează pauza. Mutarea reperelor exclusiv osoase nu declanșează fitul când ponderea distanțelor cutanate este zero. (Din 5.3.0a1 LOO nu mai există; fitul rulează în aproximativ 11 ms la 80 de markeri, vezi [PERFORMANCE](PERFORMANCE.md).)
 
-Salvează proiectul, oprește Live, dezactivează addon-ul vechi, instalează ZIP-ul complet 20.0.0 și repornește Blender. Încarcă din nou modelul GNM. Pentru editare fluentă, începe cu **Conditional LOO tuning** și **Dense on each refit** oprite; activarea lor schimbă timpul de calcul și trebuie consemnată în protocolul final. **Stop Live** permite plasarea reperelor fără refit automat; **Run Offline Fit and Import** rulează separat de interfață.
+Salvează proiectul, oprește Live, dezactivează addon-ul vechi, instalează ZIP-ul complet 20.0.0 și repornește Blender. Încarcă din nou modelul GNM. **Stop Live** permite plasarea reperelor fără refit automat; **Run Offline Fit and Import** rulează separat de interfață.
 
-Fitul live folosește CPU prin NumPy, nu placa RTX. Mai multă RAM/VRAM nu elimină blocajele de pe firul principal. Dacă problema persistă după actualizare, notează versiunea Blender, procesorul, numărul de triunghiuri, setările LOO/dense și timpul afișat la **Fit**. Măsurătorile de performanță pe un caz sintetic sunt în [PERFORMANCE](PERFORMANCE.md); nu reprezintă o măsurare pe stația ta Windows.
+Fitul live folosește CPU prin NumPy, nu placa RTX. Mai multă RAM/VRAM nu elimină blocajele de pe firul principal. Dacă problema persistă după actualizare, notează versiunea Blender, procesorul, numărul de triunghiuri și timpul afișat la **Fit**. Măsurătorile de performanță pe un caz sintetic sunt în [PERFORMANCE](PERFORMANCE.md); nu reprezintă o măsurare pe stația ta Windows.
 
 ## Măsurătorile craniene din Table 3
 
@@ -93,7 +106,7 @@ py -3.12 -m venv .venv
 ```
 
 2. Obține modelul oficial conform [INSTALL](INSTALL.md), apoi verifică-l cu `.\.venv\Scripts\python.exe -m cranio.doctor --npz models\gnm_head.npz`. Modelul se păstrează local și nu este inclus în addon.
-3. Instalează `gnm_cranio-5.1.0rc1.zip` în Blender prin **Install from Disk** și activează **GNM Scientific Markers**. Dezactivează copia veche înainte de înlocuire. Pentru construirea ZIP-ului din surse: `python tools/build_addon.py`.
+3. Instalează `gnm_cranio-5.3.0a1.zip` în Blender prin **Install from Disk** și activează **GNM Scientific Markers**. Dezactivează copia veche înainte de înlocuire. Pentru construirea ZIP-ului din surse: `python tools/build_addon.py`.
 4. La **Python executable / venv folder**, selectează `python.exe` din `.venv\Scripts`, sau directorul `.venv` creat pe Windows. Poți lipi calea afișată de ultima comandă de mai sus.
 5. Apasă **Check Python Environment**. Rezultatul trebuie să confirme Python 3.10+ pe 64 de biți și `numpy/scipy/trimesh OK`.
 
@@ -151,7 +164,7 @@ Fitul offline aplică aceeași regulă pentru valorile vechi. Un rând plasat cu
 
 RMSE mic arată potrivirea la țintele introduse. Numărul mai mare de markeri nu demonstrează automat acuratețe mai bună. Verificarea interactivă pe stația de lucru și validarea pe cazuri independente rămân necesare. [Protocolul bazat pe PDF](PDF_PROTOCOL.md) delimitează implementarea de metodele anatomice și artistice care nu au fost automatizate.
 
-## Cranii fragmentare, duplicate și lambda
+## Cranii fragmentare și duplicate
 
 Nu mai există alegerea unei jumătăți globale de păstrat. Pentru craniu drept + os nazal + mandibulă stângă, creează trei regiuni prin **Add Active Fragment**: craniu drept cu **Mirror selected region**, os nazal cu **Keep preserved**, mandibulă stângă cu **Mirror selected region**. Poți folosi obiecte separate sau grupuri de vertecși în același mesh. Înregistrează toate fragmentele păstrate.
 
@@ -159,7 +172,7 @@ Mandibula nearticulată necesită propriul obiect-plan; numai după verificarea 
 
 **Audit Landmark Duplicates** verifică selecțiile manuale și țintele coincidente. Catalogul are 80 de etichete și 80 de vertecși unici; Nasospinale și Acanthion au candidații cutanați la 1,5 mm distanță și necesită verificarea definițiilor pe os.
 
-Lambda implicit este `lambda_bază × 48 / N_folosit`, limitat de minim/maxim. Constanta 48 este un număr de referință fix din formulă (`REFERENCE_MARKERS`), nu dimensiunea catalogului de 80: astfel același fit nu depinde de câte poziții oferă catalogul. Cu baza 1, pentru 12 repere lambda este 4; pentru 24 este 2; pentru 48 este 1; pentru 80 este 0,6 (minimul implicit este 0,3). Se numără doar reperele plasate, mapate, distincte și incluse. Punctele dense și reperele excluse nu măresc numărul. Regula este o euristică; opțiunea LOO rămâne separată. Butonul offline transmite explicit modul ales.
+În versiunile anterioare lambda se alegea după numărul de repere (`lambda_bază × 48 / N`) sau prin LOO. Din 5.3.0a1 nu mai există nici lambda adaptiv, nici LOO: priorul identității are un singur multiplicator fix, 1 (`--prior-strength`), iar greutatea fiecărui reper vine din σ declarat. Se numără în continuare doar reperele plasate, mapate, distincte și incluse. Vezi [CHANGELOG, secțiunea 5.3.0a1](../CHANGELOG.md).
 
 ## Orientarea perpendiculară a markerilor
 

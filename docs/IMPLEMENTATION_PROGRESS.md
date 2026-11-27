@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** It records work before 5.3.0a1; options and modules it names (LOO, dense, local correction, `fit_identity`) were removed. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # V19 implementation progress
 
 The roadmap in TASKS_V19_REVIEW.md is a comparison against the audited base,

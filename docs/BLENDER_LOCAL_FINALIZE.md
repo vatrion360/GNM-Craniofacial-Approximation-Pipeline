@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** Finalize now refits with the unified solver and applies no local TPS correction or dense constraints; the correction and the dense sampling described here no longer exist. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # Finalize Local Fit (New Mesh)
 
 Use **GNM Live Reconstruction → Finalize Local Fit (New Mesh)** to compute a

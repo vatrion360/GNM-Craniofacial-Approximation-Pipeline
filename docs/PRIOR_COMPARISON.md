@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** Mentions of conditional LOO lambda, dense correspondences and local correction describe the solver before 5.3.0a1. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # Experimental identity-prior comparison (A6, first increment)
 
 The default fit already uses **no external demographic prior**. This change does

@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** `cranio.local_correction` and `--local-correction` were removed in 5.3.0a1; this document describes the former behavior. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # B1.2 — Shared preparation of local correction
 
 `cranio.local_correction.prepare_local_correction` now prepares the same centres,

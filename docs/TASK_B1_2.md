@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** The shared local-correction preparation was removed in 5.3.0a1. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # B1.2 — Shared local-correction preparation
 
 Base: merged PR #46, `2e0c7dc281fd0fa9abf399d27b8b0094f310401f`.

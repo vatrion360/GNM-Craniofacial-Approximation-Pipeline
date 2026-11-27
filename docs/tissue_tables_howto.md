@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** The remark on `dense_regions.json` describes dense offsets removed in 5.3.0a1. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # Versioned tissue tables: data exchange (A1.1)
 
 The data-exchange module described here does not move markers. The separate

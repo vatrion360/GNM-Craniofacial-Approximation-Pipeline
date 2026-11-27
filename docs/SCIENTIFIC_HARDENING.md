@@ -1,10 +1,12 @@
+> **Historical (5.3.0a1).** The alternating, clipped algorithm, adaptive lambda, LOO and dense rows described here were replaced in 5.3.0a1 by one joint Gauss-Newton solver. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # Numerical contract and scientific traceability (5.0.0rc4)
 
 This release implements the numerical/code-review corrections. It prepares the software for a paired-data study; it does not supply that study or establish publication-grade forensic accuracy. Primary mathematical and anatomical references remain in [SCIENCE](SCIENCE.md) and [PDF_PROTOCOL](PDF_PROTOCOL.md).
 
 ## Shared fit
 
-Marker-driven preview and offline fitting both call `cranio.optimize.fit_identity`. `cranio.preview` adapts snapshots without duplicating the solver. Both use the same dense correspondence selector, regional sampling and weight normalization. Tests compare nonzero identity fits, including automatic lambda, using identical arrays and nearest-point results. Different sampled scans, Blender's float32 model and differing settings can still produce numerical differences; matching the objective does not promise bitwise equality between installations.
+Marker-driven preview and offline fitting both call the unified solver `cranio.solver.solve` (5.3.0a1; they called `fit_identity` before). `cranio.preview` adapts snapshots without duplicating the solver. Both use the same dense correspondence selector, regional sampling and weight normalization. Tests compare nonzero identity fits, including automatic lambda, using identical arrays and nearest-point results. Different sampled scans, Blender's float32 model and differing settings can still produce numerical differences; matching the objective does not promise bitwise equality between installations.
 
 The similarity transform has a proper rotation. Weighted rank checks reject effectively collinear source or target sets; noncollinear planar points remain admissible. Planarity alone is not an error or evidence that left/right labels were swapped. Near rank loss and effective point counts appear in the report. Huber weights use **world-mm residuals**, threshold 10 mm, and the original confidence weights. One IRLS layer freezes these weights for the pose and identity blocks of each sweep. The ridge block operates in **model mm**. Convergence requires coefficient, translation, rotation, scale and robust-weight stability, with a common default limit of 30 iterations. A stopped iteration budget is reported explicitly.
 

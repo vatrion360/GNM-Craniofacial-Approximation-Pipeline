@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** The local-correction backend described here was removed from the offline fit and from Blender's finalize in 5.3.0a1; the smoothed correction is round 2 material. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # B1.1 — NumPy local-correction backend
 
 The shared numerical API now offers a NumPy-only implementation of the existing

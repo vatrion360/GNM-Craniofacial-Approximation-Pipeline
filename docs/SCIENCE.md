@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** Item 3 (regularisation by LOO) describes the solver before 5.3.0a1; the unified solver has one fixed prior multiplier and no LOO. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # Scientific basis and limits
 
 ## What the model estimates

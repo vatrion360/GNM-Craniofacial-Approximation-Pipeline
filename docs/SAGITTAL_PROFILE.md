@@ -3,7 +3,7 @@
 This experimental **offline** stage refines identity at the baseline similarity
 pose. It is off by default. Blender's **Run Offline Fit and Import** and the CLI
 use the same `cranio.profile` NumPy implementation; live preview remains the
-baseline shared `fit_identity` result. No source-derived depth, SD, normal,
+baseline shared solver result (`cranio.solver.solve`; `fit_identity` before 5.3.0a1). No source-derived depth, SD, normal,
 anatomical path, plausible range or missing-bone position is guessed.
 
 ## Configure and run

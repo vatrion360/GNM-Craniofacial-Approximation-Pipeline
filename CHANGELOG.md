@@ -1,3 +1,104 @@
+# 5.3.0a1 / add-on 22.0.0
+
+One statistical solver replaces the three deformation paths. `cranio/solver.py` fits pose (R, t) and identity coefficients β jointly by Gauss-Newton, with scale fixed at 1, a fixed prior multiplier λ = 1 (`--prior-strength`) and a cap of 50 iterations (`SOLVER_REVISION = 'gnm-joint-1'`). The offline CLI, the live preview, Blender's finalize, the guided workflow (preview, diagnostic and export), `cranio.evaluation` and `cranio.uncertainty` all call it, so the same inputs give the same face: bit for bit in the same runtime, within 0.001 mm across runtimes (criterion C6; the Blender-versus-CLI check measured at most 3.6e-6 mm). A face from the guided workflow now comes from the GNM statistical model, not from the mean face plus an RBF field. The live fit takes about 11 ms at 80 markers (see [PERFORMANCE](docs/PERFORMANCE.md)).
+
+Nothing is added to the user's inputs: no default sigma, no catalog confidence weight, no automatic exclusion, no clipped coefficient.
+
+## Per-marker sigma, CSV v4
+
+Every marker enters the fit with the uncertainty the user declared: `sigma_n_mm` along the surface normal and `sigma_t_mm` in the tangent plane. A marker with no sigma is skipped with the reason `sigma not entered`, as a marker with no depth is. The catalog confidence weights (`CONFIDENCE_WEIGHTS`, 0.5 for 58 of the 80 markers) **no longer enter the fit**: they would have turned a declared sigma into an effective sigma of √2·σ that nobody entered. The only multiplier left is an explicit `weight` w (default 1: a `fit_weight` set by the user, or the face-origin factor from the catalog work); the precision is w/σ², so the effective sigma is σ/√w. From a v1-v3 CSV only the origin factor survives; the other `weight` values were mostly the catalog's and are ignored, and the report says so.
+
+CSV v4 (`# gnm-marker-csv v4`) is v3 plus six columns:
+
+| Column | Content |
+| --- | --- |
+| `sigma_n_mm`, `sigma_t_mm` | Positive sigma in mm. An empty cell (or 0) is not entered: the marker is skipped. `sigma_t_mm` may be empty for NORMAL and MINIMUM |
+| `constraint` | `FULL` (3 rows), `NORMAL` (1 row along the normal, tangent free) or `MINIMUM` (1 row, active only while the skin is short of the target). **An empty `constraint` cell is read as FULL** |
+| `normal_x`, `normal_y`, `normal_z` | Surface normal, all three or none. Required when σn differs from σt or the constraint is not FULL; when missing it is derived from the bone point to the target (depth above 0), otherwise the marker is skipped with the reason |
+
+Blender writes v4 from the fields of the markers (`wf_sigma_n`, `wf_sigma_t`, `wf_constraint`, the row normal) and records the fit settings (`fit_settings`: prior multiplier, identity subspace, prior and craniometry digests); the CLI warns when its own settings differ from the recorded ones. v1-v3 files stay readable. See [MARKERS](docs/MARKERS.md).
+
+### Declaring one sigma for the whole case
+
+- **CLI.** A v1-v3 CSV has no sigma, so the fit needs `--sigma-n-mm X --sigma-t-mm Y`, both together and both above 0 (one alone is refused). The report and the metadata record the source as declared by the user for the whole case. Without the declaration the fit is refused with a message naming both ways out: the declaration or a v4 re-export. On a v4 CSV, or on a guided-workflow CSV that carries its own sigma, the two options are refused, so there is only one source of sigma.
+- **Blender.** **Declare Case Sigma** (`gnm.declare_sigma`) enters one normal and one tangent sigma, both above 0, for the placed, included markers whose sigma is still 0; sigma already entered is kept. Each declaration is recorded (a list, appended on each use) and travels in the CSV v4 metadata. Live preview and finalize skip a marker without sigma and the panel says why.
+
+`examples/regression/suite.json` declares an isotropic `--sigma-n-mm 1 --sigma-t-mm 1` for both cases. `sparse_offset.csv` has no bone positions, hence no normals, so the 2/1 anisotropic declaration first planned for it would skip all of its markers (ruling R10).
+
+## Outliers are flagged, not dropped
+
+For each marker z = √(Σ (e·√w/σ)²) over its constrained directions (3 for FULL, 1 for NORMAL; for MINIMUM only while active). A marker is flagged above **z > 4.03 (FULL)** or **z > 3.29 (NORMAL, MINIMUM)**, the 0.999 quantiles of χ² with 3 and 1 degrees of freedom: a correct marker is flagged about once in 1000. The CLI sets the QC status to `needs_review` and names the markers; nothing is removed. `--exclude-outliers` still removes, on request, the marker with the largest z above its threshold, refits and repeats, reporting each exclusion. In Blender a flagged marker blocks the exports that produce a face (guided package, finalize) until the operator repositions it or excludes it with a written reason; a justification alone does not accept it. The CSV export for the CLI is not blocked. The editable "Residual limit (σ)" setting is gone. The old thresholds (Huber k = 10 mm, max(15 mm, median + 3 MAD) and max(20 mm, 2.5·median)) are gone too.
+
+## Acceptance criteria reported on every run
+
+| Criterion | Rule | Effect |
+| --- | --- | --- |
+| C1 | per-marker z as above; global √(Σz² / Σ directions) ≤ 1 | per marker as above; global: "declared sigma look too small or the model does not fit" |
+| C3 | ‖β‖² ≤ χ²_K(0.99) (308.3 at K = 253) and max\|β_k\| < 3 on the active components | flag |
+| C4 | free-scale diagnostic \|ŝ − 1\| ≤ 0.07 (a larger value usually means a unit error); every chord residual ≤ 2σ_j, none above 3σ_j | flag |
+| C5 | asymmetry A of the final face ≤ 0.29 mm (rigid alignment with the mirror) | flag |
+| C6 | the solver converged (iteration count reported) | flag |
+
+C2 (skin inside bone) stays the skin-bone distance detection of `--skull`. The C3 and C5 thresholds come from the model population and are still to be confirmed on real faces. A flag is `needs_review` in the CLI and, in Blender, a finding that can be accepted with a justification and a second reviewer; the exception is per-marker C1.
+
+## Chords
+
+Independent measured lengths enter as rows (‖x_a − x_b‖ − L*)/σ_j. One set of chords exists: the craniometry document, a chord entering the fit if and only if it is enabled, in every path (`statistical` and the old donor-distance switch are gone). A chord enters only with a confirmed sigma: new chords start with an empty sigma and are skipped, with the reason, until the user fills one. The old fixed default of 2 mm cannot be told from a typed value, so a chord left at exactly 2 mm is treated as an unconfirmed sigma until it is confirmed or changed. The `skin_markers` mode (target computed from the same markers, a double count) is refused with an explicit error. `--measurement-weight` and `gnm_craniometry.weight` are gone; `influence` is the documented per-chord multiplier (default 1).
+
+## Replay of signed guided cases
+
+- A case signed with the donor method (`donor_revision` 1-4, non-empty accepted report, same inputs as at acceptance) still reproduces its signed face through `donor_fit.deform`, unchanged. Unsigned old cases and signed ones edited afterwards go to the solver at the next preview, with a note in the panel that the method changed; the earlier signed package on disk is untouched. The state of new cases records `solver_revision` instead of `donor_revision`.
+- **CLI.** `gnm_reconstruct.py` now routes every guided-workflow CSV (v3 `manual_donor` or v4) to the solver, reading sigma from the workflow metadata. On an old signed guided CSV it therefore gives the **solver face**, not the signed donor face. Replay of the signed face goes through `python -m cranio.donor_fit`, which stays the entry point outside Blender.
+- **Exactness.** A real 21.0.10 signed case replays within 1e-6 mm of the signed export, not byte-identically, because the catalog rename of 21.1.0 changed the sorted label order in `donor_fit`. This predates this release and is far below any anatomical relevance.
+- The frozen donor state of a signed case uses the legacy catalog confidence weights; `CONFIDENCE_WEIGHTS` appear only on this replay path, never in a solver fit.
+
+## Retired options
+
+Each retired option now stops with an error that names the reason and points to this section; none is silently ignored. Taken from `cranio.pipeline.RETIRED_OPTIONS`:
+
+| Option | Why |
+| --- | --- |
+| `--regularization`, `--lambda-base`, `--lambda-min`, `--lambda-max` | the identity prior now has one fixed multiplier; use `--prior-strength` (default 1) |
+| `--max-iter` | the solver has a fixed cap of 50 Gauss-Newton iterations |
+| `--tolerance` | the solver uses fixed convergence tolerances |
+| `--clip-sigma` | identity coefficients are no longer clipped; acceptance criterion C3 flags implausible ones |
+| `--local-correction`, `--skip-tps`, `--max-correction-mm`, `--face-cap-mm`, `--protect-damping`, `--tps-scalp-centres`, `--tps-face-centres` | the local TPS correction was removed; `face.obj` is the statistical solver face |
+| `--scalp-offset-mm`, `--dense-weight`, `--dense-samples`, `--no-face-dense`, `--no-dense-fit`, `--no-dense-tps`, `--dense-max-rows`, `--dense-nose-weight` | dense skull constraints were removed; `--skull` only checks the marker-skull distance and the skin-bone clearance |
+| `--symmetry-weight`, `--distance-weight`, `--prior-soft-sigma`, `--prior-soft-weight` | this loss term was removed from the solver |
+| `--measurement-weight` | reviewed craniometry chords enter the fit with their own sigma; there is no global weight |
+| `--depth-weighting` | the per-marker sigma (v4 columns, or `--sigma-n-mm`/`--sigma-t-mm`) replaces SD depth weighting |
+
+`cranio.evaluation` and `cranio.uncertainty` refuse `--regularization` and `--max-iter` the same way. Removed from the code: `fit_identity` and `LossConfig`, adaptive lambda and the leave-one-out tuning, IRLS-Huber, the "robust" alignment, the coefficient clip and the soft prior, the symmetry and template-distance terms, the scale update from chords, `local_correction`, the dense constraints (the `dense_regions.json` offsets) and `depth_weighting.py` (no caller was left; `tissue_compare` keeps its own SD computations). The Blender controls for lambda, LOO, dense and local correction are gone; scenes that stored them still open. Kept: `--prior` and `--prior-weight` (multiplier of the demographic prior), `--skull`, `--profile-constraint`, `--exclude-outliers`, `--accept-legacy-depths`, `--geometry-qc`, `weighted_umeyama` and `tps.py` (used by landmark proposals). New: `--sigma-n-mm`, `--sigma-t-mm`, `--prior-strength`.
+
+## Uncertainty and evaluation JSON
+
+`cranio.uncertainty` and `cranio.evaluation` run on the solver and accept the same sigma options and CSV v3/v4. In the uncertainty JSON:
+
+- `stop_reason` is now `converged` or `iteration_cap` (it was `tolerances_met` / `max_iterations`);
+- `last_iteration_change`, the `clipped_*` fields and `fold_lambdas` are removed;
+- `fold_converged` is added (the evaluation records whether each fold converged).
+
+## Regression, before and after
+
+`scripts/run_baseline.py --suite examples/regression/suite.json --model models/gnm_head.npz`. The old results are the snapshot recorded at commit 27138e7, the new ones are `baseline/5.3.0a1`; both cases converge and `--compare baseline/5.3.0a1` reports "Matched 2 case(s)". The snapshots store hashes of the meshes, not iteration counts or meshes, so the iteration counts and vertex differences below come from running the old code (27138e7) and the new code on the same inputs.
+
+| Case | Marker RMS before (final fit) | Marker RMS after | Iterations before / after | Max vertex difference |
+| --- | --- | --- | --- | --- |
+| `mean_model` (`--regularization 20` before; sigma 1/1 after) | 1.1e-13 mm | 1.4e-14 mm | 1 / 2 | 1.0e-6 mm (OBJ print precision) |
+| `sparse_offset` (adaptive lambda, local correction and `--max-iter 150` before; sigma 1/1 after) | 0.0092 mm after the TPS correction (0.685 mm for the statistical face alone) | 0.375 mm | 135 / 6 | 2.14 mm on the final face (1.29 mm against the old statistical-only face) |
+
+`mean_model` is the model's own mean, so both RMS values are zero to rounding. On `sparse_offset` the old final RMS was small because the TPS correction interpolated the markers; the new face is the statistical one, and its marker residual of 0.375 mm is what a declared sigma of 1 mm allows. The lambda of the old reports (20 and 6) is now always 1.
+
+## Out of scope (round 2)
+
+Round 2 will bring the bone as an inequality (the skin may not enter the bone, with the declared minimum depth), the smoothed correction of residuals with its anti-penetration projection, validation on real skull-face pairs and calibration of λ. Until then C2 stays a detection.
+
+## Documentation, versions and tools
+
+- `tools/bench_solver.py` times `fit_preview` (median of 20 runs at 8, 48 and 80 markers); results are in [PERFORMANCE](docs/PERFORMANCE.md).
+- README, [GHID_RO](docs/GHID_RO.md) and [MARKERS](docs/MARKERS.md) describe the solver, CSV v4, the sigma declaration, flagging and replay. Documents that describe removed modules (`NUMPY_LOCAL_SPLINE`, `LOCAL_CORRECTION_PREPARATION`, `TASK_B1_*` and others) carry a note that they are historical.
+- Package `cranio` 5.3.0a1, add-on 22.0.0 (CSV format and solver change).
+
 # 5.2.0a12 / add-on 21.1.0
 
 One landmark catalog replaces the parallel marker tables. `cranio/data/landmarks.json` holds 80 markers: the 48 existing positions, renamed to scientific names with `_Right` / `_Left` (midline points have no suffix), and 32 new positions from the author's craniometric table (Asterion, Auriculare, Basion, Bregma, Coronale, Frontomalare Anterior / Orbitale / Temporale, Frontotemporale, Incision, Inion, Lambda, Mastoidale, Maxillofrontale, Opisthion, Opisthocranion, Porion, Subspinale, Zygomaxillare, Zygoorbitale). Condylion is a bone reference without a GNM vertex and keeps `co_R` / `co_L`. The 32 new vertices are candidates that **need anatomical review**, in particular Basion and Opisthion (on the nape), Auriculare (pretragal), Porion (on the concha), the near pairs, Ectoconchion / Dacryon on the eye corners, Prosthion / Infradentale in the protected lip groups and the -8.2 degree template tilt. See [MARKERS](docs/MARKERS.md).

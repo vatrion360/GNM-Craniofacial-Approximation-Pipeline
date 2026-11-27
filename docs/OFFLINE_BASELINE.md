@@ -1,6 +1,6 @@
 # Replaying an offline fit baseline
 
-Use `scripts/run_baseline.py` from a source checkout to detect changes in offline fit results. The supplied suite contains two synthetic inputs to GNM Head v3.0. The first fits the existing 48 mean-model targets with fixed regularization. The second takes the first eight targets, adds 3 mm to the world Y coordinate of Rhinion, and uses adaptive regularization plus local correction. Its iteration budget is 150. These cases exercise software behavior. Anatomical accuracy requires independent reference data.
+Use `scripts/run_baseline.py` from a source checkout to detect changes in offline fit results. The supplied suite contains two synthetic inputs to GNM Head v3.0. The first fits the existing 48 mean-model targets. The second takes the first eight targets and adds 3 mm to the world Y coordinate of Rhinion. Both declare an isotropic `--sigma-n-mm 1 --sigma-t-mm 1` (the second file has no bone positions, so no normals) and run the unified solver (5.3.0a1). Before 5.3.0a1 the suite used fixed regularization 20, and adaptive regularization with local correction and a budget of 150 iterations; the snapshot in `baseline/5.0.0rc10` belongs to that solver and the current one is `baseline/5.3.0a1`. These cases exercise software behavior. Anatomical accuracy requires independent reference data.
 
 ## Replay the published snapshot
 
@@ -17,7 +17,7 @@ The checked-in snapshot is a Linux one. On Windows it already differs at about 1
 
 ## Record a local suite
 
-Create a UTF-8 JSON object. Each key names a replay case. Each value is an array of arguments accepted by the offline CLI. For example, the value `["--input", "case/markers.csv", "--skull", "case/skull.stl", "--regularization", "adaptive"]` requests one case. Relative input paths resolve beside the suite JSON. Use the shared `--model` on the runner. Leave all output paths to the runner. Represent each prior or tissue-table scenario as a separate single fit.
+Create a UTF-8 JSON object. Each key names a replay case. Each value is an array of arguments accepted by the offline CLI. For example, the value `["--input", "case/markers.csv", "--skull", "case/skull.stl", "--sigma-n-mm", "1", "--sigma-t-mm", "1"]` requests one case. Relative input paths resolve beside the suite JSON. Use the shared `--model` on the runner. Leave all output paths to the runner. Represent each prior or tissue-table scenario as a separate single fit.
 
 ```sh
 python scripts/run_baseline.py --suite /path/to/suite.json --model /path/to/gnm_head.npz --record /path/to/new-baseline

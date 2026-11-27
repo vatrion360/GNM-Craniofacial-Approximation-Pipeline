@@ -1,6 +1,6 @@
 # Marker-error propagation (A2.1)
 
-This opt-in engine repeatedly calls `cranio.optimize.fit_identity`. It reports
+This opt-in engine repeatedly calls the unified solver, `cranio.solver.solve` (5.3.0a1). It reports
 **uncalibrated propagation of specified input errors**, not the probability that
 a face is correct, a posterior over human faces, or validated confidence intervals.
 Existing live fitting, external fitting and displacement heatmaps are unchanged.
@@ -8,10 +8,11 @@ The latter still do not represent uncertainty.
 
 ## Scope and assumptions
 
-- Marker-only statistical fitting. Similarity pose, identity, Huber weights and,
-  with `--regularization auto`, conditional LOO lambda are refitted for each draw.
-  Base weights remain the CSV confidences; the separate `--depth-weighting sd`
-  sensitivity option is not enabled by this command.
+- Marker-only statistical fitting. Rigid pose (scale fixed at 1) and identity are
+  refitted for each draw by the unified solver, with the prior multiplier
+  `--prior-strength`. Each marker's sigma comes from the CSV v4 columns or from
+  `--sigma-n-mm`/`--sigma-t-mm`; Huber weights, LOO lambda and `--depth-weighting`
+  no longer exist.
 - No dense constraints, craniometry loss, automatic exclusion, TPS or post-fit
   presentation controls. This command does **not** reproduce a session with those
   options enabled and must not label that session's final mesh with its results.
@@ -90,13 +91,14 @@ python -m cranio.uncertainty --input markers.csv --npz models/gnm_head.npz --pla
 | `--repeatability FILE` + `--paired-iid-isotropic-reason TEXT` | Off | Alternative to `--placement`: use B2.4 paired measurements under a documented single-pair isotropic sensitivity assumption |
 | `--samples` | 200 | Perturbations per prior scenario; integer >= 2 |
 | `--seed` | 0 | Nonnegative PCG64 seed; no global NumPy random state |
-| `--max-iter` | 30 | Shared solver iteration budget per fit; increase explicitly without relaxing tolerances |
+| `--max-iter` | Retired | Refused: the solver has a fixed cap of 50 iterations |
+| `--sigma-n-mm`, `--sigma-t-mm` | Missing | Case-wide sigma for a CSV without sigma; both together |
 | `--allow-partial` | Off | Conditional sensitivity with missing errors held fixed and listed |
 | `--tissue-table` | None | Table for explicitly requested depth labels |
 | `--depth-labels LABEL ...` | Empty | Selected mean/SD depth rows; other depths fixed |
 | `--tissue-axis existing/source` | Unconfigured | Explicit policy required for depth sampling |
 | `--tissue-directions FILE` | None | Reviewed manifest required for source mode |
-| `--regularization` | 30 | Fixed positive lambda or `auto` reselected per draw; not the add-on's adaptive-count policy |
+| `--regularization` | Retired | Refused; use `--prior-strength` (default 1) |
 | `--identity-subspace all/head` | all | Shared identity subspace contract |
 | `--prior` | None | Optional safely loaded prior NPZ |
 | `--prior-variants off on` | off | One/both scenarios; `on` requires a prior and vice versa |
@@ -150,7 +152,7 @@ Runtime-only benchmark (0.2 mm is an explicitly synthetic engineering input,
 not a recommended placement SD):
 
 ```bash
-OPENBLAS_NUM_THREADS=1 python tools/benchmark_uncertainty.py --npz models/gnm_head.npz --sigma-mm 0.2 --samples 200 --seed 0 --max-iter 100
+OPENBLAS_NUM_THREADS=1 python tools/benchmark_uncertainty.py --npz models/gnm_head.npz --sigma-mm 0.2 --samples 200 --seed 0
 ```
 
 On Windows set `OPENBLAS_NUM_THREADS` in the shell environment before Python.

@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** This task record describes the solver before 5.3.0a1; modules and options it names (`fit_identity`, LOO, dense, local correction, `depth_weighting`) were removed or replaced by `cranio.solver`. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # A4.5 — Explicit mandibular articulation
 
 Base: `23c100ecdbecee7c99a297fccfcb2804ef2f8600` (merged PR #28).

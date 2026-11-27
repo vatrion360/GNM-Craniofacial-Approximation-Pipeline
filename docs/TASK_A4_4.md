@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** This task record describes the solver before 5.3.0a1; modules and options it names (`fit_identity`, LOO, dense, local correction, `depth_weighting`) were removed or replaced by `cranio.solver`. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # A4.4 — Reviewed segmented sagittal profile refinement
 
 Base: `a5f29017e6867b360c2965ebc853cdfba0feb14c` (merged A4.3 / PR #27).

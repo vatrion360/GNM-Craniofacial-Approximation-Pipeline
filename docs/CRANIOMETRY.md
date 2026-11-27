@@ -159,7 +159,7 @@ same point/control snapshot. CLI usage, after the above review:
 
 ```bash
 python gnm_reconstruct.py --input case/markers.csv --npz models/gnm_head.npz \
-  --output case/face.obj --regularization adaptive --measurement-weight 0.5
+  --output case/face.obj --sigma-n-mm 1 --sigma-t-mm 1
 ```
 
 `0.5` is an example experiment setting, not a validated recommendation. A separate
@@ -182,8 +182,8 @@ coordinates and predicted values remain case observations.
 ## Shared numerical contract
 
 `cranio.craniometry.resolve_controls` is the shared anatomical/provenance gate.
-`cranio.optimize.fit_identity` is the only fit implementation used by preview
-and offline. For each approved pair, the scalar residual is
+`cranio.solver.solve` is the only fit implementation used by preview
+and offline (5.3.0a1; chords enter with their own confirmed sigma and `influence`). For each approved pair, the scalar residual is
 
 \[
 r_k = s\|v_{a_k}(\beta)-v_{b_k}(\beta)\|-d_k^{skin}.
@@ -203,9 +203,9 @@ at **every pose update, including the final update**. Scalar IRLS updates scale
 and pair weights at fixed rotation. This extends the existing block-coordinate
 surrogate with clipping; it is not a globally optimal joint probabilistic fit.
 
-Adaptive lambda still uses the actual included **skin-marker count**, never
-`count + 14`. Conditional fixed-pose LOO still tunes marker rows only; it does
-not validate or cross-validate the augmented distance objective. Independent
+(Adaptive lambda and conditional LOO were removed in 5.3.0a1; the prior
+multiplier is fixed at 1.) The augmented distance objective is not
+validated or cross-validated. Independent
 subject-level validation and sensitivity analysis are needed before fixing
 weights for a blinded protocol. Pair targets derived from markers are dependent
 data and must not be counted again as independent evidence.

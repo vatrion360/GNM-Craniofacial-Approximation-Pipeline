@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** The NumPy local-correction backend was removed in 5.3.0a1. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # B1.1 — NumPy polyharmonic solver and shared bounded correction
 
 Base: merged PR #45, `7a7b5f798f346509bc14562d86d95c70945fccae`.

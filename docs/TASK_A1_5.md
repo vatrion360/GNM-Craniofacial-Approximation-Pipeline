@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** This task record describes the solver before 5.3.0a1; modules and options it names (`fit_identity`, LOO, dense, local correction, `depth_weighting`) were removed or replaced by `cranio.solver`. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # A1.5 — selected-marker tissue measurement directions
 
 Base: `5b80f3c413405d281bd99af2d8567a800481f90a` (A1.4,

@@ -24,4 +24,4 @@ Module:
 """
 
 
-__version__ = "5.2.0a12"
+__version__ = "5.3.0a1"
