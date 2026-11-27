@@ -140,7 +140,10 @@ def refine(model, coefficients, scale, rotation, translation, marker_indices, ma
     if not np.allclose(rotation.T@rotation, np.eye(3), atol=1e-10, rtol=0) or np.linalg.det(rotation) <= 0:
         raise ValueError('Profile refinement requires a proper baseline rotation')
     if np.any(np.abs(c) > clip_sigma+EPS):
-        raise ValueError('Baseline coefficients outside requested clip bounds')
+        # The solver itself does not clip; this bound belongs to the profile refinement only.
+        raise ValueError(f"Profile refinement not applied: a baseline identity coefficient exceeds the refinement's "
+                         f"own |beta| <= {clip_sigma:g} safeguard. The baseline solver fit is unchanged; run "
+                         "without --profile-constraint to keep it")
     from .identity import validate_active_components
     active = np.arange(model.identity_dim) if active is None else validate_active_components(active, model.identity_dim)
     idx = prepared['indices']

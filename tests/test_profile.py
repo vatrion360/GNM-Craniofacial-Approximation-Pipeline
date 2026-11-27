@@ -86,6 +86,15 @@ def test_clip_and_inactive_components(profile_case):
     assert report['active_indices'] == [0]
 
 
+def test_baseline_beyond_the_profile_safeguard_names_that_safeguard(profile_case):
+    """The solver does not clip; the refusal is the profile refinement's own |beta| <= 3 safeguard."""
+    with pytest.raises(ValueError, match=r"refinement's own \|beta\| <= 3 safeguard") as error:
+        fitted(profile_case, coefficients=np.array([3.5, 0.]))
+    message = str(error.value)
+    assert 'baseline solver fit is unchanged' in message and 'without --profile-constraint' in message
+    assert 'requested clip bounds' not in message
+
+
 def test_one_worsening_point_retains_exact_baseline(profile_case):
     profile_case[1]['samples'][0]['depth_mm'] = 0.
     c, report = fitted(profile_case)

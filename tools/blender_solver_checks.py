@@ -329,6 +329,33 @@ def check_legacy_chord_sigma_is_unconfirmed(addon):
         _remove_scene(scene, previous)
 
 
+def check_chord_sigma_migration_survives_a_bad_scene(addon):
+    """A scene whose chord sigma migration fails does not stop the migration of the other scenes."""
+    module = addon._core_module('blender_craniometry')
+    previous = bpy.context.window.scene
+    # Scenes migrate in name order: the failing one comes first.
+    bad, good = _new_scene('Solver migration 1 failing'), _new_scene('Solver migration 2 intact')
+    original = module.keep_legacy_sigma
+
+    def failing(scene):
+        if scene == bad:
+            raise RuntimeError('Synthetic chord sigma migration failure')
+        return original(scene)
+
+    try:
+        rows = [scene.gnm_donor_distances.add() for scene in (bad, good)]
+        assert not any(row.is_property_set('sigma_mm') for row in rows)
+        module.keep_legacy_sigma = failing
+        addon._migrate_scenes()
+        assert not bad.gnm_donor_distances[0].is_property_set('sigma_mm')
+        assert good.gnm_donor_distances[0].sigma_mm == 2. and not good.gnm_donor_distances[0].sigma_confirmed
+        print('BLENDER_SOLVER_MIGRATION_GUARD_PASS: one failing scene, the next one still migrated')
+    finally:
+        module.keep_legacy_sigma = original
+        _remove_scene(good, previous)
+        _remove_scene(bad, previous)
+
+
 def check_snapshot_chords_equal_cli_without_endpoint_sigma(addon, directory):
     """C6: a reviewed binding whose skin endpoint has no sigma is skipped by the snapshot, as by the CLI."""
     core = addon._core_module('craniometry')
@@ -400,6 +427,7 @@ def run_solver_checks(addon, directory):
     check_snapshot_derives_missing_normal(addon, directory)
     check_live_result_reports_sigma_skips(addon)
     check_legacy_chord_sigma_is_unconfirmed(addon)
+    check_chord_sigma_migration_survives_a_bad_scene(addon)
     check_snapshot_chords_equal_cli_without_endpoint_sigma(addon, directory)
     print('BLENDER_SOLVER_PASS')
 

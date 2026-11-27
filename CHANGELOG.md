@@ -2,7 +2,7 @@
 
 One statistical solver replaces the three deformation paths. `cranio/solver.py` fits pose (R, t) and identity coefficients β jointly by Gauss-Newton, with scale fixed at 1, a fixed prior multiplier λ = 1 (`--prior-strength`) and a cap of 50 iterations (`SOLVER_REVISION = 'gnm-joint-1'`). The offline CLI, the live preview, Blender's finalize, the guided workflow (preview, diagnostic and export), `cranio.evaluation` and `cranio.uncertainty` all call it, so the same inputs give the same face: bit for bit in the same runtime, within 0.001 mm across runtimes (criterion C6; the Blender-versus-CLI check measured at most 3.6e-6 mm). A face from the guided workflow now comes from the GNM statistical model, not from the mean face plus an RBF field. The live fit takes about 11 ms at 80 markers (see [PERFORMANCE](docs/PERFORMANCE.md)).
 
-Nothing is added to the user's inputs: no default sigma, no catalog confidence weight, no automatic exclusion, no clipped coefficient.
+Nothing is added to the user's inputs: no default sigma, no catalog confidence weight, no automatic exclusion, no clipped coefficient in the solver. Only the opt-in `--profile-constraint` refinement keeps its own |β| ≤ 3 safeguard: it clips its candidate, and it refuses a baseline fit beyond that bound.
 
 ## Per-marker sigma, CSV v4
 

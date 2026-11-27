@@ -2426,7 +2426,12 @@ def _migrate_scenes():
     for scene in bpy.data.scenes:
         if scene.library is not None:
             continue  # linked from another file: read-only here, migrated when that file opens
-        _core_module('blender_craniometry').keep_legacy_sigma(scene)
+        try:
+            _core_module('blender_craniometry').keep_legacy_sigma(scene)
+        except Exception:  # opening a file must never fail on one scene
+            import traceback
+            print(f'GNM chord sigma migration stopped for scene {scene.name!r}; it is retried on the next open')
+            traceback.print_exc()
         try:
             counts = migration.migrate_scene(scene)
         except Exception:  # opening a file must never fail on one scene

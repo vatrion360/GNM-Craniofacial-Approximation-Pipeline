@@ -31,7 +31,7 @@ def parse_args(argv=None) -> PipelineConfig:
                         help="Copy of the output OBJ, kept for tools that read it")
     parser.add_argument("--seed", type=int, default=42, help="Deterministic skull sampling seed")
     parser.add_argument("--overwrite", action="store_true", help="Explicitly replace previous outputs")
-    parser.add_argument("--strict", action="store_true", help="Require v3, model hash, documented tissue sources and no explicitly unreviewed included mappings")
+    parser.add_argument("--strict", action="store_true", help="Require a v3 or v4 CSV, model hash, documented tissue sources and no explicitly unreviewed included mappings")
     parser.add_argument("--accept-legacy-depths", action="store_true",
                         help="Also fit depths an older version filled in (automatic legacy source, or no source with "
                              "a depth above 0) that the CSV does not list in confirmed_legacy_depths; skipped by default")

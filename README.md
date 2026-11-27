@@ -161,7 +161,7 @@ After the final live/offline fit, open **Post-fit Presentation / GNM UV**, selec
 
 On Windows select **`.venv\Scripts\python.exe`** (or the Windows-created `.venv` folder), then **Check Python Environment**. Selecting the pipeline `.py`, Blender itself, an installer or a copied Linux interpreter is rejected before fitting. See [Windows troubleshooting](docs/INSTALL.md#windows-interpreter-check-and-winerror-193).
 
-Optional previews wait **0.35 s after the last edit** before reading the latest positions and fitting; adjust **Refit after idle (s)** if needed. Panel redraws perform no fit snapshots or source/model hashing. Bone-only measurements do not trigger face fitting while skin-distance strength is zero. A fit still runs on Blender's main thread and can pause the UI, particularly with dense constraints or LOO; these NumPy calculations do not use GPU VRAM. Use external fitting for expensive jobs. See [performance troubleshooting](docs/PERFORMANCE.md).
+Optional previews wait **0.35 s after the last edit** before reading the latest positions and fitting; adjust **Refit after idle (s)** if needed. Panel redraws perform no fit snapshots or source/model hashing. Bone-only measurements do not trigger face fitting unless a skin-distance binding or a donor distance is enabled. A fit still runs on Blender's main thread and can briefly pause the UI (about 11 ms at 80 markers); these NumPy calculations do not use GPU VRAM. Use external fitting for expensive jobs. See [performance troubleshooting](docs/PERFORMANCE.md).
 
 ## Reproducible demonstration
 

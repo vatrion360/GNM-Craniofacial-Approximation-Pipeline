@@ -20,8 +20,8 @@ from .validation import finite_array, residual_metrics, sha256_file, validate_ou
 
 OUTPUTS = ('output', 'output_statistical', 'output_error_mesh', 'output_stats', 'output_json')
 INTERPRETATION = ('Experimental identity-prior sensitivity, NOT uncertainty or anatomical accuracy. '
-    'Independent refits in the case world-mm frame include pose, scale and any enabled local-correction '
-    'changes; no ICP or post-hoc realignment. Distances use six-decimal exported OBJ coordinates. '
+    'Independent refits in the case world-mm frame include pose changes (the scale is fixed at 1); '
+    'no ICP or post-hoc realignment. Distances use six-decimal exported OBJ coordinates. '
     'All-vertex metrics include internal geometry. No demographic category or soft-tissue ageing is inferred.')
 
 

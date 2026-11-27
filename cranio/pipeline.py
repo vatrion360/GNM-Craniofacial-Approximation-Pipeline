@@ -312,7 +312,7 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     if _csv_meta.get('cranial_modification') == 'present':
         warnings_list.append('Intentional cranial modification recorded: general GNM identity variation may not represent the altered vault. Review vault constraints and preserve the original anatomy.')
     if cfg.strict and (_csv_meta["version"] < 3 or not recorded_hash or unreviewed or unreviewed_map):
-        raise ValueError("Strict preflight requires v3, matching model hash, recorded tissue sources and no explicitly unreviewed skin correspondences")
+        raise ValueError("Strict preflight requires a v3 or v4 CSV, matching model hash, recorded tissue sources and no explicitly unreviewed skin correspondences")
     # Declared sigma only (spec 5.3): v4 columns or the case-wide --sigma-n-mm/--sigma-t-mm pair.
     observations, sigma_skipped, sigma_provenance = from_csv(
         targets, _csv_meta, sigma_n_mm=cfg.sigma_n_mm, sigma_t_mm=cfg.sigma_t_mm)
@@ -327,8 +327,9 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     fitted = {obs.label for obs in observations}
     targets = [t for t in targets if t.label in fitted]
     if sigma_provenance['ignored_csv_weights']:
-        warnings_list.append('The CSV weight column was not used: its values are catalog confidence weights, '
-                             'which never reach the fit; only a face-origin factor is kept as the multiplier w.')
+        warnings_list.append('The marker weights of this CSV were not used: a v1-v3 file carries catalog confidence '
+                             'weights (v1/v2 from the reader, v3 in its weight column), which never reach the fit; '
+                             'only a face-origin factor is kept as the multiplier w.')
     for label, reason in skipped:
         logger.info(f"    - excluded {label}: {reason}")
     if len(targets) < _MINIMUM_MARKERS:
