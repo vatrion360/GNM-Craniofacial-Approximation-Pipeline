@@ -3307,8 +3307,16 @@ def _export_markers(scene, path, *, workflow_state=None):
     craniometry_sha256 = None
     fitted_document = (workflow_state or {}).get('skull', {}).get('craniometry')
     if fitted_document is not None:
-        # A guided solver state carries the document its chords came from: the CSV holds that same one.
-        meta['craniometry'] = fitted_document
+        # A guided solver state carries the document its chords came from: the CSV holds that same one,
+        # plus the reference-frame snapshot the state leaves out (R19; validate_exchange ignores that key).
+        document = json.loads(json.dumps(fitted_document))
+        if hasattr(scene, 'gnm_reference_frame'):
+            # The frame references are checked against every exported bone source, as the full document was.
+            checked = dict(document, bone_sources=manifest)
+            _core_module('blender_reference_frame').attach_snapshot(scene, checked)
+            if 'reference_frame' in checked:
+                document['reference_frame'] = checked['reference_frame']
+        meta['craniometry'] = document
     elif scene.gnm_cranial_points:
         meta['craniometry'] = _core_module('blender_craniometry').document(scene, manifest, model_digest)
     if 'craniometry' in meta:

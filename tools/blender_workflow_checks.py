@@ -60,6 +60,26 @@ def check_cli_matches_blender_across_runtimes(directory, npz):
     print(f'BLENDER_CLI_MATCHES_ACROSS_RUNTIMES_PASS: vertices={len(cli)} max_mm={gap:.3e}')
 
 
+def add_reference_frame(scene, bone, directory, centre):
+    """A reviewed reference frame on the case bone; returns its record (R19: it travels with the export)."""
+    craniometry = addon._core_module('blender_craniometry')
+    assert bpy.ops.gnm.craniometry(action='INIT_EXTENDED') == {'FINISHED'}
+    offsets = dict(po_R=(50, 0, 0), po_L=(-50, 0, 0), or_L=(-25, 60, 0), n=(0, 60, 30), b=(0, 0, 80), op=(0, -65, 10))
+    for code, offset in offsets.items():
+        scene.gnm_craniometry.active_point = next(i for i, p in enumerate(scene.gnm_cranial_points) if p.code == code)
+        point = craniometry.selected_point(scene)
+        point.definition_text = 'Synthetic location only, not anatomical evidence'
+        point.definition_source = 'Synthetic Blender integration check'
+        craniometry.place_point(bpy.context, point, centre + Vector(offset), bone)
+        assert bpy.ops.gnm.craniometry(action='REVIEW') == {'FINISHED'}
+    path = directory/'frame-config.json'
+    path.write_text(json.dumps(dict(schema_version=1, orbitale='or_L', superior_code='b', midline_codes=['n', 'b', 'op'],
+                                    source='Synthetic integration protocol', placement_error=None)), encoding='utf-8')
+    scene.gnm_reference_frame.config_path = str(path)
+    assert bpy.ops.gnm.reference_frame(action='COMPUTE') == {'FINISHED'}
+    return addon._core_module('blender_reference_frame').current_record(scene)
+
+
 def check_signed_donor_replay(scene, directory):
     """Review Focus 5: a case signed on the donor stays on the donor, exports and replays the donor face;
     an edit moves it to the solver and says so."""
@@ -492,9 +512,13 @@ def run(directory):
     # A new distance has no sigma: it blocks step 2 (and would be skipped by the fit) until one is entered.
     assert any('tolerance' in i.message for i in workflow.skull_checks(adapter.snapshot(scene, verify_placements=True)))
     control.sigma_mm = .5
+    frame = add_reference_frame(scene, bone, directory, sites['Nasion'][0])
+    assert frame['status'] == 'current'
     state = adapter.snapshot(scene, verify_placements=True)
     document = state['skull']['craniometry']
     assert state['skull']['donor_distances'] == document['donor_distances'] and document['donor_distances'][0]['sigma_confirmed']
+    # The state's document has no frame snapshot: it stays out of the input digest (R19).
+    assert 'reference_frame' not in document
     report = adapter.diagnose(scene)
     chord, = [row for row in report['chords'] if row['name'] == control.point_a + ' – ' + control.point_b]
     assert abs(chord['target_mm'] - (bone_length + control.offset_mm)) < 1e-4 and chord['sigma_mm'] == .5
@@ -534,7 +558,10 @@ def run(directory):
     _, _, metadata = read_marker_csv(directory/'markers.csv', {}, {})
     assert metadata['version'] == 4 and metadata['workflow']['step'] == 8
     assert metadata['workflow']['method'] == workflow.SOLVER_METHOD
-    assert metadata['craniometry'] == metadata['workflow']['skull']['craniometry']
+    # R19: the guided CSV document is the state's one plus the current reference-frame snapshot.
+    assert metadata['craniometry']['reference_frame'] == frame and frame['status'] == 'current'
+    assert {key: value for key, value in metadata['craniometry'].items() if key != 'reference_frame'} == \
+        metadata['workflow']['skull']['craniometry']
     assert metadata['craniometry']['donor_distances'] == metadata['workflow']['skull']['donor_distances']
     assert metadata['fit_settings'] == dict(guided_solver.FIT_SETTINGS, craniometry_sha256=addon._core_module(
         'craniometry').document_sha256(metadata['craniometry']))

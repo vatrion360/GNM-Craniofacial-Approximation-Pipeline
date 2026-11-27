@@ -342,8 +342,14 @@ def chord_case(model, model_sha256):
     return state
 
 
-def exported_rows(state):
-    """Rows and metadata of the guided CSV v4, as addon._export_markers writes them from the state."""
+FRAME = dict(status='current', input_signature='c' * 64, configuration=dict(orbitale='or_L'))
+
+
+def exported_rows(state, frame=None):
+    """Rows and metadata of the guided CSV v4, as addon._export_markers writes them from the state.
+
+    `frame`: the reference-frame snapshot the exporter adds to the state's document (R19).
+    """
     rows = []
     for label, row in state['markers'].items():
         normal = row['normal'] if np.linalg.norm(row['normal']) >= .5 else ('', '', '')
@@ -358,6 +364,8 @@ def exported_rows(state):
                          sigma_t_mm='' if row['sigma_t'] is None else row['sigma_t'], constraint=row['constraint'],
                          normal_x=normal[0], normal_y=normal[1], normal_z=normal[2]))
     document = state['skull'].get('craniometry')
+    if document is not None and frame is not None:
+        document = dict(document, reference_frame=frame)
     meta = dict(case_id='c1', observer_id='o1', protocol_id='p1', model_sha256=state['case']['donor_hash'],
                 bone_sources=[dict(id='vault', name='Vault', geometry_sha256=GEOMETRY)], workflow=state,
                 fit_settings=dict(guided_solver.FIT_SETTINGS,
@@ -367,9 +375,9 @@ def exported_rows(state):
     return rows, meta
 
 
-def exported_case(tmp_path, model_path, model):
+def exported_case(tmp_path, model_path, model, frame=None):
     state = chord_case(model, sha256_file(model_path))
-    rows, meta = exported_rows(state)
+    rows, meta = exported_rows(state, frame)
     csv = tmp_path / 'markers.csv'
     write_marker_csv_v4(csv, rows, meta)
     return csv, state
@@ -380,7 +388,8 @@ def test_guided_export_equals_cli_on_exported_csv(tmp_path, mm_model, monkeypatc
     import gnm_reconstruct
     from cranio import pipeline
     model = GNMBackend(str(mm_model)).load()
-    csv, state = exported_case(tmp_path, mm_model, model)
+    # The CSV document carries the reference frame, as the exporter writes it; its SHA-256 covers it.
+    csv, state = exported_case(tmp_path, mm_model, model, frame=FRAME)
     guided, _, report = guided_solver.deform(model, state)
     assert sorted(chord['name'] for chord in report['chords']) == ['eu-eu', 'g – op']
     faces = []
@@ -405,6 +414,29 @@ def test_v4_exchange_checks_sigma_constraint_and_normal(tmp_path, mm_model):
         rows, meta = exported_rows(state)
         rows[0][field] = value
         with pytest.raises(ValueError, match='Nasion'):
+            write_marker_csv_v4(tmp_path / 'changed.csv', rows, meta)
+
+
+def test_exchange_ignores_only_the_reference_frame(tmp_path, mm_model):
+    """R19: the export adds the reference-frame snapshot the state leaves out; nothing else may differ."""
+    model = GNMBackend(str(mm_model)).load()
+    state = chord_case(model, sha256_file(mm_model))
+    rows, meta = exported_rows(state, frame=FRAME)
+    write_marker_csv_v4(tmp_path / 'framed.csv', rows, meta)
+    # Ignored on both sides: a state document with another frame, a CSV document with or without one.
+    state['skull']['craniometry']['reference_frame'] = dict(FRAME, status='stale')
+    state['diagnostic']['inputs'] = workflow.input_digest(state)
+    rows, meta = exported_rows(state, frame=FRAME)
+    write_marker_csv_v4(tmp_path / 'other-frame.csv', rows, meta)
+    meta['craniometry'] = {k: v for k, v in meta['craniometry'].items() if k != 'reference_frame'}
+    write_marker_csv_v4(tmp_path / 'no-frame.csv', rows, meta)
+    for change in (lambda doc: doc['points'][0].update(notes='Moved after review'),
+                   lambda doc: doc.update(observer_id='o2'),
+                   lambda doc: doc['bone_sources'].append(dict(id='extra', geometry_sha256='d' * 64))):
+        rows, meta = exported_rows(state, frame=FRAME)
+        meta['craniometry'] = copy.deepcopy(meta['craniometry'])
+        change(meta['craniometry'])
+        with pytest.raises(ValueError, match='Craniometry document differs'):
             write_marker_csv_v4(tmp_path / 'changed.csv', rows, meta)
 
 

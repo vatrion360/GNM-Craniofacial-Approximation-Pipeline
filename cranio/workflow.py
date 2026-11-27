@@ -315,8 +315,8 @@ def validate_exchange(meta, csv_rows, records):
     """A reviewed workflow and its ordinary v3/v4 rows describe the same fit.
 
     A solver state carries the craniometry document its chords come from: the CSV holds that same
-    document, or, when the state has none, a document without chord rows. A v4 row also matches
-    the state in sigma, constraint and surface normal.
+    document (its reference-frame snapshot apart), or, when the state has none, a document without
+    chord rows. A v4 row also matches the state in sigma, constraint and surface normal.
     """
     state = meta['workflow']
     try:
@@ -337,7 +337,7 @@ def validate_exchange(meta, csv_rows, records):
             raise ValueError('Donor distances differ from the craniometry record')
         if state['method'] == SOLVER_METHOD:
             own = state['skull'].get('craniometry')
-            if own is not None and own != meta.get('craniometry'):
+            if own is not None and _without_frame(own) != _without_frame(meta.get('craniometry')):
                 raise ValueError('Craniometry document differs from the one the workflow fitted')
             if own is None and has_chord_rows(document):
                 raise ValueError('Craniometry chords were not part of the reviewed workflow fit')
@@ -390,6 +390,13 @@ def validate_exchange(meta, csv_rows, records):
                     raise ValueError(f'{label}: workflow sigma, constraint or normal differs from CSV')
     except (AttributeError, TypeError, KeyError, IndexError) as exc:
         raise ValueError('Malformed guided workflow metadata') from exc
+
+
+def _without_frame(document):
+    """A craniometry document without its reference-frame snapshot, which the export adds (R19)."""
+    if not isinstance(document, dict):
+        return document
+    return {key: value for key, value in document.items() if key != 'reference_frame'}
 
 
 def _same_weight(state, label, recorded, written, version):
