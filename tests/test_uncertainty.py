@@ -59,11 +59,13 @@ def test_markers_without_sigma_are_skipped_not_assumed(case):
     v4 = dict(metadata, version=4, marker_records={
         t.label: dict(sigma_n_mm=None if t.label == 'P0' else 1., sigma_t_mm=1., constraint='FULL')
         for t in targets})
-    placement = dict(placement, placement={k: v for k, v in placement['placement'].items() if k != 'P0'})
     result = monte_carlo_identity(model, targets, v4, placement=placement, samples=2)
     assert result['sigma_skipped'] == [['P0', 'sigma not entered']]
     assert 'P0' not in result['labels'] and len(result['labels']) == len(targets) - 1
-    assert any('no sigma entered' in w for w in result['warnings'])
+    assert any('P0 (sigma not entered)' in w for w in result['warnings'])
+    with pytest.raises(ValueError, match='unknown or excluded'):
+        monte_carlo_identity(model, targets, v4, samples=2,
+            placement=dict(placement, placement=dict(placement['placement'], absent=dict(sigma_mm=1., source='x'))))
     assert not any('Legacy CSV' in w for w in result['warnings'])
 
 

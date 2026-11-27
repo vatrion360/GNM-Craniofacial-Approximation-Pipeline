@@ -125,3 +125,35 @@ def test_a2_consumes_a_v4_csv_with_its_bone_source_manifest(model_file,tmp_path)
     bare={k:v for k,v in metadata(labels).items() if k!='bone_sources'}
     with pytest.raises(ValueError,match='bone source manifest'):
         for_uncertainty(document,labels,dict(bare,version=4),'synthetic independence assumption')
+
+
+def test_sigmaless_marker_is_skipped_with_repeatability_and_placement(model_file,tmp_path):
+    from cranio.io_csv import write_marker_csv_v4
+    from cranio.backend import GNMBackend
+    model=GNMBackend(str(model_file)).load()
+    labels=[f'P{i}' for i in range(6)]
+    a,b=pair(labels)
+    meta=metadata(labels)
+    rows=[dict(label=k,vertex=i,placed=1,weight=1.,bone_x=x,bone_y=y,bone_z=z,
+               x=x,y=y,z=z+1.,tissue_depth_mm=1,tissue_source='synthetic software fixture',
+               sigma_n_mm='' if k=='P1' else 1.,sigma_t_mm='' if k=='P1' else 1.,constraint='FULL',
+               **meta['marker_records'][k]) for i,(k,(x,y,z)) in enumerate(zip(labels,model.mu))]
+    csv=tmp_path/'m4.csv'
+    write_marker_csv_v4(csv,rows,{k:v for k,v in meta.items() if k not in ('marker_records','version')})
+    f=tmp_path/'placement_error.json'
+    f.write_text(json.dumps(paired_report(a,b)))
+    base=['--input',str(csv),'--npz',str(model_file),'--samples','2','--allow-partial']
+    out=tmp_path/'rep.json'
+    assert main(base+['--repeatability',str(f),'--paired-iid-isotropic-reason','synthetic','--output',str(out)])==0
+    result=json.loads(out.read_text())
+    assert 'P1' not in result['labels'] and 'P1' not in result['placement']
+    assert ['P1','sigma not entered'] in result['sigma_skipped']
+    placement=tmp_path/'placement.json'
+    placement.write_text(json.dumps(dict(schema_version=1,placement={k:dict(sigma_mm=.2,source='synthetic') for k in labels})))
+    out2=tmp_path/'plc.json'
+    assert main(base+['--placement',str(placement),'--output',str(out2)])==0
+    result=json.loads(out2.read_text())
+    assert 'P1' not in result['placement'] and ['P1','sigma not entered'] in result['sigma_skipped']
+    placement.write_text(json.dumps(dict(schema_version=1,placement={'absent':dict(sigma_mm=.2,source='synthetic')})))
+    assert main(base+['--placement',str(placement),'--output',str(tmp_path/'bad.json')])==2
+    assert not (tmp_path/'bad.json').exists()

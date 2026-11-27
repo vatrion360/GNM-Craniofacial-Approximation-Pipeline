@@ -137,6 +137,12 @@ def monte_carlo_identity(model, targets, metadata, *, placement=None, samples=20
         raise ValueError('Distinct nonempty labels and distinct vertices are required')
     original = validate_points([t.xyz for t in targets], 'original targets')
     weights = finite_array([obs.weight for obs in observations], 'weights', (len(targets),))
+    if placement is not None and isinstance(placement, dict) and isinstance(placement.get('placement'), dict):
+        # A row for a marker the fit skipped (sigma or normal missing) is dropped, never an error;
+        # the skip reason is recorded in sigma_skipped. A label absent from the CSV still raises.
+        skipped_labels = {label for label, _ in sigma_skipped}
+        rows = canonicalize_keys(placement['placement'])
+        placement = dict(placement, placement={k: v for k, v in rows.items() if k not in skipped_labels})
     config = placement_config(placement if placement is not None else
                               dict(schema_version=1, placement={}), labels)
     if 'face_origin_policy' in metadata:
@@ -191,7 +197,7 @@ def monte_carlo_identity(model, targets, metadata, *, placement=None, samples=20
         warnings.extend(application['context']['warnings'])
         warnings.append(application['interpretation'])
     if sigma_skipped:
-        warnings.append('Skipped, no sigma entered: ' + ', '.join(label for label, _ in sigma_skipped))
+        warnings.append('Skipped, not fitted: ' + ', '.join(f'{label} ({reason})' for label, reason in sigma_skipped))
     if metadata.get('version') not in (3, 4):
         warnings.append('Legacy CSV: bone positions and provenance unavailable; placement-only analysis.')
     warnings.extend(metadata.get('landmark_audit', {}).get('warnings', []))
@@ -310,8 +316,11 @@ def main(argv=None) -> int:
         placement = _json(Path(args.placement).read_text(encoding='utf-8-sig')) if args.placement else None
         if args.repeatability:
             from .repeatability import for_uncertainty
+            # Only the markers the fit keeps get a placement row; skipped ones are reported by the run.
+            kept, _, _ = from_csv(targets, metadata, sigma_n_mm=args.sigma_n_mm, sigma_t_mm=args.sigma_t_mm)
+            fitted_labels = [obs.label for obs in kept]
             placement = for_uncertainty(_json(Path(args.repeatability).read_text(encoding='utf-8-sig')),
-                [t.label for t in targets], metadata, args.paired_iid_isotropic_reason)
+                fitted_labels, metadata, args.paired_iid_isotropic_reason)
         result = monte_carlo_identity(backend.load(), targets, metadata,
             placement=placement,
             samples=args.samples, seed=args.seed, allow_partial=args.allow_partial,
