@@ -1717,13 +1717,18 @@ def _gnm_live_row_status(item):
     return "LINKED", ""
 
 
-def _weight_of(label, item=None):
+def _weight_of(label, item=None, *, legacy_confidence=False):
     """The explicit fit multiplier w: the marker's own fit_weight when set (> 0), otherwise 1.
 
     Catalog confidence weights never reach the fit; uncertainty comes from the marker's sigma.
+    legacy_confidence gives the default that add-ons before 22.0 used instead of 1; only the frozen
+    donor state of a signed guided case asks for it (blender_workflow.snapshot), so that the case
+    keeps its input digest and donor_fit replays it exactly as signed.
     """
     if item is not None and item.fit_weight > 0:
         return float(item.fit_weight)
+    if legacy_confidence:
+        return _core_module('workflow').legacy_confidence(label)
     return 1.0
 
 
@@ -2052,8 +2057,8 @@ def _fingerprint(scene):
     return tuple(parts)
 
 
-def _marker_terms(scene, item, *, origin_factors=True):
-    weight = _weight_of(item.label, item)
+def _marker_terms(scene, item, *, origin_factors=True, legacy_confidence=False):
+    weight = _weight_of(item.label, item, legacy_confidence=legacy_confidence)
     terms = item.use_for_fit,weight,''
     if item.bone_empty and item.bone_empty.get('gnm_repaired_face') and item.bone_status!='reconstructed':
         return False,weight,'repaired face mislabelled; review provenance'
@@ -3300,20 +3305,29 @@ def _export_markers(scene, path, *, workflow_state=None):
     if articulation is not None:
         meta['mandible_pose'] = articulation
     craniometry_sha256 = None
-    if scene.gnm_cranial_points:
+    fitted_document = (workflow_state or {}).get('skull', {}).get('craniometry')
+    if fitted_document is not None:
+        # A guided solver state carries the document its chords came from: the CSV holds that same one.
+        meta['craniometry'] = fitted_document
+    elif scene.gnm_cranial_points:
         meta['craniometry'] = _core_module('blender_craniometry').document(scene, manifest, model_digest)
+    if 'craniometry' in meta:
         craniometry_sha256 = _core_module('craniometry').document_sha256(meta['craniometry'])
     declarations = _sigma_declarations(scene)
     if declarations:
         meta['sigma_declaration'] = declarations
     # C6: the settings that belong to "the same inputs"; the CLI warns when its own differ.
-    prior_path = _prior_path(scene)
-    settings = _fit_settings(scene.gnm_live)
-    meta['fit_settings'] = dict(prior_strength=settings['prior_strength'],
-                                identity_subspace=settings['identity_subspace'],
-                                prior_sha256=(_core_module('validation').sha256_file(prior_path)
-                                              if prior_path and os.path.isfile(prior_path) else None),
-                                craniometry_sha256=craniometry_sha256)
+    if workflow_state is not None and workflow_state['method'] == _core_module('workflow').SOLVER_METHOD:
+        # The guided fit's own prior settings, not those of the live panel.
+        meta['fit_settings'] = dict(_core_module('guided_solver').FIT_SETTINGS, craniometry_sha256=craniometry_sha256)
+    else:
+        prior_path = _prior_path(scene)
+        settings = _fit_settings(scene.gnm_live)
+        meta['fit_settings'] = dict(prior_strength=settings['prior_strength'],
+                                    identity_subspace=settings['identity_subspace'],
+                                    prior_sha256=(_core_module('validation').sha256_file(prior_path)
+                                                  if prior_path and os.path.isfile(prior_path) else None),
+                                    craniometry_sha256=craniometry_sha256)
     _core_module('io_csv').write_marker_csv_v4(path, rows, meta)
     # The shared writer validates the closed temporary before publishing it.
 

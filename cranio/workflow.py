@@ -8,10 +8,38 @@ from dataclasses import dataclass
 from .catalog import MARKERS, canonical_label
 from .mapping import correspondence_key, GNM_V3_VERTEX_COUNT
 from . import donor_distances
+from .craniometry import has_chord_rows
+from .solver import SOLVER_REVISION
 
 DONOR_REVISION = 2
 DISTANCE_DONOR_REVISION = 3
 EXACT_DONOR_REVISION = 4
+DONOR_REVISIONS = (1, DONOR_REVISION, DISTANCE_DONOR_REVISION, EXACT_DONOR_REVISION)
+DONOR_METHOD = 'manual_donor'
+SOLVER_METHOD = 'gnm_statistical'
+# Keys add-on 22.0 added to the donor distance rows; a donor state signed before never held them.
+_LATER_DISTANCE_KEYS = ('sigma_confirmed',)
+
+
+def solver_settings():
+    """Settings of a guided state fitted by the unified solver; the donor-only settings stay out."""
+    return dict(solver_revision=SOLVER_REVISION, diagnostic_revision=3, placement_revision=1,
+                correspondence_revision=1)
+
+
+def donor_distance_rows(rows):
+    """Donor distance rows as the donor state recorded them before add-on 22.0 (copies; R13)."""
+    return [{key: value for key, value in row.items() if key not in _LATER_DISTANCE_KEYS} for row in rows]
+
+
+def legacy_confidence(label):
+    """The catalog confidence that add-ons before 22.0 used as a marker's default weight.
+
+    Only the frozen donor state of a signed case uses it, so that its input digest and its replay
+    stay exactly as signed. It never reaches the unified solver.
+    """
+    from .landmarks import CONFIDENCE_WEIGHTS, DEFAULT_CONFIDENCE
+    return float(CONFIDENCE_WEIGHTS.get(canonical_label(label), DEFAULT_CONFIDENCE))
 
 
 def digest(value):
@@ -121,9 +149,13 @@ VALUE_FIELDS = ('depth', 'direction', 'dx', 'dy', 'dz', 'sigma_n', 'sigma_t', 's
 
 
 def value_errors(row):
+    # NORMAL and MINIMUM fit the normal direction only; their tangent is free, so sigma_t is optional.
+    free_tangent = row.get('constraint') in ('NORMAL', 'MINIMUM')
     for field, title in [('depth', 'Enter depth'), ('sigma_n', 'Enter positive normal sigma'),
                          ('sigma_t', 'Enter positive tangent sigma')]:
         value = row.get(field)
+        if field == 'sigma_t' and free_tangent and value is None:
+            continue
         if value is None or not math.isfinite(value) or value < 0 or (field != 'depth' and value == 0):
             yield title
     if row.get('direction') not in ('NORMAL', 'VECTOR'):
@@ -198,6 +230,32 @@ def input_digest(state):
     return digest({k: state[k] for k in ('case', 'skull', 'donor_verified', 'markers', 'settings')})
 
 
+METHOD_CHANGED = ('The fit method changed to the GNM statistical solver; the face will differ from the previous '
+                  'donor result. The signed bundle on disk is unchanged.')
+
+
+def moved_to_solver(state):
+    """An earlier manual donor case now fitted by the solver: its stored diagnostic is a donor report."""
+    report = state.get('diagnostic')
+    return state.get('method') == SOLVER_METHOD and isinstance(report, dict) and 'donor_revision' in report
+
+
+def is_signed_donor_case(state):
+    """A manual donor case accepted for exactly its current inputs; it replays through donor_fit.
+
+    Signed: donor revision 1 to 4 (no solver revision), an accepted report equal to the digest of
+    the stored diagnostic, and that diagnostic computed for the current inputs. Any edit changes
+    the input digest, so an edited case is no longer signed and moves to the unified solver.
+    """
+    settings = state.get('settings') or {}
+    report = state.get('diagnostic')
+    accepted = state.get('accepted_report')
+    return bool(state.get('method', DONOR_METHOD) == DONOR_METHOD and 'solver_revision' not in settings
+                and settings.get('donor_revision', 1) in DONOR_REVISIONS
+                and isinstance(report, dict) and accepted and accepted == digest(report)
+                and report.get('inputs') == input_digest(state))
+
+
 @dataclass(frozen=True)
 class Step:
     title: str
@@ -254,10 +312,16 @@ def read_values(stream, labels):
 
 
 def validate_exchange(meta, csv_rows, records):
-    """A reviewed workflow and its ordinary v3 rows describe the same fit."""
+    """A reviewed workflow and its ordinary v3/v4 rows describe the same fit.
+
+    A solver state carries the craniometry document its chords come from: the CSV holds that same
+    document, or, when the state has none, a document without chord rows. A v4 row also matches
+    the state in sigma, constraint and surface normal.
+    """
     state = meta['workflow']
     try:
-        if (meta['version'] not in (3, 4) or state['schema'] != 1 or state['method'] != 'manual_donor'
+        if (meta['version'] not in (3, 4) or state['schema'] != 1
+                or state['method'] not in (DONOR_METHOD, SOLVER_METHOD)
                 or state['case']['donor_hash'] != meta['model_sha256']
                 or any(state['case'][k] != meta[k] for k in ('case_id', 'observer_id', 'protocol_id'))
                 or set(state['markers']) != {r['label'] for r in csv_rows}
@@ -266,8 +330,17 @@ def validate_exchange(meta, csv_rows, records):
         require_ready(state)
         distances = state['skull'].get('donor_distances', [])
         document = meta.get('craniometry', {})
-        if distances != document.get('donor_distances', []):
+        recorded = document.get('donor_distances', [])
+        if state['method'] == DONOR_METHOD:
+            recorded = donor_distance_rows(recorded)
+        if distances != recorded:
             raise ValueError('Donor distances differ from the craniometry record')
+        if state['method'] == SOLVER_METHOD:
+            own = state['skull'].get('craniometry')
+            if own is not None and own != meta.get('craniometry'):
+                raise ValueError('Craniometry document differs from the one the workflow fitted')
+            if own is None and has_chord_rows(document):
+                raise ValueError('Craniometry chords were not part of the reviewed workflow fit')
         if distances:
             points = {point['code']: point for point in document['points']}
             for control in distances:
@@ -286,8 +359,9 @@ def validate_exchange(meta, csv_rows, records):
             record = records.get(label)
             if (bool(row['placed']) and depth_entered(row)) != (record is not None):
                 raise ValueError(f'{label}: workflow placement differs from CSV')
+            weight = float(csv_row['weight'])
             if (row['included'] != (csv_row['use_for_fit'] == '1')
-                    or row['weight'] != float(csv_row['weight'])
+                    or not _same_weight(state, label, row['weight'], weight, meta['version'])
                     or row['vertex'] != (int(csv_row['vertex']) if csv_row['vertex'] else None)
                     or (state['settings'].get('correspondence_revision') == 1 and
                         row['mapping_reviewed'] != (csv_row['mapping_reviewed'] == '1'))):
@@ -308,5 +382,24 @@ def validate_exchange(meta, csv_rows, records):
                     or (row['included'] and (row['depth'] != record['tissue_depth_mm']
                                              or row['source'] != record['tissue_source']))):
                 raise ValueError(f'{label}: workflow inputs differ from CSV')
+            if meta['version'] == 4:
+                surface = row['normal'] if row['normal'] is not None and math.hypot(*row['normal']) >= .5 else None
+                if (record['sigma_n_mm'] != row['sigma_n'] or record['sigma_t_mm'] != row['sigma_t']
+                        or record['constraint'] != row['constraint']
+                        or record['normal'] != (None if surface is None else list(surface))):
+                    raise ValueError(f'{label}: workflow sigma, constraint or normal differs from CSV')
     except (AttributeError, TypeError, KeyError, IndexError) as exc:
-        raise ValueError('Malformed manual donor workflow metadata') from exc
+        raise ValueError('Malformed guided workflow metadata') from exc
+
+
+def _same_weight(state, label, recorded, written, version):
+    """The CSV weight is the state's, except in a v4 export of a signed donor case.
+
+    There the state keeps the weight its donor fit used, while the v4 column holds the explicit
+    multiplier (1 when not set): equal, or the state's weight is the column times the legacy
+    catalog confidence that replaced that default 1.
+    """
+    if recorded == written:
+        return True
+    return (version == 4 and state['method'] == DONOR_METHOD
+            and recorded == written * legacy_confidence(label))

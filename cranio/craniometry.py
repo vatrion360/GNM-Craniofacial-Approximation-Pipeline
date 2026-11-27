@@ -370,6 +370,12 @@ def resolve_controls(document, labels, vertices, skin_targets, records, bone_pos
     return controls, skipped
 
 
+def has_chord_rows(document):
+    """True when the case document has an enabled binding or a donor distance, i.e. possible chords."""
+    return (any(isinstance(row, dict) and row.get('enabled') is True for row in document.get('bindings', []))
+            or bool(document.get('donor_distances')))
+
+
 def _sigma_skip(row):
     sigma = row.get('sigma_mm')
     if not _sigma_entered(sigma, row.get('name') or row.get('measurement') or 'chord'):

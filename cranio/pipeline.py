@@ -124,12 +124,6 @@ def _fit_settings_warnings(settings, current):
             'exported one: ' + '; '.join(differ)]
 
 
-def _has_chord_rows(document):
-    """True when the case document has an enabled binding or a donor distance, i.e. possible chords."""
-    return (any(isinstance(row, dict) and row.get('enabled') is True for row in document.get('bindings', []))
-            or bool(document.get('donor_distances')))
-
-
 def run_pipeline(cfg: PipelineConfig) -> int:
     """Public API: user input failures return 2, including missing dependencies."""
     try:
@@ -179,8 +173,8 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     logger.info(f"[0] Loading CSV: {cfg.input}")
     targets, skipped, _csv_meta = read_marker_csv(
         cfg.input, backend.index_to_label, label_to_vertex)
-    if 'workflow' in _csv_meta:
-        raise ValueError('Manual donor CSV requires the donor solver: python -m cranio.donor_fit')
+    # A guided-workflow CSV (v3 manual_donor or v4 gnm_statistical) is fitted here too: sigma comes from
+    # the v4 columns or the workflow metadata. Only python -m cranio.donor_fit replays a signed donor face.
     # B1 (spec 5.4c), read before a tissue table may replace a depth: values older versions wrote.
     from .io_csv import LEGACY_SKIP_REASON, gate_unentered_depths, unentered_depth_reasons
     unentered = unentered_depth_reasons(_csv_meta)
@@ -348,7 +342,7 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
 
     def chords_for(included):
         """Chords from the case document against the included markers; an excluded endpoint skips its chord."""
-        if document is None or not _has_chord_rows(document):
+        if document is None or not craniometry.has_chord_rows(document):
             return [], []
         # The current CSV manifest, not just a self-consistent older JSON,
         # determines whether the source geometry is still the same case.

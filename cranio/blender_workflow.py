@@ -15,7 +15,7 @@ from bpy.types import Operator, PropertyGroup
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-from . import blender_mapping, blender_marker_normals, blender_placement, blender_postfit, blender_sources, donor_fit, workflow
+from . import blender_mapping, blender_marker_normals, blender_placement, blender_postfit, blender_sources, guided_solver, workflow
 from .backend.gnm_backend import OFFICIAL_V3_SHA256
 from .catalog import LEGACY_AUTO_DEPTH_SOURCES
 from . import blender_export_paths
@@ -300,7 +300,32 @@ def marker_state(scene, item, hashes=None):
                 and axis.length > .9 and (target - bone - axis * row['depth']).length <= .05))
 
 
-def snapshot(scene, *, verify_placements=False, verify_donor=False):
+def _craniometry_document(scene, hashes, model_hash):
+    """The craniometry document of a solver state, or None when no chord row is enabled.
+
+    Only an enabled binding or donor distance brings chords to the fit, as in the live preview.
+    Its bone sources are the cached placement hashes of the enabled sources the case uses
+    (blender_placement), so a panel redraw never reads source geometry or the model file.
+    """
+    if not hasattr(scene, 'gnm_cranial_bindings') or not scene.gnm_settings.case_id or not addon._is_mm_scene(scene):
+        return None
+    module = addon._core_module('blender_craniometry')
+    if not module.chord_rows_enabled(scene):
+        return None
+    used = blender_placement.needed_sources(scene) & {row.uid for row in scene.gnm_bone_sources if row.enabled}
+    manifest = [dict(id=uid, geometry_sha256=hashes[uid]) for uid in sorted(used) if hashes.get(uid)]
+    return module.document(scene, manifest, model_hash, include_frame=False)
+
+
+def snapshot(scene, *, verify_placements=False, verify_donor=False, method=None):
+    """The guided-workflow state.
+
+    method None: a signed manual donor case (workflow.is_signed_donor_case) keeps its donor state,
+    built exactly as before add-on 22.0, so donor_fit replays it; every other case is a unified
+    solver state (solver settings, explicit weights, the craniometry document of its chords).
+    workflow.DONOR_METHOD or workflow.SOLVER_METHOD builds that state; the catalog migration
+    rewrites a stored digest with the state it was computed for.
+    """
     w, settings = scene.workflow, scene.gnm_settings
     case = {key: getattr(settings, key) if hasattr(settings, key) else getattr(w, key)
             for key, _ in workflow.CASE_FIELDS}
@@ -333,20 +358,38 @@ def snapshot(scene, *, verify_placements=False, verify_donor=False):
                                 for r in scene.gnm_bone_sources if r.enabled and r.source_object in sources))
     diag = json.loads(w.diagnostic) if w.diagnostic else None
     hashes = blender_placement.source_hashes(scene, force=verify_placements)
+    distances = []
     if getattr(scene, 'gnm_donor_distances', None):
         distances = addon._core_module('blender_craniometry').distance_rows(scene, hashes)
-        if distances:
-            skull['donor_distances'] = distances
-    return dict(schema=1, method='manual_donor', step=w.step, case=case, skull=skull,
-                donor_verified=verified, topology_hash=w.topology_hash,
-                markers={m.label: marker_state(scene, m, hashes) for m in scene.gnm_markers},
-                settings=dict(donor_revision=(workflow.EXACT_DONOR_REVISION if w.exact_tips else
-                                              workflow.DISTANCE_DONOR_REVISION if 'donor_distances' in skull
-                                              else workflow.DONOR_REVISION), diagnostic_revision=3, placement_revision=1,
-                              correspondence_revision=1,
-                              **{k: getattr(w, k) for k in ('protect', 'radius_mm', 'field_sigma_mm', 'k_sigma')}),
-                diagnostic=diag, acknowledgement=w.acknowledgement, accepted_report=w.accepted_report,
-                reviewer=w.reviewer, reviewed_inputs=w.reviewed_inputs)
+    markers = {m.label: marker_state(scene, m, hashes) for m in scene.gnm_markers}
+    review = dict(diagnostic=diag, acknowledgement=w.acknowledgement, accepted_report=w.accepted_report,
+                  reviewer=w.reviewer, reviewed_inputs=w.reviewed_inputs)
+    if method == workflow.DONOR_METHOD or (method is None and diag and w.accepted_report):
+        # R13: exactly the state add-ons before 22.0 signed: no key added since, the catalog
+        # confidence as the default weight, and the donor-only settings.
+        donor_skull = dict(skull, donor_distances=workflow.donor_distance_rows(distances)) if distances else skull
+        donor = dict(schema=1, method=workflow.DONOR_METHOD, step=w.step, case=case, skull=donor_skull,
+                     donor_verified=verified, topology_hash=w.topology_hash,
+                     markers={m.label: dict(markers[m.label], weight=float(addon._marker_terms(
+                         scene, m, legacy_confidence=True)[1])) for m in scene.gnm_markers},
+                     settings=dict(donor_revision=(workflow.EXACT_DONOR_REVISION if w.exact_tips else
+                                                   workflow.DISTANCE_DONOR_REVISION if distances
+                                                   else workflow.DONOR_REVISION), diagnostic_revision=3,
+                                   placement_revision=1, correspondence_revision=1,
+                                   **{k: getattr(w, k) for k in ('protect', 'radius_mm', 'field_sigma_mm', 'k_sigma')}),
+                     **review)
+        if method == workflow.DONOR_METHOD or workflow.is_signed_donor_case(donor):
+            return donor
+    document = _craniometry_document(scene, hashes, case['donor_hash'])
+    if document is not None:
+        skull['craniometry'] = document
+        # The chord rows of the fit; equal to the document's, as validate_exchange requires.
+        distances = document.get('donor_distances', [])
+    if distances:
+        skull['donor_distances'] = distances
+    return dict(schema=1, method=workflow.SOLVER_METHOD, step=w.step, case=case, skull=skull,
+                donor_verified=verified, topology_hash=w.topology_hash, markers=markers,
+                settings=workflow.solver_settings(), **review)
 
 
 def toggle_review(scene, action):
@@ -363,7 +406,8 @@ def toggle_review(scene, action):
             raise ValueError('Enter a reason and run diagnostics')
         report = json.loads(w.diagnostic)
         if any(finding.get('blocking') for finding in report['findings']):
-            raise ValueError('Resolve protected target conflicts in step 6')
+            raise ValueError('Resolve the blocking findings in step 6: protected target conflicts, or markers '
+                             'over their z limit (reposition or exclude with a reason)')
         w.accepted_report = workflow.digest(report)
     elif action == 'REVIEWER':
         state = snapshot(scene, verify_placements=True)
@@ -698,11 +742,15 @@ def preview_tick():
             _preview_key = key
             addon._refresh_ghosts(scene, colours_synced=True)
             start = time.perf_counter()
-            vertices, _, report = donor_fit.deform(model, state)
+            vertices, _, report = guided_solver.deform_case(model, state)
             show_result(scene, model, vertices)
             w.preview_pairs = json.dumps(report['pairs'])
             w.preview_protection = json.dumps({'inputs': key[1], 'markers': report['protected_markers']})
-            w.preview_status = f'{(time.perf_counter() - start) * 1000:.0f} ms'
+            status = f'{(time.perf_counter() - start) * 1000:.0f} ms'
+            flagged = [label for label, row in report['markers'].items() if row.get('flagged')]
+            if flagged:
+                status += ' · over the z limit: ' + ', '.join(flagged)
+            w.preview_status = status
     except (ValueError, RuntimeError, np.linalg.LinAlgError) as exc:
         # Retry when a stale placement recovers, but do not repeatedly solve
         # identical validly placed inputs that the numerical solver rejected.
@@ -770,7 +818,7 @@ def diagnose(scene):
     donor = scene.objects.get(addon._case_name(addon.GNM_MESH_NAME, scene))
     if not donor or not np.array_equal(blender_postfit.topology(donor.data), model.triangles):
         raise ValueError('GNM mesh topology differs from the loaded asset')
-    vertices, _, report = donor_fit.deform(model, state, diagnostic=True)
+    vertices, _, report = guided_solver.deform_case(model, state, diagnostic=True)
     clearance, hashes = exterior_clearance(scene, vertices[model.group_mask('skin_exterior')])
     for source in clearance['sources']:
         if not source['normals_reviewed']:
@@ -823,7 +871,7 @@ class GNM_OT_workflow_action(Operator):
                     'Copy the same world vector to the partner. Check its direction on the opposite side')
         return bpy.app.translations.pgettext_iface({
             'NEXT': 'Next step', 'NORMAL': 'Review surface normal', 'ACCEPT': 'Accept listed findings',
-            'REVIEWER': 'Record second review', 'DIAGNOSE': 'Run donor diagnostics',
+            'REVIEWER': 'Record second review', 'DIAGNOSE': 'Run diagnostics',
             'PAIR': 'Copy values to partner', 'TARGET': 'Apply manual target'}.get(properties.action, 'Review'))
 
     def execute(self, context):
@@ -876,7 +924,7 @@ class GNM_OT_workflow_action(Operator):
 
 class GNM_OT_workflow_export(Operator):
     bl_idname = 'gnm.workflow_export'
-    bl_label = 'Export reviewed donor bundle'
+    bl_label = 'Export reviewed bundle'
     filepath: StringProperty(subtype='FILE_PATH', default='gnm_case.zip')
     check_existing: BoolProperty(default=True, options={'HIDDEN'})
 
@@ -895,7 +943,8 @@ class GNM_OT_workflow_export(Operator):
             state = checked_state(scene)
             path = blender_export_paths.export_file(scene, self.filepath, 'gnm_case.zip')
             model = loaded_model(scene)
-            vertices, magnitudes, _ = donor_fit.deform(model, state)
+            # The solver face (displacement from the posed mean face), or the signed donor face on replay.
+            vertices, magnitudes, report = guided_solver.deform_case(model, state)
             with tempfile.TemporaryDirectory(dir=path.parent) as directory:
                 folder = Path(directory)
                 addon._export_markers(scene, str(folder/'markers.csv'), workflow_state=state)
@@ -904,7 +953,10 @@ class GNM_OT_workflow_export(Operator):
                 (folder/'review.json').write_text(json.dumps(state, indent=2, ensure_ascii=False,
                                                             allow_nan=False), encoding='utf8')
                 files = sorted(folder.iterdir())
-                checklist = dict(donor_revision=state['settings']['donor_revision'],
+                fit = (dict(donor_revision=state['settings']['donor_revision'])
+                       if state['method'] == workflow.DONOR_METHOD else
+                       dict(solver_revision=state['settings']['solver_revision'], acceptance=report['acceptance']))
+                checklist = dict(method=state['method'], **fit,
                                  steps=[s.title for s in workflow.STEPS], reviewer=state['reviewer'],
                                  second_reviewed=state['second_reviewed'],
                                  accepted_findings=state['acknowledgement'],

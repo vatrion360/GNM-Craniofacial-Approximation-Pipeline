@@ -136,23 +136,8 @@ def parse_args(argv=None) -> PipelineConfig:
 def main(argv=None) -> int:
     import logging
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
-    # Route on the schema of the input. Older CSVs keep the statistical CLI.
-    probe = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
-    probe.add_argument('--input')
-    known, _ = probe.parse_known_args(argv)
-    if known.input:
-        import json
-        from cranio.io_csv import V3_MAGIC
-        try:
-            with open(known.input, encoding='utf-8-sig') as stream:
-                if stream.readline().strip() == V3_MAGIC:
-                    metadata = json.loads(stream.readline().lstrip('# '))
-                    if isinstance(metadata, dict) and 'workflow' in metadata:
-                        from cranio.donor_fit import main as manual_fit
-                        return manual_fit(argv)
-        except (ValueError, OSError) as exc:
-            logging.error('%s', exc)
-            return 2
+    # Every marker CSV, guided-workflow ones included (v3 manual_donor, v4 gnm_statistical), runs the
+    # unified solver. A signed donor face is replayed only with: python -m cranio.donor_fit
     return run_pipeline(parse_args(argv))
 
 

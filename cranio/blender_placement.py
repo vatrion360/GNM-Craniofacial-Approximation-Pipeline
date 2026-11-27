@@ -45,12 +45,17 @@ def invalidate(graph):
             del _hashes[key]
 
 
-def source_hashes(scene, *, refresh=False, force=False):
-    needed = ({m.bone_empty.get('gnm_bone_source_id') for m in scene.gnm_markers if m.is_placed}
-              if refresh or force else None)
-    if needed is not None and hasattr(scene, 'gnm_donor_distances'):
+def needed_sources(scene):
+    """Source IDs the workflow checks: those of placed markers and of enabled donor distance endpoints."""
+    needed = {m.bone_empty.get('gnm_bone_source_id') for m in scene.gnm_markers if m.is_placed}
+    if hasattr(scene, 'gnm_donor_distances'):
         codes = {code for row in scene.gnm_donor_distances if row.enabled for code in (row.point_a, row.point_b)}
         needed.update(point.source_id for point in scene.gnm_cranial_points if point.code in codes)
+    return needed
+
+
+def source_hashes(scene, *, refresh=False, force=False):
+    needed = needed_sources(scene) if refresh or force else None
     result = {}
     changed = False
     for uid, (obj, flip) in bindings(scene).items():

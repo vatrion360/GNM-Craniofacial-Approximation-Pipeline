@@ -138,7 +138,7 @@ def _needs_rename(scene):
     return bool(_rename_stores(scene, rename, {}, _DryRun()))
 
 
-def _state(scene):
+def _state(scene, method=None):
     """The workflow state exactly as diagnose() records it.
 
     Placement hashes are recomputed: load_post has just emptied their cache, so a plain
@@ -147,27 +147,34 @@ def _state(scene):
     first: load_post runs before Blender first evaluates the opened file, when object
     matrices are not yet current (they read the origin), so the known length and the
     bone-source matrices would differ from the ones the saved diagnostic recorded.
+    method: the kind of state (blender_workflow.snapshot); None detects a signed donor case.
     """
     if bpy.context.scene == scene:
         bpy.context.evaluated_depsgraph_get()
-        return adapter.snapshot(scene, verify_placements=True)
+        return adapter.snapshot(scene, verify_placements=True, method=method)
     with bpy.context.temp_override(scene=scene, view_layer=scene.view_layers[0]):
         bpy.context.evaluated_depsgraph_get()
-        return adapter.snapshot(scene, verify_placements=True)
+        return adapter.snapshot(scene, verify_placements=True, method=method)
 
 
 def _review_state(scene):
-    """Step 1: which stored digests were valid for the scene as it was saved."""
+    """Step 1: which stored digests were valid for the scene as it was saved, and for which kind of state.
+
+    A signed donor case is current for its donor state; after the rename it no longer matches
+    its old digest, so step 4 rebuilds that same kind of state (a solver state would move the case).
+    """
     w = scene.workflow
     if not w.diagnostic:
         return None
     try:
         diag = json.loads(w.diagnostic)
-        current = isinstance(diag, dict) and diag.get('inputs') == workflow.input_digest(_state(scene))
+        state = _state(scene)
+        current = isinstance(diag, dict) and diag.get('inputs') == workflow.input_digest(state)
         if not current:
             return None
         signed = workflow.digest(diag)
-        return dict(diag=diag, accepted=w.accepted_report == signed, exported=w.export_key == signed,
+        return dict(diag=diag, method=state['method'], accepted=w.accepted_report == signed,
+                    exported=w.export_key == signed,
                     reviewer=w.reviewed_inputs == workflow.digest([w.reviewer, diag, w.acknowledgement]))
     except _UNREADABLE:
         return None
@@ -362,7 +369,7 @@ def _rewrite_digests(scene, before, rename, journal):
                                         if isinstance(pair, dict) and isinstance(pair.get('partner'), str) else pair)
                         for label, pair in diag['pairs'].items()}
     try:
-        new['inputs'] = workflow.input_digest(_state(scene))
+        new['inputs'] = workflow.input_digest(_state(scene, before['method']))
     except _UNREADABLE:
         return 0
     if new == diag:

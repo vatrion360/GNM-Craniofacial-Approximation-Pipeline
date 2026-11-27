@@ -20,6 +20,9 @@ state = ready_state_data
     ({'placement_issue': 'Source changed', 'normal_reviewed': False}, 'Check placement'),
     ({'normal_reviewed': False}, 'Review surface normal'), ({'kind': ''}, 'Choose landmark type'),
     ({'mapping_reviewed': False}, 'Review correspondence'), ({'sigma_t': None}, 'Missing values'),
+    # NORMAL and MINIMUM fit the normal direction only: the tangent sigma is not required.
+    ({'constraint': 'NORMAL', 'sigma_t': None}, 'Ready'), ({'constraint': 'MINIMUM', 'sigma_t': None}, 'Ready'),
+    ({'constraint': 'NORMAL', 'sigma_n': None}, 'Missing values'),
     ({'target_consistent': False}, 'Check target'), ({'included': False, 'placed': False}, 'Excluded'),
 ])
 def test_manual_marker_status(change, status):
@@ -72,6 +75,8 @@ def test_correspondence_reviews_follow_the_exact_donor_vertex_and_custom_control
     (4, lambda s: s['markers']['Nasion'].update(normal_reviewed=False)),
     (4, lambda s: s['markers']['Nasion'].update(kind='')),
     (5, lambda s: s['markers']['Nasion'].update(sigma_t=0.)),
+    (5, lambda s: s['markers']['Nasion'].update(sigma_t=None)),
+    (5, lambda s: s['markers']['Nasion'].update(constraint='NORMAL', sigma_n=None)),
     (5, lambda s: s['markers']['Nasion'].update(sigma_n=float('inf'))),
     (5, lambda s: s['markers']['Nasion'].update(note='')),
     (6, lambda s: s['markers']['Nasion'].update(included=False, exclusion='')),

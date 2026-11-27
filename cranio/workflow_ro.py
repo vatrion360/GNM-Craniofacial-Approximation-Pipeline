@@ -178,6 +178,14 @@ _ro = {
     'Record second review': 'Înregistrează a doua revizuire', 'Export reviewed bundle': 'Exportă pachetul revizuit',
     'Export reviewed markers CSV': 'Exportă markerii revizuiți CSV',
     'Bundle: mesh, displacement map, review, hashes': 'Pachet cu mesh, hartă de deplasare, revizuire și hash-uri',
+    'Run diagnostics': 'Rulează diagnosticul', 'Fit method': 'Metoda de calcul',
+    'The fit method changed to the GNM statistical solver; the face will differ from the previous donor result. '
+    'The signed bundle on disk is unchanged.':
+        'Metoda de calcul s-a schimbat în solverul statistic GNM; fața va fi diferită de rezultatul donor anterior. '
+        'Pachetul semnat de pe disc rămâne neschimbat.',
+    'Declare σ for markers without σ': 'Declară σ pentru markerii fără σ',
+    'Prepare bone samples for the nasal diagnostic': 'Pregătește eșantioanele osoase pentru diagnosticul nazal',
+    'Reposition or exclude': 'Repoziționează sau exclude', 'Pass': 'Trece', 'Flagged': 'Semnalat',
 }
 translations = {'ro_RO': {(context, key): value for context in ('*', 'Operator')
                           for key, value in _ro.items()}}

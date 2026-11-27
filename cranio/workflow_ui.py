@@ -57,14 +57,19 @@ class GNM_UL_workflow(UIList):
                   'ERROR' if status == adapter.LEGACY_STATUS else 'DOT')
 
 
-def case(layout, context):
+def donor_case(state):
+    """A signed manual donor case, replayed by the frozen donor solver; its donor settings stay visible."""
+    return state['method'] == workflow.DONOR_METHOD
+
+
+def case(layout, context, state):
     s = context.scene
     for key, _ in workflow.CASE_FIELDS:
         layout.prop(s.gnm_settings if hasattr(s.gnm_settings, key) else s.workflow, key)
     props(layout, s.gnm_settings, 'cranial_modification', 'case_notes')
 
 
-def skull(layout, context):
+def skull(layout, context, state):
     scene = context.scene
     w = scene.workflow
     layout.operator('gnm.import_setup', text='Import skull')
@@ -76,13 +81,13 @@ def skull(layout, context):
         layout.label(text=f'{distance:.2f} mm')
     layout.prop(w, 'laterality')
     layout.operator('gnm.recenter_on_plane')
-    layout.operator('gnm.prepare_skull', text='Prepare skull for dense alignment')
+    layout.operator('gnm.prepare_skull', text='Prepare bone samples for the nasal diagnostic')
     body = section(layout, 'gnm_fragments', 'Fragments and restoration')
     if body is not None:
         expert.restoration(body, context)
 
 
-def definitions(layout, context):
+def definitions(layout, context, state):
     s = context.scene
     props(layout, s.gnm_live, 'npz_path', 'json_path')
     layout.operator('gnm.load_live_model')
@@ -107,7 +112,7 @@ def definitions(layout, context):
         body.operator('gnm.export_landmark_json')
 
 
-def markers(layout, context):
+def markers(layout, context, state):
     scene = context.scene
     placed = [p for p in scene.gnm_cranial_points if p.bone_empty and p.bone_empty.name in scene.objects]
     if placed:
@@ -122,7 +127,8 @@ def markers(layout, context):
                 else:
                     title = label or bpy.app.translations.pgettext_iface('Bone distance point')
                     action(body, f'{point.code} · {title}', 'BONE_POINT', label=point.code)
-    layout.prop(scene.workflow, 'exact_tips')
+    if donor_case(state):
+        layout.prop(scene.workflow, 'exact_tips')
     layout.operator('gnm.toggle_skull_overlay', depress=scene.gnm_live.overlay_skull)
     item = table(layout, scene)
     if not item:
@@ -185,12 +191,14 @@ def marker_values(layout, item):
     props(col, item, 'wf_source', 'wf_note')
 
 
-def manual_values(layout, context):
+def manual_values(layout, context, state):
     s = context.scene
     legacy = sum(adapter.legacy_depth(m) is not None for m in s.gnm_markers)
     if legacy:
         title = bpy.app.translations.pgettext_iface('Confirm all legacy values', 'Operator')
         layout.operator('gnm.confirm_all_legacy_depths', text=f'{title} ({legacy})', icon='CHECKMARK')
+    # Fills only the sigma fields still empty on placed, included markers; the declaration travels with the CSV.
+    layout.operator('gnm.declare_sigma', text='Declare σ for markers without σ', icon='MODIFIER')
     item = table(layout, s)
     if item:
         marker_values(layout, item)
@@ -223,7 +231,7 @@ def target_components(layout, scene, item):
     layout.label(text=f"{tr('Bone to target · tangent')}   {tangent:.2f} mm")
 
 
-def review(layout, context):
+def review(layout, context, state):
     s = context.scene
     w = s.workflow
     item = table(layout, s)
@@ -251,11 +259,13 @@ def review(layout, context):
     if body is not None:
         props(body, s.gnm_record, 'report_path', 'artifacts_path')
         adapter.addon._core_module('blender_dental').draw(body, s.gnm_record)
-    props(layout, w, 'exact_tips', 'protect', 'k_sigma', 'radius_mm', 'field_sigma_mm')
+    if donor_case(state):
+        # Donor-only settings, kept in the state for the replay; a solver case does not use them.
+        props(layout, w, 'exact_tips', 'protect', 'k_sigma', 'radius_mm', 'field_sigma_mm')
     if w.preview and w.preview_protection:
         import json
         preview = json.loads(w.preview_protection)
-        if preview['markers'] and preview['inputs'] == workflow.input_digest(adapter.snapshot(s)):
+        if preview['markers'] and preview['inputs'] == workflow.input_digest(state):
             layout.label(text='Targets on protected vertices')
             for label, details in preview['markers'].items():
                 icon = 'ERROR' if details['sigma_units'] > w.k_sigma or details.get('gap_mm', 0.) > 1e-4 else 'LOCKED'
@@ -270,18 +280,33 @@ def review(layout, context):
     layout.operator('gnm.asymmetry_report')
 
 
-def result(layout, context):
+def acceptance(layout, report):
+    """C1 and C3-C6 of a solver report: status and the flag text, if any."""
+    tr = bpy.app.translations.pgettext_iface
+    criteria = report.get('acceptance')
+    if not criteria:
+        return
+    statuses = {'pass': 'Pass', 'flag': 'Flagged', 'not_assessed': 'Not assessed'}
+    for key in ('c1', 'c3', 'c4', 'c5', 'c6'):
+        status = criteria[key]['status']
+        layout.label(text=f"{key.upper()}   {tr(statuses[status])}", icon='ERROR' if status == 'flag' else 'NONE')
+    for flag in criteria['flags']:
+        lines(layout, flag)
+
+
+def result(layout, context, state):
     s = context.scene
     w = s.workflow
-    action(layout, 'Run donor diagnostics', 'DIAGNOSE', icon='PLAY')
+    action(layout, 'Run diagnostics', 'DIAGNOSE', icon='PLAY')
     if w.diagnostic:
         import json
         report = json.loads(w.diagnostic)
-        if report['inputs'] != workflow.input_digest(adapter.snapshot(s)):
+        if report['inputs'] != workflow.input_digest(state):
             layout.label(text='Previous result · inputs changed', icon='ERROR')
         clearance = report.get('bone_clearance')
-        for distance in report.get('donor_distances', []):
-            tr = bpy.app.translations.pgettext_iface
+        acceptance(layout, report)
+        tr = bpy.app.translations.pgettext_iface
+        for distance in report.get('donor_distances', []) + report.get('chords', []):
             layout.label(text=f"{distance['name']} · {tr('Donor target')} {distance['target_mm']:.2f} mm")
             layout.label(text=f"{tr('Fitted length')} {distance['fitted_mm']:.2f} mm · Δ {distance['residual_mm']:+.2f} mm")
         if clearance:
@@ -315,19 +340,27 @@ def result(layout, context):
                     layout.label(text=f"{tr('First face pair')}   {new[0][0]} / {new[0][1]}")
         else:
             layout.label(text='Triangle self-contacts not assessed')
+        # The donor's displacement screen and identity-span distance do not exist for the solver
+        # (its face lies in the identity span by construction).
         for title, key in [('Reversed / collapsed faces', 'reversed_or_collapsed_faces'),
                            ('Vertices above k × σ', 'displacement_exceedance_vertices'),
                            ('Distance to identity span (RMS mm)', 'identity_span_rms_mm')]:
-            layout.label(text=f'{bpy.app.translations.pgettext_iface(title)}   {report[key]:.4g}')
+            if key in report:
+                layout.label(text=f'{bpy.app.translations.pgettext_iface(title)}   {report[key]:.4g}')
         item = table(layout, s)
         if item and item.label in report['markers']:
             row = report['markers'][item.label]
-            layout.label(text=f"Residual   {row['residual_mm']:.2f} mm   ({row['sigma_units']:.2f} σ)")
-            layout.label(text=f"Influence   {row['influence']:.3f}")
+            if 'limit' in row:
+                layout.label(text=f"Residual   {row['residual_mm']:.2f} mm   (z {row['sigma_units']:.2f} / {row['limit']:g})",
+                             icon='ERROR' if row['flagged'] else 'NONE')
+            else:
+                layout.label(text=f"Residual   {row['residual_mm']:.2f} mm   ({row['sigma_units']:.2f} σ)")
+                layout.label(text=f"Influence   {row['influence']:.3f}")
         if any(finding.get('blocking') for finding in report['findings']):
+            fix = 'Reposition or exclude' if report.get('solver_revision') else 'Review protection'
             for finding in report['findings']:
                 if finding.get('blocking'):
-                    action(layout, finding['label'] + ' · ' + bpy.app.translations.pgettext_iface('Review protection'),
+                    action(layout, finding['label'] + ' · ' + bpy.app.translations.pgettext_iface(fix),
                            'GO', step=6, label=finding['label'], icon='ERROR')
         elif report['findings']:
             layout.prop(w, 'acknowledgement')
@@ -342,7 +375,7 @@ def result(layout, context):
         expert.offline(offline, context)
 
 
-def export(layout, context):
+def export(layout, context, state):
     s = context.scene
     layout.prop(s.gnm_record, 'output_parent')
     if not s.gnm_record.output_parent:
@@ -384,6 +417,10 @@ class GNM_PT_panel(Panel):
         scene, layout = context.scene, self.layout
         state = adapter.snapshot(scene)
         step = state['step']
+        if workflow.moved_to_solver(state):
+            note = layout.box()
+            note.label(text='Fit method', icon='INFO')
+            lines(note, bpy.app.translations.pgettext_iface(workflow.METHOD_CHANGED))
         groups = workflow.evaluate(state)
         row = layout.row(align=True)
         for n, issues in enumerate(groups, 1):
@@ -444,7 +481,7 @@ class StepPanel:
                 self.layout.progress(factor=complete / max(1, len(rows)), text=caption)
             else:
                 self.layout.label(text=caption)
-        DRAW[self.number - 1](self.layout, context)
+        DRAW[self.number - 1](self.layout, context, state)
         groups = workflow.evaluate(state)
         # Earlier unmet prerequisites remain reachable after jumping tabs.
         first = next((n for n, group in enumerate(groups[:self.number-1], 1)

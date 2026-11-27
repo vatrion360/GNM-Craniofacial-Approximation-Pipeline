@@ -232,13 +232,19 @@ def deform(model, state, *, diagnostic=False):
 
 
 def main(argv=None):
+    """Replay a manual donor case outside Blender: `python -m cranio.donor_fit --input <markers.csv>`.
+
+    The only path to the frozen donor face; gnm_reconstruct.py fits every CSV, workflow ones
+    included, with the unified solver. Reads the reviewed manual donor state of a v3 (or v4)
+    workflow CSV and refuses a gnm_statistical one.
+    """
     from .backend import GNMBackend, default_npz_path
     from .backend.gnm_backend import OFFICIAL_V3_SHA256
     from .io_csv import read_marker_csv
     from .export import export_obj
     from .validation import sha256_file
-    from .workflow import require_ready
-    parser = argparse.ArgumentParser(description=__doc__)
+    from .workflow import DONOR_METHOD, require_ready
+    parser = argparse.ArgumentParser(description='Replay a manual donor case from its reviewed workflow CSV.')
     parser.add_argument('--input', required=True)
     parser.add_argument('--npz', default=default_npz_path())
     parser.add_argument('--output')
@@ -247,8 +253,9 @@ def main(argv=None):
         args.output = str(Path(args.input).with_suffix('')) + '_donor.obj'
     _, _, meta = read_marker_csv(args.input, {}, {})
     state = meta.get('workflow')
-    if not state or state.get('method') != 'manual_donor':
-        parser.error('A manual donor workflow CSV v3 is required')
+    if not state or state.get('method') != DONOR_METHOD:
+        parser.error('Donor replay needs a manual donor workflow CSV; fit other marker CSVs, '
+                     'gnm_statistical workflows included, with gnm_reconstruct.py')
     require_ready(state)
     if sha256_file(args.npz) != OFFICIAL_V3_SHA256 or meta['model_sha256'] != OFFICIAL_V3_SHA256:
         parser.error('GNM asset hash mismatch')

@@ -29,9 +29,85 @@ else:
     addon = importlib.import_module('addon_v13')
 adapter = addon._core_module('blender_workflow')
 workflow = addon._core_module('workflow')
-offline = addon._core_module('donor_fit').main
+donor_fit = addon._core_module('donor_fit')
+guided_solver = addon._core_module('guided_solver')
+export_obj = addon._core_module('export').export_obj
 read_marker_csv = addon._core_module('io_csv').read_marker_csv
 PANELS = addon._core_module('workflow_ui').PANELS
+C6_TOLERANCE_MM = .001
+
+
+def obj_vertices(path):
+    return np.array([line.split()[1:] for line in Path(path).read_text().splitlines() if line.startswith('v ')],
+                    dtype=float)
+
+
+def check_cli_matches_blender_across_runtimes(directory, npz):
+    """C6 across runtimes: the CLI, in the external Python, on the exported markers.csv gives face.obj within 0.001 mm."""
+    python = os.environ.get('GNM_EXTERNAL_PYTHON') or str(
+        ROOT/'.venv'/('Scripts/python.exe' if os.name == 'nt' else 'bin/python'))
+    if not Path(python).is_file():
+        raise AssertionError(f'No external Python at {python}; set GNM_EXTERNAL_PYTHON to run the C6 check')
+    output = directory/'cli'/'face.obj'
+    subprocess.run([python, str(ROOT/'gnm_reconstruct.py'), '--input', str(directory/'markers.csv'), '--npz', npz,
+                    '--output', str(output)], check=True)
+    cli, blender = obj_vertices(output), obj_vertices(directory/'face.obj')
+    assert cli.shape == blender.shape
+    gap = float(np.linalg.norm(cli - blender, axis=1).max())
+    assert gap <= C6_TOLERANCE_MM, gap
+    report = json.loads(output.with_name('face_report.json').read_text(encoding='utf-8'))
+    assert not any('Fit settings differ' in warning for warning in report['warnings']), report['warnings']
+    print(f'BLENDER_CLI_MATCHES_ACROSS_RUNTIMES_PASS: vertices={len(cli)} max_mm={gap:.3e}')
+
+
+def check_signed_donor_replay(scene, directory):
+    """Review Focus 5: a case signed on the donor stays on the donor, exports and replays the donor face;
+    an edit moves it to the solver and says so."""
+    w = scene.workflow
+    saved = [w.diagnostic, w.acknowledgement, w.accepted_report, w.reviewed_inputs, w.export_key]
+    model = adapter.loaded_model(scene)
+    # Sign the case as an add-on before 22.0 did: a donor diagnostic, accepted for its donor state.
+    state = adapter.snapshot(scene, verify_placements=True, method=workflow.DONOR_METHOD)
+    assert state['settings']['donor_revision'] == workflow.EXACT_DONOR_REVISION
+    assert all('sigma_confirmed' not in row for row in state['skull'].get('donor_distances', []))
+    vertices, _, report = donor_fit.deform(model, state, diagnostic=True)
+    clearance, hashes = adapter.exterior_clearance(scene, vertices[model.group_mask('skin_exterior')])
+    report.update(inputs=workflow.input_digest(state), geometry=hashes, bone_clearance=clearance,
+                  tested_skin_vertices=clearance['tested_vertices'],
+                  negative_clearance_vertices=clearance['negative_vertices'])
+    w.diagnostic = json.dumps(report, sort_keys=True, allow_nan=False)
+    w.acknowledgement = 'Signed on the manual donor'
+    w.accepted_report = workflow.digest(json.loads(w.diagnostic))
+    w.reviewed_inputs = workflow.digest([w.reviewer, json.loads(w.diagnostic), w.acknowledgement])
+    signed = adapter.snapshot(scene, verify_placements=True)
+    assert signed['method'] == workflow.DONOR_METHOD and workflow.is_signed_donor_case(signed)
+    assert not workflow.moved_to_solver(signed)
+    expected = donor_fit.deform(model, signed)[0]
+    bundle = directory/'signed'
+    bundle.mkdir()
+    assert bpy.ops.gnm.workflow_export(filepath=str(bundle/'signed.zip')) == {'FINISHED'}
+    with ZipFile(bundle/'signed.zip') as archive:
+        archive.extractall(bundle)
+    export_obj(bundle/'expected.obj', expected, model.triangles)
+    assert (bundle/'face.obj').read_bytes() == (bundle/'expected.obj').read_bytes()
+    checklist = json.loads((bundle/'checklist.json').read_text())
+    assert checklist['method'] == workflow.DONOR_METHOD and checklist['donor_revision'] == workflow.EXACT_DONOR_REVISION
+    assert 'solver_revision' not in checklist
+    # Outside Blender only python -m cranio.donor_fit replays the donor face.
+    assert donor_fit.main(['--input', str(bundle/'markers.csv'), '--npz', scene.gnm_live.npz_path,
+                           '--output', str(bundle/'offline.obj')]) == 0
+    assert (bundle/'offline.obj').read_bytes() == (bundle/'face.obj').read_bytes()
+    item = scene.gnm_markers['Nasion']
+    sigma = item.wf_sigma_t
+    item.wf_sigma_t = sigma + .25
+    moved = adapter.snapshot(scene)
+    assert moved['method'] == workflow.SOLVER_METHOD and workflow.moved_to_solver(moved)
+    assert 'donor_revision' not in moved['settings'] and 'k_sigma' not in moved['settings']
+    blocked(bpy.ops.gnm.workflow_export, directory/'moved.zip')
+    item.wf_sigma_t = sigma
+    w.diagnostic, w.acknowledgement, w.accepted_report, w.reviewed_inputs, w.export_key = saved
+    assert adapter.snapshot(scene)['method'] == workflow.SOLVER_METHOD
+    print('BLENDER_SIGNED_DONOR_REPLAY_PASS')
 
 
 def blocked(operator, path):
@@ -88,7 +164,7 @@ def check_viewport_status(scene):
     # A missing prerequisite is rechecked. A failed fit with identical inputs
     # should not spend solver time on every timer tick.
     from unittest.mock import patch
-    with patch.object(adapter.donor_fit, 'deform', side_effect=ValueError('Synthetic solver rejection')) as solve:
+    with patch.object(adapter.guided_solver, 'deform', side_effect=ValueError('Synthetic solver rejection')) as solve:
         adapter.preview_tick()
         adapter.preview_tick()
         assert solve.call_count == 1 and w.preview_status == 'Synthetic solver rejection'
@@ -331,8 +407,9 @@ def run(directory):
         if item.label == 'Pogonion':
             target += Vector((1.3, -2.1, 3.2))
         if item.label == 'Prosthion':
+            # Far beyond what the identity span reaches at this sigma: the solver flags it.
             item.wf_constraint = 'NORMAL'
-            target.z += 12.
+            target.z += 60.
         point = target - Vector((0, 0, 2))
         sites[item.label] = (point, len(triangles))
         first_vertex = len(vertices)
@@ -357,39 +434,44 @@ def run(directory):
     assert not scene.gnm_live.live_active
     adapter.preview_tick()
     assert w.preview_object and not w.preview_object.hide_get(), w.preview_status
+    state = adapter.snapshot(scene)
+    # A new case is a solver case: no donor setting in its state, the donor settings hidden.
+    assert state['method'] == workflow.SOLVER_METHOD and state['settings'] == workflow.solver_settings()
+    assert not workflow.moved_to_solver(state)
+    # The NORMAL lip target 12 mm off the skin exceeds its z limit; the preview names it.
     lip = 'Prosthion'
-    assert json.loads(w.preview_protection)['markers'][lip]['sigma_units'] > w.k_sigma
+    assert 'over the z limit' in w.preview_status and lip in w.preview_status, w.preview_status
+    assert json.loads(w.preview_protection)['markers'] == {}
     w.step = 7
     conflict = adapter.diagnose(scene)
-    assert any(row.get('blocking') and row.get('label') == lip for row in conflict['findings'])
-    w.acknowledgement = 'Inspect the protected target'
+    assert conflict['method'] == workflow.SOLVER_METHOD and conflict['markers'][lip]['flagged']
+    assert any(row.get('blocking') and row.get('label') == lip and 'reposition or exclude with a reason' in row['message']
+               for row in conflict['findings'])
+    w.acknowledgement = 'Inspect the flagged target'
     try:
         adapter.toggle_review(scene, 'ACCEPT')
     except ValueError as exc:
-        assert 'protected target' in str(exc)
+        assert 'blocking findings' in str(exc)
     else:
-        raise AssertionError('Blanket acknowledgement accepted a protected target conflict')
-    blocked(bpy.ops.gnm.workflow_export, directory/'protected.zip')
-    blocked(bpy.ops.gnm.export_csv, directory/'protected.csv')
+        raise AssertionError('Blanket acknowledgement accepted a marker over its z limit')
+    blocked(bpy.ops.gnm.workflow_export, directory/'flagged.zip')
+    blocked(bpy.ops.gnm.export_csv, directory/'flagged.csv')
     scene.gnm_markers[lip].use_for_fit = False
     scene.gnm_markers[lip].wf_exclusion = 'Isolate the remaining synthetic controls'
-    chin = scene.gnm_markers['Pogonion']
-    original_values = adapter.values(chin)
-    adapter.set_rows(scene, {chin.label: dict(original_values, direction='VECTOR', depth=50., dx=0, dy=1, dz=0)})
-    bpy.context.view_layer.update()
-    stressed = adapter.diagnose(scene)
-    new_pairs = stressed['self_contacts']['new_face_pairs']
-    assert new_pairs
-    issue = 'New exterior triangle contacts after deformation'
+    # A finding a written reason can accept: exterior normals not reviewed.
+    bone_source = scene.gnm_bone_sources[0]
+    bone_source.normals_reviewed = False
+    reviewable = adapter.diagnose(scene)
+    assert not any(row.get('blocking') for row in reviewable['findings']), reviewable['findings']
+    issue = f'Review exterior normals: {bone_source.source_object.name}'
     assert any(i.message == issue and not i.warning for i in workflow.diagnostic_checks(adapter.snapshot(scene)))
-    blocked(bpy.ops.gnm.workflow_export, directory/'contacts-without-review.zip')
-    blocked(bpy.ops.gnm.export_csv, directory/'contacts-without-review.csv')
-    w.acknowledgement = 'Reviewed new exterior contacts in the synthetic stress case'
+    blocked(bpy.ops.gnm.workflow_export, directory/'normals-without-review.zip')
+    blocked(bpy.ops.gnm.export_csv, directory/'normals-without-review.csv')
+    w.acknowledgement = 'Synthetic patches: exterior normals not reviewed'
     adapter.toggle_review(scene, 'ACCEPT')
     assert any(i.message == issue and i.warning for i in workflow.diagnostic_checks(adapter.snapshot(scene)))
-    print('BLENDER_NEW_CONTACT_PAIRS', len(new_pairs))
-    adapter.set_rows(scene, {chin.label: original_values})
-    bpy.context.view_layer.update()
+    bone_source.normals_reviewed = True
+    print('BLENDER_ACCEPTABLE_FINDINGS_PASS', len(reviewable['findings']))
     craniometry = addon._core_module('blender_craniometry')
     assert bpy.ops.gnm.craniometry(action='INIT') == {'FINISHED'}
     count = len(scene.gnm_markers)
@@ -407,8 +489,15 @@ def run(directory):
     bone_length = (sites['Nasion'][0] - sites['Pogonion'][0]).length
     donor_length = np.linalg.norm(addon._LIVE.model.mu[1200] - addon._LIVE.model.mu[3000])
     control.offset_mm = float(donor_length - bone_length + 1.)
+    # A new distance has no sigma: it blocks step 2 (and would be skipped by the fit) until one is entered.
+    assert any('tolerance' in i.message for i in workflow.skull_checks(adapter.snapshot(scene, verify_placements=True)))
+    control.sigma_mm = .5
+    state = adapter.snapshot(scene, verify_placements=True)
+    document = state['skull']['craniometry']
+    assert state['skull']['donor_distances'] == document['donor_distances'] and document['donor_distances'][0]['sigma_confirmed']
     report = adapter.diagnose(scene)
-    assert abs(report['donor_distances'][0]['bone_mm'] - bone_length) < 1e-4
+    chord, = [row for row in report['chords'] if row['name'] == control.point_a + ' – ' + control.point_b]
+    assert abs(chord['target_mm'] - (bone_length + control.offset_mm)) < 1e-4 and chord['sigma_mm'] == .5
     assert report['tested_skin_vertices'] == int(addon._LIVE.model.group_mask('skin_exterior').sum()) == 11460
     contacts = report['self_contacts']
     model = addon._LIVE.model
@@ -437,13 +526,18 @@ def run(directory):
     assert manifest['second_reviewed']
     assert manifest['bone_clearance_status'] == 'assessed'
     assert manifest['self_contact_status'] == contacts['status']
-    assert manifest['donor_revision'] == workflow.EXACT_DONOR_REVISION
+    assert manifest['method'] == workflow.SOLVER_METHOD and manifest['solver_revision'] == 'gnm-joint-1'
+    assert 'donor_revision' not in manifest and set(manifest['acceptance']) >= {'c1', 'c3', 'c4', 'c5', 'c6'}
     for label in sites:
-        if scene.gnm_markers[label].use_for_fit and scene.gnm_markers[label].wf_constraint == 'FULL':
-            assert report['markers'][label]['residual_mm'] < .0001
+        if scene.gnm_markers[label].use_for_fit:
+            assert not report['markers'][label]['flagged'], (label, report['markers'][label])
     _, _, metadata = read_marker_csv(directory/'markers.csv', {}, {})
-    assert metadata['workflow']['step'] == 8
+    assert metadata['version'] == 4 and metadata['workflow']['step'] == 8
+    assert metadata['workflow']['method'] == workflow.SOLVER_METHOD
+    assert metadata['craniometry'] == metadata['workflow']['skull']['craniometry']
     assert metadata['craniometry']['donor_distances'] == metadata['workflow']['skull']['donor_distances']
+    assert metadata['fit_settings'] == dict(guided_solver.FIT_SETTINGS, craniometry_sha256=addon._core_module(
+        'craniometry').document_sha256(metadata['craniometry']))
     assert metadata['workflow']['diagnostic']['self_contacts'] == contacts
     assert json.loads((directory/'review.json').read_text(encoding='utf8'))['diagnostic']['self_contacts'] == contacts
     lines = (directory/'markers.csv').read_text(encoding='utf-8-sig').splitlines(keepends=True)
@@ -461,17 +555,16 @@ def run(directory):
         assert 'Nasion' in str(exc) and 'placement' in str(exc)
     else:
         raise AssertionError('Modified placement provenance passed CSV verification')
-    assert offline(['--input', str(directory/'markers.csv'), '--npz', scene.gnm_live.npz_path,
-                    '--output', str(directory/'offline.obj')]) == 0
-    assert (directory/'offline.obj').read_bytes() == (directory/'face.obj').read_bytes()
-    if os.environ.get('GNM_EXTERNAL_PYTHON'):
-        subprocess.run([os.environ['GNM_EXTERNAL_PYTHON'], str(ROOT/'gnm_reconstruct.py'),
-                        '--input', str(directory/'markers.csv'), '--npz', scene.gnm_live.npz_path,
-                        '--output', str(directory/'external.obj')], check=True)
-        def vertices(name):
-            return np.array([line.split()[1:] for line in (directory/name).read_text().splitlines()
-                             if line.startswith('v ')], dtype=float)
-        np.testing.assert_allclose(vertices('external.obj'), vertices('face.obj'), rtol=0, atol=2e-6)
+    # The donor replay refuses a solver case; the CLI fits it with the solver.
+    try:
+        donor_fit.main(['--input', str(directory/'markers.csv'), '--npz', scene.gnm_live.npz_path,
+                        '--output', str(directory/'offline.obj')])
+    except SystemExit as exc:
+        assert exc.code == 2
+    else:
+        raise AssertionError('The donor replay accepted a solver case')
+    check_cli_matches_blender_across_runtimes(directory, scene.gnm_live.npz_path)
+    check_signed_donor_replay(scene, directory)
     blend = directory/'workflow.blend'
     bpy.ops.wm.save_as_mainfile(filepath=str(blend))
     bpy.ops.wm.open_mainfile(filepath=str(blend))

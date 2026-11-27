@@ -1,0 +1,154 @@
+"""The guided workflow on the unified statistical solver; signed donor cases replay through donor_fit.
+
+The guided state becomes the same observations and chords the CLI builds from the exported CSV v4,
+so the guided face and the CLI face are bit-identical in one runtime (C6). The guided fit uses the
+CLI defaults for the identity prior: multiplier 1, every component, no demographic prior.
+NumPy and the standard library only: this module runs in Blender.
+"""
+import math
+
+import numpy as np
+
+from . import craniometry, donor_fit, workflow
+from .acceptance import evaluate
+from .landmarks import pair_label
+from .observations import NORMAL_SKIP_REASON, SIGMA_SKIP_REASON, derive_normal
+from .solver import Observation, Prior, SOLVER_REVISION, posed_mean, solve
+
+MINIMUM_MARKERS = 4
+VERTEX_SKIP_REASON = 'no donor vertex'
+FLAGGED_MESSAGE = 'Residual exceeds its z limit; reposition or exclude with a reason'
+# What the guided fit uses, as the CSV v4 metadata `fit_settings` records it (craniometry_sha256 apart).
+FIT_SETTINGS = dict(prior_strength=1.0, identity_subspace='all', prior_sha256=None)
+
+
+def observations_from_state(state):
+    """One Observation per used marker row (placed, included, depth entered). Returns (observations, skipped).
+
+    The rule of observations.from_csv on the exported CSV v4: a marker without sigma, or a NORMAL,
+    MINIMUM or anisotropic marker without a normal, is skipped with the shared reason. A missing
+    surface normal comes from observations.derive_normal. The weight is the explicit multiplier w.
+    """
+    observations, skipped = [], []
+    for label, row in sorted(state['markers'].items()):
+        if not workflow.is_used(row):
+            continue
+        if row.get('vertex') is None:
+            skipped.append((label, VERTEX_SKIP_REASON))
+            continue
+        sigma_n, sigma_t, constraint = row.get('sigma_n'), row.get('sigma_t'), row.get('constraint', 'FULL')
+        if sigma_n is None or (sigma_t is None and constraint == 'FULL'):
+            skipped.append((label, SIGMA_SKIP_REASON))
+            continue
+        normal = derive_normal(row.get('normal'), row.get('bone'), row.get('target'), row.get('depth'))
+        if normal is None and (constraint != 'FULL' or sigma_n != sigma_t):
+            skipped.append((label, NORMAL_SKIP_REASON))
+            continue
+        observations.append(Observation(
+            label=label, vertex=int(row['vertex']), target=tuple(float(c) for c in row['target']),
+            sigma_n=float(sigma_n), sigma_t=None if sigma_t is None else float(sigma_t), constraint=constraint,
+            normal=normal, weight=float(row['weight'])))
+    return observations, skipped
+
+
+def _records(state):
+    """The marker records and bone points resolve_chords reads, as the exported CSV holds them."""
+    records, bones = {}, {}
+    for label, row in state['markers'].items():
+        if not row.get('placed') or row.get('bone') is None:
+            continue
+        records[label] = dict(bone_status=row.get('bone_status', 'unspecified'),
+                              mapping_reviewed=row.get('mapping_reviewed'),
+                              tissue_source=row.get('source') or 'unspecified',
+                              bone_source_id=row.get('bone_source_id', ''),
+                              bone_source_geometry_sha256=row.get('placement_sha256', ''))
+        bones[label] = row['bone']
+    return records, bones
+
+
+def chords_from_state(state, observations):
+    """Chords from the state's craniometry document against the fitted markers. Returns (chords, skipped)."""
+    document = state['skull'].get('craniometry')
+    if document is None or not craniometry.has_chord_rows(document):
+        return [], []
+    records, bones = _records(state)
+    return craniometry.resolve_chords(document, [o.label for o in observations], [o.vertex for o in observations],
+                                      [o.target for o in observations], records, bones, state['case']['donor_hash'])
+
+
+def _number(value):
+    return None if math.isnan(value) else value
+
+
+def _area_normals(points, triangles):
+    tri = points[triangles]
+    return np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+
+
+def deform(model, state, *, diagnostic=False):
+    """Fit a guided state with the unified solver. Returns (vertices, displacement magnitudes, report).
+
+    The magnitudes are the per-vertex distances to the mean face under the fitted pose. The report
+    keeps the keys the workflow and its UI read (markers with residual_mm and sigma_units = z,
+    pairs, protected_markers = {}, findings) and adds method, solver_revision, acceptance and chords.
+    A marker over its z limit is a blocking finding; acceptance flags are findings to accept.
+    """
+    observations, skipped = observations_from_state(state)
+    if len(observations) < MINIMUM_MARKERS:
+        raise ValueError('Enter values for four placed markers to preview')
+    chords, chords_skipped = chords_from_state(state, observations)
+    solution = solve(model, observations, chords, Prior())
+    acceptance = evaluate(model, solution, observations)
+    vertices = solution.vertices
+    posed = posed_mean(model, solution)
+    findings = []
+    report = dict(method=workflow.SOLVER_METHOD, solver_revision=SOLVER_REVISION,
+                  converged=bool(solution.converged), iterations=int(solution.iterations),
+                  markers={}, pairs={}, protected_markers={}, findings=findings, acceptance=acceptance,
+                  chords=solution.to_dict()['chords'], chords_skipped=[list(row) for row in chords_skipped],
+                  skipped=[list(row) for row in skipped])
+    for marker in solution.markers:
+        report['markers'][marker.label] = dict(
+            residual_mm=marker.residual_mm, sigma_units=marker.z, limit=marker.limit, flagged=marker.flagged,
+            constraint=marker.constraint, normal_mm=_number(marker.normal_mm), tangent_mm=_number(marker.tangent_mm))
+        if marker.flagged:
+            findings.append(dict(label=marker.label, blocking=True, message=FLAGGED_MESSAGE))
+    findings.extend(dict(message=flag) for flag in acceptance['flags'])
+    findings.extend(dict(label=label, message=f'Not fitted: {reason}') for label, reason in skipped)
+    findings.extend(dict(message=f'{name}: chord skipped ({reason})') for name, reason in chords_skipped)
+    # The donor's pair rule, on the mean face under the fitted pose.
+    by_label = {obs.label: obs for obs in observations}
+    labels = sorted(by_label)
+    for label in labels:
+        partner = pair_label(label)
+        if partner not in by_label or partner < label:
+            continue
+        model_width = posed[by_label[partner].vertex] - posed[by_label[label].vertex]
+        target_width = np.subtract(by_label[partner].target, by_label[label].target)
+        reversed_pair = float(target_width @ model_width) <= 0
+        report['pairs'][label] = dict(partner=partner, reversed=reversed_pair,
+                                      target_width_mm=float(np.linalg.norm(target_width)),
+                                      donor_width_mm=float(np.linalg.norm(model_width)))
+        if reversed_pair:
+            findings.append(dict(label=label, message='Pair direction opposes the posed mean face'))
+    if diagnostic:
+        before, after = _area_normals(posed, model.triangles), _area_normals(vertices, model.triangles)
+        folds = int(np.sum((np.linalg.norm(before, axis=1) > 1e-9) & (np.einsum('ij,ij->i', before, after) <= 0)))
+        report['reversed_or_collapsed_faces'] = folds
+        if folds:
+            findings.append(dict(message=f'{folds} reversed or collapsed triangles'))
+        from .quality import donor_surface_contacts
+        contacts = donor_surface_contacts(posed, vertices, model.triangles, model.group_mask('skin_exterior'))
+        report['self_contacts'] = contacts
+        if contacts['status'] != 'assessed':
+            findings.append(dict(message='Exterior triangle contact check incomplete'))
+        if contacts['new_face_pairs']:
+            findings.append(dict(message='New exterior triangle contacts after deformation'))
+    return vertices, np.linalg.norm(vertices - posed, axis=1), report
+
+
+def deform_case(model, state, *, diagnostic=False):
+    """donor_fit.deform for a signed manual donor case (frozen replay); the unified solver otherwise."""
+    if workflow.is_signed_donor_case(state):
+        return donor_fit.deform(model, state, diagnostic=diagnostic)
+    return deform(model, state, diagnostic=diagnostic)
