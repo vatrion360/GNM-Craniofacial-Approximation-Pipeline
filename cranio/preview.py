@@ -33,6 +33,17 @@ def observations_from_snapshot(snapshot):
     return observations, skipped
 
 
+def fitted_markers(snapshot):
+    """(labels, vertices, targets) of the snapshot markers that become observations.
+
+    The chords resolve against these only, as the CLI and the guided flow resolve them against
+    their fitted markers: a chord whose skin endpoint has no sigma or normal is skipped (C6).
+    """
+    observations, _ = observations_from_snapshot(snapshot)
+    return ([o.label for o in observations], [o.vertex for o in observations],
+            [o.target for o in observations])
+
+
 def fit_preview(model, snapshot, settings, prior=None):
     """Solve a snapshot. Returns (Solution, skipped [(label, reason)]).
 

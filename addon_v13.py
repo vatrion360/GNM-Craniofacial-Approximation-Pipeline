@@ -2130,7 +2130,11 @@ def _build_snapshot(scene):
     if not scene.gnm_settings.mandible_aligned and any(label in _MARKER_DATA.MANDIBULAR_LANDMARKS for label in labels):
         raise ValueError('Review mandibular articulation before using mandibular landmarks')
     _core_module('marker_audit').require_unique_landmarks(labels, verts, tgts)
-    chords, skipped_chords = _core_module('blender_craniometry').snapshot_chords(scene, labels, verts, tgts)
+    rows = dict(labels=labels, verts=verts, targets=tgts, weights=ws, sigma_n=sigma_n, sigma_t=sigma_t,
+                constraints=constraints, normals=normals)
+    # C6: chords resolve against the markers that become observations, as in the CLI and guided flow.
+    chords, skipped_chords = _core_module('blender_craniometry').snapshot_chords(
+        scene, *_core_module('preview').fitted_markers(rows))
     # V13.6: pozitiile PE OS ale landmark-urilor nazale (Gerasimov lucreaza
     # pe craniu, nu pe tintele de piele).
     bone = {}

@@ -41,6 +41,8 @@ def run_craniometry_checks(addon, directory):
             marker = scene.gnm_markers[-1]
             assert not marker.use_for_fit and not marker.mapping_reviewed
             marker.mapping_reviewed = marker.use_for_fit = True
+            # A chord endpoint must be fitted, so it needs a declared sigma (synthetic value).
+            marker.wf_sigma_n = marker.wf_sigma_t = 1.
         bpy.context.view_layer.update()
         assert addon._source_manifest(scene, bpy.context.evaluated_depsgraph_get()) == original
         rows = {r['measurement']: r for r in core.measure(module.document(scene))}

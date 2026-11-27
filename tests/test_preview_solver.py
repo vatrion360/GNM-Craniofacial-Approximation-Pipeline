@@ -4,13 +4,16 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
+from cranio import craniometry as cm
 from cranio import solver
 from cranio.backend import GNMBackend
 from cranio.finalize import finalize_snapshot
 from cranio.identity import active_components
-from cranio.observations import NORMAL_SKIP_REASON, SIGMA_SKIP_REASON
-from cranio.preview import fit_preview, observations_from_snapshot
-from cranio.solver import Observation, build_prior, solve
+from cranio.io_csv import MarkerTarget
+from cranio.observations import NORMAL_SKIP_REASON, SIGMA_SKIP_REASON, from_csv
+from cranio.preview import fit_preview, fitted_markers, observations_from_snapshot
+from cranio.solver import Chord, Observation, build_prior, solve
+from tests.test_craniometry import case
 
 
 @pytest.fixture
@@ -119,3 +122,33 @@ def test_snapshot_lists_of_different_length_are_refused(model, field):
         observations_from_snapshot(snap)
     with pytest.raises(ValueError):
         finalize_snapshot(model, snap, SETTINGS)
+
+
+def test_chords_resolve_against_the_fitted_markers_as_the_cli_does():
+    """C6: a reviewed binding whose skin endpoint has no sigma is skipped by preview and CLI alike."""
+    doc, records, bones = case()
+    doc['bindings'][0].update(target_mode='reviewed_prediction', target_mm=130., sigma_mm=1.5)
+    labels = ['right', 'left', 'P2', 'P3']
+    targets = [[65., 0., 0.], [-65., 0., 0.], [0., 70., 0.], [0., 0., 80.]]
+    snap = dict(labels=labels, verts=np.arange(4), targets=np.asarray(targets), weights=[1.] * 4,
+                sigma_n=[1., None, 1., 1.], sigma_t=[1., None, 1., 1.], constraints=['FULL'] * 4,
+                normals=[None] * 4)
+
+    def cli_chords():
+        """pipeline.chords_for: the v4 reader's observations of the same rows, then their chords."""
+        rows = [MarkerTarget(label, i, np.asarray(xyz), 1.) for i, (label, xyz) in enumerate(zip(labels, targets))]
+        meta = dict(version=4, marker_records={
+            label: dict(sigma_n_mm=n, sigma_t_mm=t, constraint='FULL', normal=None)
+            for label, n, t in zip(labels, snap['sigma_n'], snap['sigma_t'])})
+        fitted, _, _ = from_csv(rows, meta)
+        return cm.resolve_chords(doc, [o.label for o in fitted], [o.vertex for o in fitted],
+                                 [o.target for o in fitted], records, bones, 'a' * 64)
+
+    live = cm.resolve_chords(doc, *fitted_markers(snap), records, bones, 'a' * 64)
+    assert live == cli_chords() == ([], [('eu-eu', 'skin endpoint not included in fit')])
+    # Every snapshot label, the former add-on rule, would keep the chord the CLI skips.
+    every = cm.resolve_chords(doc, labels, list(range(4)), targets, records, bones, 'a' * 64)
+    assert [chord.name for chord in every[0]] == ['eu-eu']
+    snap['sigma_n'][1] = snap['sigma_t'][1] = 1.
+    live = cm.resolve_chords(doc, *fitted_markers(snap), records, bones, 'a' * 64)
+    assert live == cli_chords() == ([Chord('eu-eu', (0, 1), 130., 1.5)], [])

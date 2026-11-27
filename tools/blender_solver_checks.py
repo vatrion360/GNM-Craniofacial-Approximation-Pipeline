@@ -303,6 +303,69 @@ def check_legacy_chord_sigma_is_unconfirmed(addon):
         _remove_scene(scene, previous)
 
 
+def check_snapshot_chords_equal_cli_without_endpoint_sigma(addon, directory):
+    """C6: a reviewed binding whose skin endpoint has no sigma is skipped by the snapshot, as by the CLI."""
+    core = addon._core_module('craniometry')
+    module = addon._core_module('blender_craniometry')
+    io_csv = addon._core_module('io_csv')
+    observations = addon._core_module('observations')
+    previous = bpy.context.window.scene
+    scene = _new_scene('Solver chord endpoint checks')
+    try:
+        scene.gnm_settings.normal_mode = 'FACE'
+        assert bpy.ops.gnm.craniometry(action='INIT') == {'FINISHED'}
+        mesh = bpy.data.meshes.new('Synthetic preserved vault')
+        mesh.from_pydata([(-80, -20, 0), (80, -20, 0), (80, 20, 0), (-80, 20, 0)], [], [(0, 1, 2), (0, 2, 3)])
+        vault = bpy.data.objects.new('Preserved vault', mesh)
+        scene.collection.objects.link(vault)
+        addon._register_bone_source(scene, vault).anatomy = 'CRANIUM'
+        bpy.context.view_layer.update()
+        for code, x, vertex in (('eu_R', 60., 0), ('eu_L', -60., 1)):
+            point = scene.gnm_cranial_points[code]
+            module.place_point(bpy.context, point, Vector((x, 0, 0)), vault)
+            scene.gnm_craniometry.active_point = scene.gnm_cranial_points.find(code)
+            assert bpy.ops.gnm.craniometry(action='REVIEW') == {'FINISHED'}
+            point.skin_vertex, point.skin_depth_mm = vertex, 5.
+            point.tissue_source = 'Synthetic software fixture; not anatomical evidence'
+            assert bpy.ops.gnm.craniometry(action='SKIN') == {'FINISHED'}
+            marker = scene.gnm_markers[-1]
+            marker.mapping_reviewed = marker.use_for_fit = True
+        binding = scene.gnm_cranial_bindings['eu-eu']
+        binding.marker_a, binding.marker_b = 'Cranio_eu_R', 'Cranio_eu_L'
+        binding.method = 'Synthetic documented skin-distance prediction'
+        binding.target_mode, binding.target_mm, binding.sigma_mm = 'reviewed_prediction', 130., 2.
+        binding.mapping_reviewed = binding.enabled = True
+        right = addon._marker_item(scene, 'Cranio_eu_R')
+        right.wf_sigma_n = right.wf_sigma_t = 1.   # the other endpoint has no sigma
+        bpy.context.view_layer.update()
+        path = Path(directory)/'chord-endpoints.csv'
+
+        def cli_chords():
+            """pipeline.chords_for on the exported CSV v4: the chords of the markers the reader fits."""
+            addon._export_markers(scene, str(path))
+            targets, _, meta = io_csv.read_marker_csv(path, {}, {})
+            fitted, _, _ = observations.from_csv(targets, meta)
+            document = dict(meta['craniometry'], bone_sources=meta.get('bone_sources', []))
+            return core.resolve_chords(document, [o.label for o in fitted], [o.vertex for o in fitted],
+                                       [o.target for o in fitted], meta['marker_records'],
+                                       meta['bone_positions_mm'], meta['model_sha256'])
+
+        snap = addon._build_snapshot(scene)
+        assert snap['labels'] == ['Cranio_eu_R', 'Cranio_eu_L'], snap['labels']
+        assert snap['chords'] == [] and snap['chords_skipped'] == [('eu-eu', 'skin endpoint not included in fit')], snap
+        assert (snap['chords'], snap['chords_skipped']) == cli_chords()
+        left = addon._marker_item(scene, 'Cranio_eu_L')
+        left.wf_sigma_n = left.wf_sigma_t = 1.
+        snap = addon._build_snapshot(scene)
+        chord, = snap['chords']
+        assert (chord.name, chord.vertices, chord.target_mm, chord.sigma_mm) == ('eu-eu', (0, 1), 130., 2.), chord
+        assert (snap['chords'], snap['chords_skipped']) == cli_chords()
+        print('BLENDER_SOLVER_CHORD_ENDPOINT_PASS: an endpoint without sigma skips its chord as in the CLI; '
+              'the chord passes through once both endpoints are fitted')
+    finally:
+        _remove_scene(scene, previous)
+
+
 def run_solver_checks(addon, directory):
     check_weight_of_defaults_to_one(addon)
     check_declare_sigma_fills_only_empty_fields(addon)
@@ -310,6 +373,7 @@ def run_solver_checks(addon, directory):
     check_snapshot_derives_missing_normal(addon, directory)
     check_live_result_reports_sigma_skips(addon)
     check_legacy_chord_sigma_is_unconfirmed(addon)
+    check_snapshot_chords_equal_cli_without_endpoint_sigma(addon, directory)
     print('BLENDER_SOLVER_PASS')
 
 
