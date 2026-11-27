@@ -162,15 +162,15 @@ python gnm_reconstruct.py --input case/markers.csv --npz models/gnm_head.npz \
   --output case/face.obj --sigma-n-mm 1 --sigma-t-mm 1
 ```
 
-`0.5` is an example experiment setting, not a validated recommendation. A separate
+A separate
 `--craniometry case/craniometry.json` may be supplied when the CSV has no embedded
 document. Conflicting embedded/external documents are rejected. Case IDs must
 agree when provided; an active fit requires the same model SHA-256 and current
 source hashes in the marker CSV. Units are never guessed or converted silently.
-For documentation-only runs omit `--measurement-weight` (default 0).
+`--measurement-weight` is retired (5.3.0a1): there is no global strength.
 
 JSON `craniometry` contains all bone measurements, active/skipped controls and
-skin residuals after initial alignment, statistical fit and final local correction.
+skin residuals after initial alignment, and the final fit.
 TXT provides the bone table and final skin residuals. The raw document remains
 under `marker_metadata.craniometry`; input file hashes, model identity, coefficients,
 transform, version and settings are recorded by the existing report. Source
@@ -183,25 +183,13 @@ coordinates and predicted values remain case observations.
 
 `cranio.craniometry.resolve_controls` is the shared anatomical/provenance gate.
 `cranio.solver.solve` is the only fit implementation used by preview
-and offline (5.3.0a1; chords enter with their own confirmed sigma and `influence`). For each approved pair, the scalar residual is
+and offline (5.3.0a1; chords enter with their own confirmed sigma and `influence`). For each approved pair, the residual row is
 
 \[
-r_k = s\|v_{a_k}(\beta)-v_{b_k}(\beta)\|-d_k^{skin}.
+(\|x_a-x_b\|-L^*)/\sigma_j,
 \]
 
-With block strength \(\alpha\), marker confidence sum \(W\), \(N\) included
-pairs, influence \(q_k\), and operator tolerance \(\sigma_k\) in mm, the base
-row mass is \(\alpha W q_k/(N\sigma_k^2)\). A Huber factor clips influence beyond
-\(2.5\sigma_k\) in world mm. All tolerances/influences are exported. Increasing
-the number of equally weighted pairs does not multiply the block's total mass.
-Increasing a tolerance weakens its control; it is not a calibrated uncertainty.
-
-Distances are linearized with a Gauss–Newton Jacobian. The identity block uses
-model-mm targets \(d_k^{skin}/s\), matching the existing marker/ridge convention.
-Rotation and translation remain marker-derived. Scale includes the distance rows
-at **every pose update, including the final update**. Scalar IRLS updates scale
-and pair weights at fixed rotation. This extends the existing block-coordinate
-surrogate with clipping; it is not a globally optimal joint probabilistic fit.
+with \(L^*\) the reviewed length (or the bone chord plus the declared offset) and \(\sigma_j\) the chord's own sigma in mm, scaled by its `influence` (default 1) as a documented multiplier. Chords are linearized at each Gauss-Newton iteration and solved jointly with pose and identity; scale stays 1. A chord enters the fit exactly when it is enabled and its sigma has been entered or confirmed; otherwise it is skipped with the reason. A larger sigma weakens a chord; it is not a calibrated uncertainty. Residuals are reported against 2\(\sigma_j\) (criterion C4).
 
 (Adaptive lambda and conditional LOO were removed in 5.3.0a1; the prior
 multiplier is fixed at 1.) The augmented distance objective is not
@@ -210,7 +198,6 @@ subject-level validation and sensitivity analysis are needed before fixing
 weights for a blinded protocol. Pair targets derived from markers are dependent
 data and must not be counted again as independent evidence.
 
-Local correction remains opt-in and may change pair residuals; both statistical
-and final values are exported. The skull mesh and the original bone observations
+The statistical and final faces are the same since the local correction was removed. The skull mesh and the original bone observations
 are not deformed by this feature. No facial-accuracy improvement is established
 by the software regressions.

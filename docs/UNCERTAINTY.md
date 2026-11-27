@@ -81,7 +81,7 @@ depths at the table central values; they do not restore the previous CSV depths.
 After preparing a placement file for the actual labels:
 
 ```bash
-python -m cranio.uncertainty --input markers.csv --npz models/gnm_head.npz --placement placement_error.json --samples 200 --seed 0 --regularization 30 --output outputs/case01/marker_ensemble.json
+python -m cranio.uncertainty --input markers.csv --npz models/gnm_head.npz --placement placement_error.json --samples 200 --seed 0 --sigma-n-mm 1 --sigma-t-mm 1 --output outputs/case01/marker_ensemble.json
 ```
 
 | Option | Default | Meaning |

@@ -35,7 +35,7 @@ For each marker z = √(Σ (e·√w/σ)²) over its constrained directions (3 fo
 | --- | --- | --- |
 | C1 | per-marker z as above; global √(Σz² / Σ directions) ≤ 1 | per marker as above; global: "declared sigma look too small or the model does not fit" |
 | C3 | ‖β‖² ≤ χ²_K(0.99) (308.3 at K = 253) and max\|β_k\| < 3 on the active components | flag |
-| C4 | free-scale diagnostic \|ŝ − 1\| ≤ 0.07 (a larger value usually means a unit error); every chord residual ≤ 2σ_j, none above 3σ_j | flag |
+| C4 | free-scale diagnostic \|ŝ − 1\| ≤ 0.07 (a larger value usually means a unit error); every chord residual ≤ 2σ_j | flag |
 | C5 | asymmetry A of the final face ≤ 0.29 mm (rigid alignment with the mirror) | flag |
 | C6 | the solver converged (iteration count reported) | flag |
 
