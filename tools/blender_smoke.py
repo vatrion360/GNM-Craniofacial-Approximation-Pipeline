@@ -1,6 +1,6 @@
 """Run in Blender 4.2+: blender --background --factory-startup --python-exit-code 1 --python tools/blender_smoke.py.
 
-Tests the actual ZIP namespace, registration, tissue updates, v3 export and
+Tests the actual ZIP namespace, registration, tissue updates, v4 export and
 cleanup. Set GNM_MODEL_PATH to also exercise model loading and marker export.
 Set GNM_EXTERNAL_PYTHON to test the external fitting/import/cancellation path.
 This is an engineering smoke check, not a visual/anatomical validation.
@@ -18,8 +18,8 @@ import bpy
 
 root = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(root / 'tools'))
-from blender_hardening_checks import run_source_checks, run_map_checks, run_icp_score_check
-from blender_fragment_checks import run_fragment_checks, run_lambda_checks
+from blender_hardening_checks import run_source_checks, run_map_checks
+from blender_fragment_checks import run_fragment_checks, run_duplicate_checks
 from blender_normal_checks import run_normal_checks
 from blender_craniometry_checks import run_craniometry_checks
 from blender_extended_reference_checks import run_extended_reference_checks
@@ -49,6 +49,7 @@ from blender_uncertainty_checks import run_uncertainty_checks
 from blender_direction_checks import run_direction_checks
 from blender_postfit_checks import run_postfit_checks
 from blender_catalog_checks import run_catalog_checks
+from blender_solver_checks import run_solver_checks
 
 from build_addon import default_archive
 
@@ -150,10 +151,8 @@ with tempfile.TemporaryDirectory() as directory:
             model = addon._load_gnm_model(scene.gnm_live.npz_path)
             assert model.vertex_count == 17821
             addon._ensure_cranio(scene.gnm_live.npz_path)
-            dense_ids, dense_offsets, _, _ = addon._build_dense_set(model, True)
-            assert len(dense_ids) and (dense_offsets == addon._MARKER_DATA.SCALP_OFFSET_MM).all()
             run_map_checks(addon, scene, model, directory)
-            run_icp_score_check(addon)
+            run_solver_checks(addon, directory)
             item.gnm_vertex_override = 12310
             path = Path(directory) / 'test.csv'
             addon._export_markers(scene, str(path))
@@ -209,10 +208,14 @@ with tempfile.TemporaryDirectory() as directory:
                     adapter.set_entered_depth(marker, synthetic_depth)
                 bpy.context.view_layer.update()
                 scene.gnm_settings.mandible_aligned = True
-                run_lambda_checks(addon, scene, model)
+                run_duplicate_checks(addon, scene, model)
                 assert bpy.ops.gnm.load_live_model() == {'FINISHED'}
+                # No sigma is assumed: every marker is skipped until the case declares one.
                 result = addon._compute_fit(addon._build_snapshot(scene))
-                assert result['rms'] < .001 and result['solver']['converged']
+                assert result['status'] == 'error' and len(result['skipped']) == 80
+                assert bpy.ops.gnm.declare_sigma(sigma_n_mm=1., sigma_t_mm=1.) == {'FINISHED'}
+                result = addon._compute_fit(addon._build_snapshot(scene))
+                assert result['rms'] < .001 and result['solver']['converged'] and not result['skipped']
                 addon._start_live(scene)
                 addon._live_timer_tick()
                 assert scene.gnm_live.n_fitted == 80 and scene.gnm_live.rms_mm < .001
@@ -225,8 +228,9 @@ with tempfile.TemporaryDirectory() as directory:
                 assert not addon._LIVE.last_c[170:].any()
                 fitted = scene.objects[addon._case_name(addon.GNM_MESH_NAME)]
                 stamp = json.loads(fitted['gnm_fit_state'])
-                assert stamp['diagnostics']['identity_fit']['active_components'] == 170
-                assert stamp['diagnostics']['identity_fit']['inactive_policy'] == 'zero'
+                assert stamp['diagnostics']['identity_subspace'] == 'head'
+                assert stamp['diagnostics']['method'] == 'gnm-joint-1'
+                assert not any(stamp['identity_coefficients'][170:])
                 print('BLENDER_HEAD_ONLY_LIVE_PASS')
                 addon._stop_live()
                 addon._LIVE.geometry_epoch += 1
@@ -267,13 +271,14 @@ with tempfile.TemporaryDirectory() as directory:
                 assert 'QC:' in settings.offline_status and 'bone clearance not assessed' in settings.offline_status
                 report = json.loads((folder / 'face_report.json').read_text(encoding='utf-8'))
                 assert report['config']['identity_subspace'] == 'head'
-                assert report['solver']['identity_fit']['active_components'] == 170
                 assert not any(report['identity_coefficients'][170:])
                 assert report['marker_metadata']['requested_identity_subspace'] == 'head'
                 print('BLENDER_HEAD_ONLY_EXTERNAL_PASS')
                 assert report['metrics']['final_fit']['rmse_mm'] < .01
                 assert len(report['landmarks']) == 79
-                assert abs(report['lambda'] - 48 / 79) < 1e-8
+                # The fixed prior multiplier replaces lambda; the CSV v4 carries the declared sigma.
+                assert report['lambda'] == 1. and report['config']['prior_strength'] == 1.
+                assert report['solver']['revision'] == 'gnm-joint-1'
                 assert not report['marker_metadata']['marker_records']['Vertex']['use_for_fit']
                 imported = [obj for obj in scene.objects if obj.get('gnm_report') == str(folder / 'face_report.json')]
                 assert len(imported) == 1 and len(imported[0].data.vertices) == model.vertex_count

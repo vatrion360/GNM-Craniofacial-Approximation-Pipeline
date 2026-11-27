@@ -95,12 +95,6 @@ def offline(layout, context):
     box.label(text="Windows: .venv / Scripts / python.exe")
     box.prop(settings, "case_directory")
     box.prop(settings, 'offline_dense')
-    box.prop(settings, 'local_correction')
-    box.prop(settings, 'offline_depth_weighting')
-    if settings.offline_depth_weighting:
-        box.prop(settings, 'tissue_table', text='SD reference')
-        if settings.tissue_table == 'FILE':
-            box.prop(settings, 'tissue_table_path')
     box.prop(settings, 'profile_enabled')
     if settings.profile_enabled:
         box.prop(settings, 'profile_path')
@@ -108,8 +102,7 @@ def offline(layout, context):
     box.prop(settings, 'case_id')
     box.prop(settings, 'observer_id')
     box.prop(settings, 'protocol_id')
-    box.label(text='Lambda: conditional LOO' if scene.gnm_live.loo_auto
-                   else 'Lambda: adaptive from included markers')
+    box.label(text=f'Unified solver, prior strength {scene.gnm_live.prior_strength:g}; sigma from the CSV v4')
     box.operator("gnm.run_offline", icon="PLAY")
     box.prop(scene.gnm_live, 'prior_justification')
     box.operator('gnm.run_offline', text='Compare Neutral / Selected Prior', icon='MOD_DATA_TRANSFER').prior_compare = True
@@ -138,7 +131,7 @@ def bones(layout, context):
 
 
 def _draw_live_section(layout, context):
-    """Statistical preview and optional dense alignment, in step 7."""
+    """Statistical preview on the unified solver, in step 7."""
     scene = context.scene
     st = scene.gnm_live
     box = layout.column()
@@ -151,23 +144,19 @@ def _draw_live_section(layout, context):
     row.prop(st, "show_ghosts", text="",
              icon="HIDE_OFF" if st.show_ghosts else "HIDE_ON")
 
-    # Preview regularisation heuristic; see docs/SCIENCE.md.
+    # The same settings as the offline CLI: --identity-subspace and --prior-strength.
     box.prop(st, "identity_subspace")
-    box.prop(st, "lambda_base", slider=True)
-    box.prop(st, "loo_auto")
-    row = box.row(align=True)
-    row.prop(st, 'lambda_min')
-    row.prop(st, 'lambda_max')
+    box.prop(st, "prior_strength")
     try:
         used = sum(1 for _ in adapter.addon._included_fit_markers(scene))
-        value = adapter.addon._adaptive_lambda(used, st.lambda_base, st.lambda_min, st.lambda_max)
-        box.label(text=f"Included: {used}; conditional LOO tuning" if st.loo_auto
-                       else f"Included: {used}; adaptive lambda = {value:.4g}")
+        box.label(text=f"Included: {used}; markers without sigma are skipped")
     except ValueError as exc:
         box.label(text=str(exc)[:80], icon='ERROR')
 
     if st.status_text:
         box.label(text=st.status_text[:170])
+    for line in textwrap.wrap(st.fit_notes, width=60):
+        box.label(text=line)
     box.prop(st, 'settle_delay')
     box.label(text=(
         f"Fit: {st.n_fitted}/{len(scene.gnm_markers)} markers  |  "
@@ -187,23 +176,11 @@ def _draw_live_section(layout, context):
 
     db = box.box()
     db.label(text=st.skull_status)
-    db.operator("gnm.icp_deform", icon="SNAP_FACE",
-                text="Align & Deform from Skull (ICP)")
-    rowd2 = db.row(align=True)
-    rowd2.prop(st, "dense_enabled")
-    rowd2.prop(st, "dense_scalp_only")
-    rowd3 = db.row(align=True)
-    rowd3.prop(st, "dense_strength")
-    rowd3.prop(st, "dense_nose_weight")
-    if st.dense_status:
-        db.label(text=st.dense_status[:170])
     if st.gerasimov_status:
         db.label(text=st.gerasimov_status[:170])
     sub = box.box()
     sub.label(text="Advanced:")
     sub.prop(st, "update_hz")
-    sub.prop(st, "dense_max_rows")
-    sub.prop(st, "clip_sigma")
     sub.prop(st, "prior_dir")
 
 

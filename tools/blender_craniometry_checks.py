@@ -58,12 +58,16 @@ def run_craniometry_checks(addon, directory):
             scene.gnm_live.npz_path = os.environ['GNM_MODEL_PATH']
             binding = next(b for b in scene.gnm_cranial_bindings if b.measurement == 'eu-eu')
             binding.marker_a, binding.marker_b = 'Cranio_eu_R', 'Cranio_eu_L'
-            binding.method = 'Synthetic paired skin-marker control'
+            binding.method = 'Synthetic documented skin-distance prediction'
+            # The skin-marker distance would count the markers twice: chords use a reviewed prediction.
+            binding.target_mode, binding.target_mm = 'reviewed_prediction', 130.
             binding.mapping_reviewed, binding.enabled = True, True
-            scene.gnm_craniometry.weight = .5
             before = addon._fingerprint(scene)
             snap = addon._build_snapshot(scene)
-            assert len(snap['measurement_controls']) == 1 and snap['measurement_weight'] == .5
+            assert snap['chords'] == [] and snap['chords_skipped'] == [('eu-eu', core.CHORD_SIGMA_SKIP)]
+            binding.sigma_mm = 2.
+            chord, = addon._build_snapshot(scene)['chords']
+            assert (chord.name, chord.vertices, chord.target_mm, chord.sigma_mm) == ('eu-eu', (0, 1), 130., 2.)
             for code, x in [('ba', 4.), ('b', 24.)]:
                 module.place_reference(bpy.context, points[code], Vector((x, 0, 0)), obj)
                 scene.gnm_craniometry.active_point = scene.gnm_cranial_points.find(code)
@@ -72,24 +76,25 @@ def run_craniometry_checks(addon, directory):
             assert bpy.ops.gnm.craniometry(action='ADD_DISTANCE') == {'FINISHED'}
             independent = scene.gnm_donor_distances[0]
             independent.vertex_a, independent.vertex_b = 2, 3
-            independent.offset_mm = 1.5
-            independent.enabled, independent.statistical = False, True
+            independent.offset_mm, independent.sigma_mm = 1.5, 1.
             assert len(scene.gnm_markers) == 2
-            assert addon._build_snapshot(scene)['measurement_controls'][-1]['target_mm'] == 21.5
+            assert addon._build_snapshot(scene)['chords'][-1].target_mm == 21.5
             binding.sigma_mm = 3.
             assert addon._fingerprint(scene) != before
             path = Path(directory)/'cranial-markers.csv'
             addon._export_markers(scene, str(path))
             targets, _, meta = addon._core_module('io_csv').read_marker_csv(path, {}, {})
-            controls, _ = core.resolve_controls(meta['craniometry'], [t.label for t in targets],
+            assert meta['fit_settings']['craniometry_sha256'] == core.document_sha256(meta['craniometry'])
+            chords, skipped = core.resolve_chords(meta['craniometry'], [t.label for t in targets],
                 [t.vertex for t in targets], [t.xyz for t in targets], meta['marker_records'],
                 meta['bone_positions_mm'], meta['model_sha256'])
-            assert controls == addon._build_snapshot(scene)['measurement_controls']
-            # An excluded endpoint must remove only its dependent control.
+            snap = addon._build_snapshot(scene)
+            assert chords == snap['chords'] and skipped == snap['chords_skipped'] == []
+            # An excluded endpoint must remove only its dependent chord.
             scene.gnm_markers[1].use_for_fit = False
             snap = addon._build_snapshot(scene)
-            assert [row['target_mode'] for row in snap['measurement_controls']] == ['donor_vertices']
-            assert len(snap['skipped_measurement_controls']) == 1
+            assert [chord.name for chord in snap['chords']] == ['ba – b']
+            assert snap['chords_skipped'] == [('eu-eu', 'skin endpoint not included in fit')]
             scene.gnm_markers[1].use_for_fit = True
             # Neither a reconstructed endpoint nor stale source geometry is accepted as observed.
             scene.gnm_markers[1].bone_status = 'reconstructed'
@@ -166,7 +171,7 @@ def run_craniometry_checks(addon, directory):
         assert module._draw_handle is not None
         addon._gnm_live_on_load_post(None)
         assert module._draw_handle is None
-        print('BLENDER_CRANIOMETRY_PASS: 22 points, 14 chords, controls, units, missing/inferred/stale, CSV parity')
+        print('BLENDER_CRANIOMETRY_PASS: 22 points, 14 chords, fit chords, units, missing/inferred/stale, CSV parity')
     finally:
         addon._stop_live()
         module.clear_segment()

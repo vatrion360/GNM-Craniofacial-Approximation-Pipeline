@@ -1,8 +1,9 @@
 """Optional reproducible headless benchmark, not a timing gate or a CT study.
 
-GNM_MODEL_PATH is required. GNM_BENCHMARK_REPO optionally selects a baseline
-checkout; GNM_BENCHMARK_OUTPUT optionally writes the JSON report. Run with
-Blender --background --factory-startup --python-exit-code 1 --python <this file>.
+GNM_MODEL_PATH selects the model (default models/gnm_head.npz). GNM_BENCHMARK_REPO
+optionally selects a baseline checkout; GNM_BENCHMARK_OUTPUT optionally writes the
+JSON report. Run with Blender --background --factory-startup --python <this file>;
+the script exits with code 1 on failure.
 """
 import importlib
 import json
@@ -11,11 +12,13 @@ from pathlib import Path
 import platform
 import sys
 import time
+import traceback
 import bpy
 import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from blender_performance_checks import HeadlessLayout
 
+os.environ.setdefault('GNM_MODEL_PATH', str(Path(__file__).resolve().parents[1]/'models'/'gnm_head.npz'))
 root = Path(os.environ.get('GNM_BENCHMARK_REPO', Path(__file__).resolve().parents[1]))
 sys.path.insert(0, str(root))
 addon = importlib.import_module('addon_v13')
@@ -36,6 +39,7 @@ try:
     for marker in scene.gnm_markers:
         if hasattr(adapter, 'set_entered_depth'):
             adapter.set_entered_depth(marker, 5.)  # no default depths since the unified catalog
+        marker.wf_sigma_n = marker.wf_sigma_t = 2.  # declared sigma; the noise below is 1 mm per axis
         target = shape[addon._resolve_vertex(marker)]+rng.normal(0, 1, 3)
         for attr, xyz in [('bone_empty', target-[0, 0, marker.tissue_depth_mm]), ('target_empty', target)]:
             obj = bpy.data.objects.new(marker.label+attr, None)
@@ -61,7 +65,6 @@ try:
     scene.collection.objects.link(obj)
     addon._register_bone_source(scene, obj).anatomy = 'CRANIUM'
     addon._core_module('blender_craniometry').initialize(scene)
-    scene.gnm_craniometry.weight = .5
     bpy.context.view_layer.update()
     addon._LIVE.scene_name = scene.name
     counts = dict(source_manifests=0, model_file_hashes=0)
@@ -78,7 +81,7 @@ try:
     report = dict(addon_version=list(addon.bl_info['version']), blender=bpy.app.version_string,
         numpy=np.__version__, platform=platform.platform(), model_sha256=addon._LIVE.model_hash,
         fixture=dict(seed=43, skin_markers=len(scene.gnm_markers), cranial_references=22, source_triangles=len(triangles),
-                     skin_distance_strength=.5, enabled_distance_bindings=0, dense=False),
+                     sigma_n_mm=2., sigma_t_mm=2., enabled_chord_rows=0),
         load_seconds=load_seconds, stages={})
     for name, operation in [('panel_draw', lambda: addon._draw_live_section(HeadlessLayout(), bpy.context)),
                             ('refit_request', lambda: addon._request_refit(scene))]:
@@ -90,16 +93,18 @@ try:
         report['stages'][name] = dict(repeats=20, median_ms=float(np.median(times)*1000), **counts)
     addon._LIVE.enabled = False
     snap = addon._build_snapshot(scene)
-    for loo in (False, True):
-        addon._LIVE.cfg['loo_auto'] = loo
-        start = time.perf_counter(); result = addon._compute_fit(snap)
-        report['stages']['fit_loo' if loo else 'fit_adaptive'] = dict(seconds=time.perf_counter()-start,
-            rms_mm=result['rms'], lam=result['lam'], iterations=result['solver']['iterations'],
-            coefficients=result['c'].tolist(), scale=result['scale'], rotation=result['rot'].tolist(),
-            translation=result['trans'].tolist())
+    start = time.perf_counter(); result = addon._compute_fit(snap)
+    assert result['status'] == 'ok', result.get('error')
+    report['stages']['fit'] = dict(seconds=time.perf_counter()-start, rms_mm=result['rms'],
+        converged=result['converged'], iterations=result['iterations'], flagged=result['flagged'],
+        skipped=len(result['skipped']), coefficients=result['c'].tolist(), rotation=result['rot'].tolist(),
+        translation=result['trans'].tolist(), settings=dict(addon._LIVE.cfg))
     output = json.dumps(report, indent=2)
     if os.environ.get('GNM_BENCHMARK_OUTPUT'):
         Path(os.environ['GNM_BENCHMARK_OUTPUT']).write_text(output+'\n', encoding='utf-8')
     print(output)
+except Exception:
+    traceback.print_exc()
+    sys.exit(1)
 finally:
     addon.unregister()

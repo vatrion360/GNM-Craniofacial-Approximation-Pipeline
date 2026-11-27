@@ -102,7 +102,7 @@ def run_queue_checks(addon):
             def exported(path):
                 addon._export_markers(case, str(path))
                 with path.open(encoding='utf8', newline='') as f:
-                    assert f.readline().strip() == '# gnm-marker-csv v3'
+                    assert f.readline().strip() == addon._core_module('io_csv').V4_MAGIC
                     meta = json.loads(f.readline()[1:])
                     return list(csv.DictReader(f)), meta
             with tempfile.TemporaryDirectory() as tmp:

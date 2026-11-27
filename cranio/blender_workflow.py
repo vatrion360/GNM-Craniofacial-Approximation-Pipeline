@@ -435,7 +435,7 @@ class GNM_OT_workflow_values(Operator):
 
 
 def import_bone_points(context, path):
-    """Recreate bone placements from a v3 marker CSV; every depth in the file is kept.
+    """Recreate bone placements from a v3 or v4 marker CSV; every depth in the file is kept.
 
     Bone points come from the placed rows and from `unused_bones_mm` (placed without
     depth). A placed row's depth follows B1 (spec 5.4c): it is entered when its source
@@ -455,8 +455,8 @@ def import_bone_points(context, path):
     if not addon._is_mm_scene(scene):
         raise ValueError('Expected metric scene scale 0.001: 1 Blender coordinate = 1 mm')
     _, _, meta = read_marker_csv(path, {}, {})
-    if meta['version'] != 3:
-        raise ValueError('Bone points need a v3 marker CSV')
+    if meta['version'] not in (3, 4):
+        raise ValueError('Bone points need a v3 or v4 marker CSV')
     unused = meta.get('unused_bones_mm') or {}
     if not isinstance(unused, dict):
         raise ValueError('unused_bones_mm must map marker labels to [x, y, z]')

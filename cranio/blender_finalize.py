@@ -113,29 +113,17 @@ def create(context, addon):
     sources = addon._source_manifest(scene, context.evaluated_depsgraph_get())
     markers = _markers(scene, addon, sources)
     snap = addon._build_snapshot(scene)
-    settings = {k: getattr(st, k) for k in ('identity_subspace','loo_auto','lambda_base','lambda_min',
-                'lambda_max','clip_sigma','dense_strength','dense_nose_weight','dense_max_rows','prior_weight')}
-    dense = None
-    if snap['dense']:
-        used = [row for row in sources if row['use_dense']]
-        if not used or used != live.skull['sources'] or not all(row['normals_reviewed'] for row in used):
-            raise ValueError('Dense source geometry or review changed; prepare registered bones again')
-        if not scene.gnm_settings.mandible_aligned and any(row['anatomy'] in ('MANDIBLE','MIXED') for row in used):
-            raise ValueError('Review mandibular articulation before dense finalization')
-        dense = addon._live_dense_config(max_rows=st.dense_max_rows)
-        dense.update(weight_ratio=.5*st.dense_strength, nose_weight=st.dense_nose_weight)
-    prior = None
-    if st.prior_sex != 'NONE' and st.prior_ethnicity != 'NONE':
-        path = Path(bpy.path.abspath(st.prior_dir))/f'prior_{st.prior_sex}_{st.prior_ethnicity}.npz'
-        prior = load_prior(path, model.identity_dim)
-    vertices, record = finalize.finalize_snapshot(model, snap, settings, dense=dense, prior=prior)
+    # The live preview's solver settings: identity_subspace, prior_strength and prior_weight.
+    settings = addon._fit_settings(st)
+    prior_path = addon._prior_path(scene)
+    prior = None if prior_path is None else load_prior(Path(prior_path), model.identity_dim)
+    vertices, record = finalize.finalize_snapshot(model, snap, settings, prior=prior)
     record.update(case_id=scene.gnm_settings.case_id, model_sha256=live.model_hash, map_sha256=map_hash,
         prior_sha256=prior['sha256'] if prior else None, source_object=source.name,
         blender_version=bpy.app.version_string, addon_version=list(addon.bl_info['version']),
         markers=markers, bone_sources=sources, mandible_aligned=bool(scene.gnm_settings.mandible_aligned),
         mandible_pose=addon._core_module('blender_articulation').snapshot(scene),
-        dense_enabled=bool(snap['dense']), dense_scalp_only=bool(st.dense_scalp_only),
-        bone_sampling_seed=live.skull['seed'] if dense is not None else None)
+        chords_skipped=[list(row) for row in snap['chords_skipped']])
     record.update(addon._core_module('blender_surface_origin').metadata(scene,sources))
     record.update(addon._core_module('blender_scenarios').metadata(scene))
     return _publish(context, source, vertices, record), record

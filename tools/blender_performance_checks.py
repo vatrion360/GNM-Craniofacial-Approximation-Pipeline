@@ -63,7 +63,6 @@ def run_performance_checks(addon):
         for marker in scene.gnm_markers:
             # Bone and target coincide: an entered 0.0 mm depth puts each marker in the fit.
             addon._core_module('blender_workflow').set_entered_depth(marker, 0.)
-        scene.gnm_craniometry.weight = .5
         def forbidden(*args, **kwargs):
             raise AssertionError('Draw/drag callback accessed geometry or a model file')
         addon._build_snapshot = forbidden
@@ -72,7 +71,8 @@ def run_performance_checks(addon):
             addon._LIVE.enabled = enabled
             layout = HeadlessLayout()
             addon._draw_live_section(layout, bpy.context)
-            assert 'Included: 4; adaptive lambda = 12' in layout.labels
+            assert 'Included: 4; markers without sigma are skipped' in layout.labels, layout.labels
+            assert not any('lambda' in text.lower() for text in layout.labels)
         # Endpoint review must expose the existing RNA fields and actual blockers
         # for both markers, without a source read or automatic case-data review.
         binding = scene.gnm_cranial_bindings['eu-eu']
@@ -100,6 +100,9 @@ def run_performance_checks(addon):
         addon._LIVE.model = SimpleNamespace()
         addon._LIVE.model_hash = 'a'*64
         addon._LIVE.scene_name = scene.name
+        # An enabled donor distance makes every snapshot build the craniometry document.
+        distance = scene.gnm_donor_distances.add()
+        distance.point_a, distance.point_b = 'eu_R', 'eu_L'
         scene.gnm_live.settle_delay = 2.
         for i in range(50):
             scene.gnm_markers[0].target_empty.location.x = float(i)
@@ -114,18 +117,19 @@ def run_performance_checks(addon):
             return original_snapshot(current)
         def fit(snap):
             fits.append(snap)
-            return dict(status='min3', n=0)
+            return dict(status='error', error='Synthetic solver refusal', skipped=[])
         addon._build_snapshot, addon._compute_fit = snapshot, fit
         addon._LIVE.refit_requested_at -= 3.
         addon._live_timer_tick()
         assert len(calls) == len(fits) == 1
         assert fits[0]['targets'][0, 0] == 49.
+        assert 'Synthetic solver refusal' in scene.gnm_live.status_text
         addon._live_timer_tick()
         assert len(calls) == 1  # no perpetual refit on timer ticks
         # The loaded model hash must be used; the forbidden disk hash remains.
-        assert fits[0]['measurement_weight'] == .5
-        # Bone-only annotations with disabled skin controls cannot queue a fit.
-        scene.gnm_craniometry.weight = 0.
+        assert fits[0]['chords'] == [] and [name for name, _ in fits[0]['chords_skipped']] == ['eu_R – eu_L']
+        # Bone-only annotations without an enabled chord row cannot queue a fit.
+        distance.enabled = False
         addon._LIVE.refit_requested_at = None
         before = addon._fingerprint(scene)
         point = scene.gnm_cranial_points[0]
@@ -133,11 +137,11 @@ def run_performance_checks(addon):
         point.bone_status = 'observed'
         assert addon._fingerprint(scene) == before
         assert addon._LIVE.refit_requested_at is None
-        # Re-enabling and disabling controls must each request a new fit.
-        scene.gnm_craniometry.weight = .5
+        # Re-enabling and disabling a chord row must each request a new fit.
+        distance.enabled = True
         assert addon._LIVE.refit_requested_at is not None
         addon._LIVE.refit_requested_at = None
-        scene.gnm_craniometry.weight = 0.
+        distance.enabled = False
         assert addon._LIVE.refit_requested_at is not None
         # A validation error is reported after settling and never reaches fit.
         def invalid(current):
@@ -151,7 +155,7 @@ def run_performance_checks(addon):
         addon._stop_live()
         assert addon._LIVE.refit_requested_at is None
         np.testing.assert_equal(len(fits), 1)
-        print('BLENDER_PREVIEW_RESPONSIVENESS_PASS: redraw, debounce, latest edit, disabled controls, hash, stop')
+        print('BLENDER_PREVIEW_RESPONSIVENESS_PASS: redraw, debounce, latest edit, disabled chord rows, hash, stop')
     finally:
         addon._build_snapshot, addon._compute_fit = original_snapshot, original_compute
         addon._core_module('validation').sha256_file = original_hash

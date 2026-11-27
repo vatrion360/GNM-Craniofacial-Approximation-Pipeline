@@ -8,8 +8,10 @@ process polled by a timer. No background Python thread calls Blender APIs.
 No tissue depth is built in: only depths the user enters reach the fit. Built-in
 weights and skin-vertex correspondences are inherited research heuristics, not a
 validated anatomical standard. Review tissue sources, target
-directions and landmark definitions before casework. Export v3 preserves bone
-positions, skin targets, manual vertex overrides and model provenance.
+directions and landmark definitions before casework. Export v4 preserves bone
+positions, skin targets, per-marker sigma, constraint and surface normal, manual
+vertex overrides and model provenance. Preview, finalization and the offline CLI
+fit through the same unified statistical solver (cranio.solver).
 """
 
 import csv
@@ -329,11 +331,14 @@ class GNMSettings(PropertyGroup):
         description='Optional age_at_death_estimate case document; read on Apply/export only, no ageing or automatic table selection')
     observer_id: StringProperty(name='Observer ID')
     protocol_id: StringProperty(name='Protocol / revision')
-    offline_dense: BoolProperty(name='Include registered bones offline', default=False)
-    local_correction: BoolProperty(name='Local correction offline', default=False)
-    offline_depth_weighting: BoolProperty(name='Weight offline fit by tissue SD', default=False,
-        description='Scale fit weights using standard deviations from the selected tissue table. '
-                    'Missing SD retains the base weight. Marker targets stay at their current positions')
+    offline_dense: BoolProperty(name='Include registered bones offline', default=False,
+        description='Send the registered bones to the offline fit for the marker-skull distance check '
+                    'and skin-bone QC; they add no rows to the fit')
+    # Retired with the unified solver (TPS correction, SD depth weighting): kept registered
+    # so older scenes open, hidden from the UI and never read.
+    local_correction: BoolProperty(name='Local correction offline (retired)', default=False, options={'HIDDEN'})
+    offline_depth_weighting: BoolProperty(name='Weight offline fit by tissue SD (retired)', default=False,
+                                          options={'HIDDEN'})
     profile_enabled: BoolProperty(name='Reviewed sagittal profile offline', default=False,
         description='Fixed-pose refinement from an explicit reviewed JSON manifest; no live preview change')
     profile_path: StringProperty(name='Profile JSON', subtype='FILE_PATH', default='')
@@ -448,7 +453,8 @@ class GNMMarkerItem(PropertyGroup):
     # automatic 5.0 mm default, although a source was typed. Unconfirmed until confirmed (B1).
     legacy_default_depth: BoolProperty(options={'HIDDEN'})
     use_for_fit: BoolProperty(name="Include in fit", default=True, update=_marker_fit_changed)
-    fit_weight: FloatProperty(name="Weight (0 = preset)", default=0.0, min=0.0, max=1.0, update=_marker_fit_changed)
+    fit_weight: FloatProperty(name="Fit weight (0 = 1)", default=0.0, min=0.0, max=1.0, update=_marker_fit_changed,
+        description="Explicit multiplier of this marker's precision; 0 leaves it at 1. Uncertainty belongs in sigma")
     mapping_receipt: StringProperty(options={'HIDDEN'})
     mapping_reviewed: BoolProperty(name="Skin correspondence reviewed", get=_mapping_reviewed,
                                    set=_set_mapping_review, update=_marker_fit_changed)
@@ -955,7 +961,7 @@ class GNM_OT_recenter_on_plane(Operator):
         context.view_layer.update()
         placement.translate_receipts(scene, source_evidence, transforms, offset, normal_key, reviewed)
         _source_changed(None, context)
-        _LIVE.skull, _LIVE.dense_set = None, None
+        _LIVE.skull = None
         scene.workflow.diagnostic = ''
 
         self.report({"INFO"},
@@ -1559,16 +1565,16 @@ class GNM_OT_export_csv(Operator):
 #
 # 4. EXECUTION. Preview snapshots and numerical fits run serially on the
 #    main-thread timer. Heavy previews can pause Blender; final fitting uses
-#    the external process below. The numerical preview is not identical to
-#    the offline pipeline when different options or regularisation are used.
+#    the external process below. Preview, finalization and the CLI call the
+#    same solver (cranio.solver.solve) with the same observations and chords.
 #
 # 5. CORRESPONDENCE. Manual vertex selection takes precedence over an
 #    explicitly selected reviewed map, then the catalogue vertex. These
 #    skin-vertex candidates require independent anatomical review.
 #
-# 6. PRIORS. Preview lambda schedules and optional demographic priors are
-#    inherited heuristics. Conditional fixed-pose LOO tunes regularisation;
-#    it does not measure independent predictive accuracy. See docs/SCIENCE.md.
+# 6. PRIORS. The identity prior has one fixed multiplier (prior_strength,
+#    default 1); an optional demographic prior is an inherited heuristic.
+#    Each marker brings its own declared sigma; none is assumed.
 # -----------------------------------------------------------------------
 
 GNM_LIVE_COLLECTION = "GNM_Live"
@@ -1610,22 +1616,12 @@ class _LiveState:
         self.result = None         # ultimul rezultat de fit gata de aplicat
         self.result_lock = threading.Lock()
         self.fingerprints = {}     # nume_scena -> fingerprint markeri
-        self.cfg = {"lambda_base": 1.0, "lambda_min": 0.3,
-                    "identity_subspace": "all",
-                    "lambda_max": 1000.0, "max_iter": 30,
-                    "loo_auto": False, "prior_weight": 1.0,
-                    # V13.3: forta/geometria constrangerilor dense + clip.
-                    "dense_strength": 1.0, "dense_nose_weight": 0.7,
-                    "dense_max_rows": 1500, "clip_sigma": 3.0}
+        # The solver settings of cranio.preview.fit_preview, mirrored by the timer.
+        self.cfg = {"identity_subspace": "all", "prior_strength": 1.0, "prior_weight": 1.0}
         self.last_c = None         # ultimii coeficienti (pt. picking)
         self.prior = None          # {"mean","scale"} npz demografic (sau None)
-        self.loo_cache = {"key": None, "lam": None}
-        # V13.2: aliniere ICP + constrangeri dense din craniu
-        self.skull = None          # {"points","normals","tree","source","flipped"}
-        self.dense_full = None     # (dense_idx, offsets, max_dists) scalp+fata
-        self.dense_scalp = None    # idem, doar scalp
-        self.dense_set = None      # cel activ (comutat de toggle-ul doar-scalp)
-        self.flip = None           # auto-detect orientare fete GNM (la 1-a corespondenta)
+        # Sampled registered bone surface: Gerasimov profile points only.
+        self.skull = None          # {"points","normals","tree","seed","sources"}
 
 
 _LIVE = _LiveState()
@@ -1644,19 +1640,14 @@ def _repo_root_from_npz(npz_path):
 
 def _ensure_cranio(npz_path):
     try:
-        optimize = _core_module("optimize")
+        _core_module("solver")
+        _core_module("preview")
         geometry = _core_module("geometry")
-        landmarks = _core_module("landmarks")
         backend = _core_module("backend")
         _CRANIO.update({
-            "fit_identity": optimize.fit_identity, "LossConfig": optimize.LossConfig,
-            "weighted_umeyama": optimize.weighted_umeyama,
-            "CONFIDENCE_WEIGHTS": landmarks.CONFIDENCE_WEIGHTS,
-            "DEFAULT_CONFIDENCE": landmarks.DEFAULT_CONFIDENCE,
             "LABEL_TO_VERTEX": backend.GNMBackend().landmark_vertex_map,
+            "gerasimov_pronasale": geometry.gerasimov_pronasale,
         })
-        for key in ("build_scalp_mask", "build_face_dense_regions", "compute_vertex_normals", "gerasimov_pronasale"):
-            _CRANIO[key] = getattr(geometry, key)
         return True, ""
     except ImportError as exc:
         return False, f"Install the complete gnm_cranio ZIP: {exc}"
@@ -1727,11 +1718,13 @@ def _gnm_live_row_status(item):
 
 
 def _weight_of(label, item=None):
-    """Ponderea de incredere a landmarkului (aceeasi ca in pipeline-ul
-    offline: cranio.landmarks.CONFIDENCE_WEIGHTS)."""
+    """The explicit fit multiplier w: the marker's own fit_weight when set (> 0), otherwise 1.
+
+    Catalog confidence weights never reach the fit; uncertainty comes from the marker's sigma.
+    """
     if item is not None and item.fit_weight > 0:
         return float(item.fit_weight)
-    return float(_MARKER_DATA.CONFIDENCE_WEIGHTS.get(_CATALOG.canonical_label(label), _MARKER_DATA.DEFAULT_CONFIDENCE))
+    return 1.0
 
 
 # -----------------------------------------------------------------------
@@ -1972,230 +1965,18 @@ def _ray_cast_skull(scene, depsgraph, origin, direction, max_hops=32, return_obj
 
 
 # -----------------------------------------------------------------------
-# SECTIUNEA V13.2 - ALINIERE ICP + DEFORMARE GENERALA DIN CRANIU
+# Registered bone samples (Gerasimov profile points)
 # -----------------------------------------------------------------------
-# Ipoteza 9 (documentata, ca si celelalte, in antetul fisierului):
-#   * ICP multi-start presupune craniul aproximativ vertical (Z-up) dupa
-#     importul V12; ipotezele sunt rotatii de yaw (0/90/180/270) aplicate
-#     peste rotatia cosmetica X+90 a template-ului. Cu >=3 markeri plasati,
-#     fitul pe markeri ofera o initializare mai buna decat multi-startul.
-#   * Marker-driven dense correspondences refresh inside the shared solver.
-#     Markerless ICP uses explicit outer pseudo-observation updates.
-#   * mathutils KDTree queries and previews run on Blender's main thread.
-#   * Deformarea generala trece prin beta (spatiul GNM + clip +-3 sigma +
-#     prior optional). Remaining in this parameterisation does not guarantee
-#     anatomical validity or skull containment.
-#
-# V13.3 (calitate fitting: acoperire + nas):
-#   * Randurile dense NU mai sunt down-ponderate Huber (huber_rows=
-#     n_markeri in fit_identity): punctele cele mai departate de os -
-#     exact cele care trebuie trase cel mai tare - isi pastreaza ponderea
-#     (paritate cu offline, unde dense intra cu pondere fixa).
-#   * Jobul ICP+deformare ruleaza cu schedule de respingere 2.0 -> 1.0:
-#     zonele departate nu mai sunt respinse definitiv la inceput.
-#   * Sub-esantionarea randurilor foloseste buget 50/50 fata/scalp:
-#     scalpul (~73% din vertecsi) nu mai sufoaca regiunile faciale.
-#   * Puntea nazala este constransa pe PUNTEA OSOASA (fix in
-#     cranio.geometry: vechiul patch era centrat pe pronasale) si primeste
-#     pondere reglabila (dense_nose_weight, implicit 0.7 = soft prior).
-#   * Controale noi in UI: dense_strength, dense_nose_weight,
-#     dense_max_rows, clip_sigma; diagnostice: keep-rate + distanta pe
-#     regiunea nazala si RMS pe landmark-urile nazale.
-
-# Landmark-urile nazale (V13.3): reziduurile lor sunt raportate separat
-# (RMS nazal), ca diagnostic dedicat calitatii reconstructiei nasului.
-_NASAL_LABELS = frozenset(
-    {"Nasion", "Rhinion", "Nasospinale", "Alare_Right", "Alare_Left"})
-
-
-def _nasal_rms(labels, res_m):
-    """RMS doar pe landmark-urile nazale prezente (sau None)."""
-    ids = [i for i, lb in enumerate(labels) if lb in _NASAL_LABELS]
-    if not ids:
-        return None
-    return _core_module("validation").rmse(np.asarray(res_m)[ids])
-
-
-def _build_dense_set(model, scalp_only):
-    """Setul de vertecsi GNM constransi de craniu + offseturi (mm).
-
-    Dedup cu regiunile faciale PRIMELE (offseturi mai specifice) - aceeasi
-    conventie ca in cranio.pipeline: un vertex scalp ∩ zigomatic apare o
-    singura data. Offset scalp = 5.0 mm (= --scalp-offset-mm offline).
-    Returneaza (dense_idx, offsets, max_dists, region_of), unde region_of
-    este numele regiunii dense per vertex (V13.3: ponderi per regiune,
-    buget de randuri fata/scalp si diagnostice per regiune)."""
-    vg, vgn = model.vertex_groups, model.vertex_group_names
-    scalp_idx = _CRANIO["build_scalp_mask"](model.mu, vg, vgn)
-    face_regions = ([] if scalp_only else
-                    _CRANIO["build_face_dense_regions"](model.mu, vg, vgn))
-    region_idx = [r[1] for r in face_regions] + [scalp_idx]
-    region_offs = [np.full(len(r[1]), r[2], dtype=np.float64)
-                   for r in face_regions]
-    region_offs += [np.full(len(scalp_idx), _MARKER_DATA.SCALP_OFFSET_MM, dtype=np.float64)]
-    region_names = [r[0] for r in face_regions] + ["scalp"]
-    dense_idx_all = np.concatenate(region_idx)
-    offsets_all = np.concatenate(region_offs)
-    region_of_all = np.repeat(np.array(region_names, dtype=object),
-                              [len(x) for x in region_idx])
-    dense_idx, first = np.unique(dense_idx_all, return_index=True)
-    offsets = offsets_all[first]
-    region_of = region_of_all[first]
-    # Respingere per-vertex: peste offset+12 mm e sigur o zona lipsa
-    # (craniu partial, ex. mandibula absenta) - aceeasi regula ca offline.
-    return dense_idx, offsets, offsets + 12.0, region_of
-
-
-
-def _refresh_dense_set(scalp_only):
-    """Alege setul dens activ (complet / doar-scalp), calculandu-l lenes."""
-    if _LIVE.model is None:
-        return
-    if _LIVE.dense_full is None:
-        _LIVE.dense_full = _build_dense_set(_LIVE.model, scalp_only=False)
-        _LIVE.dense_scalp = _build_dense_set(_LIVE.model, scalp_only=True)
-    _LIVE.dense_set = _LIVE.dense_scalp if scalp_only else _LIVE.dense_full
-
-
-def _signed_volume(mu, triangles):
-    """Volumul semnat al mesh-ului (pozitiv = winding spre exterior, in
-    conventia cross(v1-v0, v2-v0)). Determinist si independent de poza -
-    spre deosebire de detectia orientarii din normale (nesigura la o poza
-    initiala proasta). Masurat pe GNM v3.0: +0.0071 m^3 -> flip=False."""
-    tri = triangles.astype(np.int64)
-    v = mu.astype(np.float64)
-    v0, v1, v2 = v[tri[:, 0]], v[tri[:, 1]], v[tri[:, 2]]
-    return float(np.einsum("ij,ij->i", v0, np.cross(v1, v2)).sum() / 6.0)
-
-
-def _live_dense_config(max_rows=None, dist_scale=1., use_normal=True, min_dot=.2):
-    sk = _LIVE.skull
-    idx, offsets, limits, regions = _LIVE.dense_set
-    return dict(dense_idx=idx, offsets=offsets, max_dists=limits, regions=regions,
-        points=sk['points'], normals=sk['normals'], tree=_core_module('geometry').PointQueryAdapter(sk['tree'].find),
-        triangles=_LIVE.model.triangles, flip=_LIVE.flip, min_dot=min_dot, use_normal=use_normal,
-        distance_scale=dist_scale, weight_ratio=.5*float(_LIVE.cfg.get('dense_strength', 1.)),
-        nose_weight=float(_LIVE.cfg.get('dense_nose_weight', .7)),
-        max_rows=int(max_rows or _LIVE.cfg.get('dense_max_rows', 1500)))
-
-
-def _dense_rows(v_world, max_rows, dist_scale=1., use_normal=True, region_balance=False, min_dot=.2):
-    dense = _live_dense_config(max_rows, dist_scale, use_normal, min_dot)
-    idx, targets, keep, distance = _core_module('geometry').dense_correspondences(v_world, dense)
-    return idx, targets, int(keep.sum()), distance, dict(row_mult=dense['last_relative_weights'],
-        dists=dense['last_distances'], region_stats=dense['last_region_stats'])
-
-
-def _multi_start_icp(n_coarse=8, n_refine=20, max_rows=2000):
-    """ICP multi-start (turneu): aliniaza template-ul NEDEFORMAT pe craniu.
-
-    Ipoteze: yaw 0/90/180/270 peste rotatia cosmetica X+90; scala initiala
-    = raportul diagonalelor bbox pe seturi CONSISTENTE (tot mesh-ul, nu doar
-    regiunea densa - altfel initializarea porneste prea departe); translatia
-    = centroizi. Faza 1: n_coarse iteratii pe fiecare ipoteza, cu raza de
-    acceptare descrescatoare 4x -> 1.5x (bazin larg la inceput; testul de
-    normala activ doar la faza fina). Faza 2: rafinare n_refine iteratii la
-    raza 1x doar pe castigator (bolta e aproape sferica -> convergenta yaw
-    lenta, are nevoie de iteratii suplimentare). Scorarea: distanta medie /
-    rata de acoperire (ipotezele degenerate, cu putine corespondente bune
-    intamplator, sunt penalizate; sub 15% acoperire = esuata).
-    Returneaza (s, R, t, cost, n_keep, nume_ipoteza) sau None."""
-    model = _LIVE.model
-    sk = _LIVE.skull
-    dense_idx, _offs, _md, _ro = _LIVE.dense_set
-    mu = model.mu.astype(np.float64)
-    head_c = mu.mean(axis=0)
-    skull_c = sk["points"].mean(axis=0)
-    d_skull = sk["points"].max(axis=0) - sk["points"].min(axis=0)
-    d_head = mu.max(axis=0) - mu.min(axis=0)
-    s0 = float(np.linalg.norm(d_skull) / max(np.linalg.norm(d_head), 1e-9))
-    rx90 = np.array([[1.0, 0.0, 0.0], [0.0, 0.0, -1.0], [0.0, 1.0, 0.0]])
-    n_total = max(len(dense_idx), 1)
-
-    def _run(R0, s_start, t_start, n_iter, f_hi, f_lo):
-        s, R, t = s_start, R0, t_start
-        cost, n_keep, prev, stall = np.inf, 0, None, 0
-        for it in range(n_iter):
-            vw = s * (mu @ R.T) + t
-            f = max(f_lo, f_hi - it * ((f_hi - f_lo) / max(n_iter - 1, 1)))
-            try:
-                sidx, dt_w, nk, md, _di = _dense_rows(
-                    vw, max_rows, dist_scale=f, use_normal=(f <= 2.0))
-            except Exception:
-                break
-            if len(sidx) < 50:
-                break
-            s_prev, R_prev, t_prev = s, R, t
-            try:
-                s, R, t = _CRANIO["weighted_umeyama"](
-                    mu[sidx], dt_w, np.ones(len(sidx)))
-            except ValueError:
-                break  # reflexie ceruta - ipoteza moarta
-            cost, n_keep = md, nk
-            # Oprire pe DELTA DE TRANSFORMARE (nu pe cost: suprafata de cost
-            # e plata pe bolta aproape-sferica - unghiul mai progreseaza mult
-            # dupa ce distanta medie plafoneaza).
-            if prev is not None and f <= 1.05:
-                d_ang = np.degrees(np.arccos(min(max(
-                    (np.trace(R @ R_prev.T) - 1.0) / 2.0, -1.0), 1.0)))
-                d_t = float(np.linalg.norm(t - t_prev))
-                if d_ang < 0.1 and d_t < 0.5 and abs(s - s_prev) < 1e-4:
-                    stall += 1
-                    if stall >= 2:
-                        break
-                else:
-                    stall = 0
-            prev = (s, R, t)
-        return s, R, t, cost, n_keep
-
-    best = None
-    for k in range(4):
-        a = np.deg2rad(90.0 * k)
-        rz = np.array([[np.cos(a), -np.sin(a), 0.0],
-                       [np.sin(a), np.cos(a), 0.0], [0.0, 0.0, 1.0]])
-        R0 = rz @ rx90
-        t0 = skull_c - s0 * (R0 @ head_c)
-        s, R, t, cost, nk = _run(R0, s0, t0, n_coarse, 4.0, 1.5)
-        keep_rate = nk / n_total
-        score = cost / max(keep_rate, 1e-6)
-        if (np.isfinite(cost) and keep_rate >= 0.15
-                and (best is None or score < best[6])):
-            best = (s, R, t, float(cost), int(nk), f"yaw{90 * k}",
-                    float(score))
-    if best is None:
-        return None
-    # Faza 2: rafinare lunga pe castigator (daca nu degrada, o pastram).
-    s, R, t, cost, nk = _run(best[1], best[0], best[2], n_refine, 1.0, 1.0)
-    if nk >= 50 and cost <= best[3] * 1.5:
-        return (s, R, t, float(cost), int(nk), best[5])
-    return best[:6]
+# The dense skull constraints and the markerless ICP alignment were retired
+# with the unified statistical solver: the face is fitted to markers with a
+# declared sigma and to bone chords only. Prepared bone samples feed the
+# Gerasimov diagnostic.
 
 
 def _push_worker_result(res):
     """Scrie un rezultat intermediar pe canalul normal (latest-wins)."""
     with _LIVE.result_lock:
         _LIVE.result = res
-
-
-def _icp_deform_job(snap):
-    """Coarse pose search followed by the shared dense identity objective."""
-    best = _multi_start_icp()
-    if best is None:
-        return {'status': 'error', 'error': 'ICP failed: review orientation or place preserved markers'}
-    scale, rot, trans, cost, count, hypothesis = best
-    _LIVE.last_c = np.zeros(_LIVE.model.identity_dim)
-    pose = np.eye(4)
-    pose[:3, :3], pose[:3, 3] = scale*rot, trans
-    current = dict(snap, dense=True, m_world=pose)
-    sweeps = 1 if len(snap['labels']) >= 3 else 6
-    for iteration in range(sweeps):
-        current['dense_distance_scale'] = 1. if sweeps == 1 else 2.-iteration/max(sweeps-1, 1)
-        result = _compute_fit(current)
-        if result.get('status') != 'ok':
-            return result
-        current['m_world'][:3, :3], current['m_world'][:3, 3] = result['scale']*result['rot'], result['trans']
-    result.update(status='icp_done', note=f'ICP {hypothesis}: cost {cost:.1f} mm, {count} matches; shared dense fit')
-    return result
 
 
 class GNM_OT_prepare_skull(Operator):
@@ -2244,36 +2025,6 @@ class GNM_OT_prepare_skull(Operator):
             return {'CANCELLED'}
 
 
-class GNM_OT_icp_deform(Operator):
-    """One-shot: aliniaza capul NEDEFORMAT pe craniu (ICP multi-start) apoi
-    aplica deformarea generala din morfologia craniului (constrangeri dense,
-    ~2-4 s, progres vizibil). Functioneaza si cu 0 markeri; cu >=3 markeri,
-    acestia raman ancore in fiturile dense."""
-    bl_idname = "gnm.icp_deform"
-    bl_label = "Align & Deform from Skull (ICP)"
-    bl_options = {"REGISTER", "UNDO"}
-
-    @classmethod
-    def poll(cls, context):
-        return _LIVE.model is not None and _LIVE.skull is not None
-
-    def execute(self, context):
-        scene = context.scene
-        st = scene.gnm_live
-        if not _LIVE.enabled:
-            _start_live(scene)
-            st.live_active = True
-        if _LIVE.dense_set is None:
-            _refresh_dense_set(st.dense_scalp_only)
-        snap = _build_snapshot(scene)
-        snap["job"] = "icp_deform"
-        with _LIVE.pending_lock:
-            _LIVE.pending = snap
-        st.status_text = "ICP + dense deformation running (2-4 s)..."
-        self.report({"INFO"}, "ICP multi-start + dense deformation started.")
-        return {"FINISHED"}
-
-
 # -----------------------------------------------------------------------
 # Preview snapshots, serial numerical work and result application
 # -----------------------------------------------------------------------
@@ -2292,7 +2043,7 @@ def _fingerprint(scene):
                       item.mapping_reviewed, item.bone_status, item.tissue_source,
                       item.bone_empty.get('gnm_bone_source_id', ''), item.bone_empty.get('gnm_source_sha256_at_placement', ''),
                       round(b.x, 3), round(b.y, 3), round(b.z, 3),
-                      round(t.x, 3), round(t.y, 3), round(t.z, 3)))
+                      round(t.x, 3), round(t.y, 3), round(t.z, 3), _marker_sigma(item)))
     if getattr(scene,'gnm_guide_active',''):
         parts.append(scene.gnm_guide_active)
     if getattr(scene,'gnm_origin_policy',''):
@@ -2317,6 +2068,19 @@ def _marker_terms(scene, item, *, origin_factors=True):
     return terms
 
 
+def _marker_sigma(item):
+    """(sigma_n, sigma_t, constraint, normal) of a marker, as the solver and the CSV v4 read them.
+
+    A sigma of 0 is not entered: None, never a default. The normal is the bone-surface axis
+    the guided state uses (blender_workflow.surface_axis), or None when the marker has none.
+    """
+    axis = _core_module('blender_workflow').surface_axis(item)
+    return (float(item.wf_sigma_n) if item.wf_sigma_n > 0 else None,
+            float(item.wf_sigma_t) if item.wf_sigma_t > 0 else None,
+            item.wf_constraint,
+            tuple(float(c) for c in axis) if axis.length >= .5 else None)
+
+
 def _included_fit_markers(scene):
     """Cheap eligibility iterator shared by UI counts and fit snapshots.
 
@@ -2333,29 +2097,28 @@ def _included_fit_markers(scene):
 
 
 def _build_snapshot(scene):
-    """Colecteaza perechile (eticheta, vertex, tinta-piele, pondere) pentru
-    markerii plasati si mapati. Ruleaza pe MAIN thread (citeste bpy)."""
+    """The fit inputs of cranio.preview.fit_preview: one row per included marker
+    (label, vertex, skin target, explicit weight w, sigma_n, sigma_t, constraint,
+    surface normal) plus the bone chords. Ruleaza pe MAIN thread (citeste bpy)."""
     _core_module('blender_articulation').require_review(scene)
     if getattr(scene,'gnm_origin_policy',''):
         _core_module('blender_surface_origin').metadata(scene,None)
     if getattr(scene,'gnm_guide_active',''):
         _core_module('blender_scenarios').active(scene)
     labels, verts, tgts, ws = [], [], [], []
+    sigma_n, sigma_t, constraints, normals = [], [], [], []
     for item, vid in _included_fit_markers(scene):
         p = item.target_empty.matrix_world.translation
         labels.append(item.label)
         verts.append(vid)
         tgts.append((p.x, p.y, p.z))
         ws.append(_marker_terms(scene,item)[1])
+        for values, value in zip((sigma_n, sigma_t, constraints, normals), _marker_sigma(item)):
+            values.append(value)
     if not scene.gnm_settings.mandible_aligned and any(label in _MARKER_DATA.MANDIBULAR_LANDMARKS for label in labels):
         raise ValueError('Review mandibular articulation before using mandibular landmarks')
-    if scene.gnm_live.dense_enabled and _LIVE.skull is None:
-        raise ValueError('Dense preview requires prepared registered bones')
     _core_module('marker_audit').require_unique_landmarks(labels, verts, tgts)
-    controls, skipped_controls, control_weight = _core_module('blender_craniometry').snapshot_controls(scene, labels, verts, tgts)
-    # V13.2: modul dense continuu + poza curenta a obiectului GNM (necesara
-    # pentru calculul corespondentelor in worker; citita aici, pe main thread).
-    gnm_obj = bpy.context.scene.objects.get(_case_name(GNM_MESH_NAME))
+    chords, skipped_chords = _core_module('blender_craniometry').snapshot_chords(scene, labels, verts, tgts)
     # V13.6: pozitiile PE OS ale landmark-urilor nazale (Gerasimov lucreaza
     # pe craniu, nu pe tintele de piele).
     bone = {}
@@ -2370,12 +2133,9 @@ def _build_snapshot(scene):
         "verts": np.asarray(verts, dtype=np.int64),
         "targets": np.asarray(tgts, dtype=np.float64).reshape(-1, 3),
         "weights": np.asarray(ws, dtype=np.float64),
-        "dense": bool(scene.gnm_live.dense_enabled),
-        "m_world": (np.array(gnm_obj.matrix_world, dtype=np.float64)
-                    if gnm_obj is not None else np.eye(4)),
+        "sigma_n": sigma_n, "sigma_t": sigma_t, "constraints": constraints, "normals": normals,
+        "chords": chords, "chords_skipped": skipped_chords,
         "bone": bone,
-        "measurement_controls": controls, "measurement_weight": control_weight,
-        "skipped_measurement_controls": skipped_controls,
     }
 
 
@@ -2392,20 +2152,16 @@ def _request_refit(scene):
         _LIVE.pending = None
 
 
-def _adaptive_lambda(n_markers, base, lam_min, lam_max):
-    return _core_module('regularization').adaptive_lambda(n_markers, base, lam_min, lam_max)
-
-
-def _live_lambda(n, snap):
-    """Count-based fixed penalty; conditional LOO is run by the shared solver."""
-    cfg = _LIVE.cfg
-    return (_adaptive_lambda(n, float(cfg.get('lambda_base', 1.)), float(cfg.get('lambda_min', .3)),
-                             float(cfg.get('lambda_max', 1000.))), 'adaptive' if n else 'no landmarks: maximum')
-
-
 def _on_fit_settings_update(self, context):
     if context is not None:
         _request_refit(context.scene)
+
+
+def _fit_settings(st):
+    """The solver settings of the live panel, as fit_preview and finalize_snapshot take them."""
+    return dict(identity_subspace=st.identity_subspace, prior_strength=float(st.prior_strength),
+                prior_weight=float(st.prior_weight))
+
 
 def _gerasimov_worker(snap, scale, rot, trans, v_model):
     """Diagnosticul Gerasimov/Ullrich-Stephan (V13.6). WORKER-safe: numpy pur.
@@ -2443,36 +2199,55 @@ def _gerasimov_worker(snap, scale, rot, trans, v_model):
 
 
 def _compute_fit(snap):
-    """Serialize preview through cranio.preview and cranio.optimize.fit_identity."""
-    n, model = len(snap['labels']), _LIVE.model
+    """Preview through cranio.preview.fit_preview: the CLI's unified statistical solver.
+
+    Markers without sigma are skipped with their reason. When the solver refuses the
+    snapshot (for example fewer than three FULL markers with sigma), its message is the result.
+    """
+    model = _LIVE.model
     if model is None:
         return {'status': 'error', 'error': 'model not loaded'}
-    dense_on = bool(snap.get('dense')) and _LIVE.skull is not None
-    if n < 3 and not dense_on:
-        return {'status': 'min3', 'n': n}
-    dense = _live_dense_config(dist_scale=snap.get('dense_distance_scale', 1.)) if dense_on else None
-    if _LIVE.cfg.get('loo_auto', False) and n >= 4:
-        lam, source = 'auto', 'conditional LOO'
-    else:
-        lam, source = _live_lambda(n, snap)
-    snap = dict(snap, initial_coefficients=np.zeros(model.identity_dim) if _LIVE.last_c is None else _LIVE.last_c)
-    c, scale, rot, trans, lam_used, info, residuals = _core_module('preview').fit_preview(model, snap, lam, _LIVE.cfg, dense, _LIVE.prior)
-    vertices = np.ascontiguousarray(model.generate(c.astype(np.float32)), dtype=np.float32)
-    _LIVE.last_c = c.copy()
-    res = residuals[:n]
-    return dict(status='ok', n=n, scale=float(scale), rot=rot, trans=trans, v_model=vertices, c=c,
-        rms=_core_module('validation').rmse(res), max_res=float(res.max()) if n else 0.,
-        max_label=snap['labels'][int(res.argmax())] if n else '-', lam=lam_used, lam_src=source,
-        beta_norm=float(np.linalg.norm(c)), n_clip=info.diagnostics['identity_fit']['clipped_active_count'],
-        solver=info.diagnostics, converged=info.diagnostics['converged'],
-        measurement_residuals=_core_module('craniometry').control_residuals(
-            snap.get('measurement_controls', []), scale*(vertices @ rot.T)+trans),
-        dense_keep=dense.get('last_diagnostics', {}).get('accepted_count', 0) if dense else None,
-        dense_mean=float(np.mean(dense['last_distances'])) if dense and len(dense.get('last_distances', [])) else float('nan'),
-        dense_rstats=dense.get('last_region_stats') if dense else None,
-        rms_nasal=_nasal_rms(snap['labels'], res) if n else None,
-        gerasimov=_gerasimov_worker(snap, scale, rot, trans, vertices),
-        case_token=snap.get('case_token'), geometry_epoch=snap.get('geometry_epoch'))
+    preview = _core_module('preview')
+    common = dict(chords_skipped=list(snap.get('chords_skipped', [])),
+                  case_token=snap.get('case_token'), geometry_epoch=snap.get('geometry_epoch'))
+    try:
+        solution, skipped = preview.fit_preview(model, snap, _LIVE.cfg, _LIVE.prior)
+    except ValueError as exc:
+        return dict(status='error', error=str(exc), skipped=preview.observations_from_snapshot(snap)[1], **common)
+    rot, trans = solution.rotation, solution.translation
+    # The live mesh holds model coordinates; its object matrix carries the fitted pose (s = 1).
+    v_model = np.ascontiguousarray((solution.vertices - trans) @ rot, dtype=np.float32)
+    _LIVE.last_c = solution.coefficients.copy()
+    residuals = np.array([marker.residual_mm for marker in solution.markers])
+    worst = int(residuals.argmax())
+    return dict(status='ok', n=len(solution.markers), rot=rot, trans=trans, v_model=v_model,
+        c=solution.coefficients, rms=_core_module('validation').rmse(residuals),
+        max_res=float(residuals[worst]), max_label=solution.markers[worst].label,
+        beta_norm=float(np.linalg.norm(solution.coefficients)), converged=solution.converged,
+        iterations=solution.iterations, flagged=list(solution.flagged), skipped=skipped,
+        chords=[dict(name=c.name, fitted_mm=c.fitted_mm, residual_mm=c.residual_mm, sigma_mm=c.sigma_mm)
+                for c in solution.chords],
+        solver=solution.to_dict(), gerasimov=_gerasimov_worker(snap, 1.0, rot, trans, v_model), **common)
+
+
+def _grouped(rows):
+    """'A, B (reason); C (other reason)' for (name, reason) rows, reasons in first-seen order."""
+    groups = {}
+    for name, reason in rows:
+        groups.setdefault(reason, []).append(name)
+    return '; '.join(f"{', '.join(names)} ({reason})" for reason, names in groups.items())
+
+
+def _fit_notes(res):
+    """Flagged and skipped markers and skipped chords of a live result, one panel text."""
+    notes = []
+    if res.get('flagged'):
+        notes.append('Flagged (C1), reposition or exclude with a reason: ' + ', '.join(res['flagged']))
+    if res.get('skipped'):
+        notes.append(f"Skipped {len(res['skipped'])}: " + _grouped(res['skipped']))
+    if res.get('chords_skipped'):
+        notes.append('Chords skipped: ' + _grouped(res['chords_skipped']))
+    return ' | '.join(notes)
 
 
 def _apply_result(scene, res):
@@ -2482,6 +2257,7 @@ def _apply_result(scene, res):
     st = scene.gnm_live
     st.last_fit_ms = res.get("ms", 0.0)
     status = res.get("status")
+    st.fit_notes = _fit_notes(res)
     if status == "error":
         st.status_text = f"Fit failed: {res.get('error', '?')[:140]}"
         # V13.6 fix: ascundem ghost-ul/statusul Gerasimov si pe calea de
@@ -2491,68 +2267,38 @@ def _apply_result(scene, res):
         return
     n = res.get("n", 0)
     st.n_fitted = n
-    if status == "min3":
-        st.status_text = (
-            f"Too few usable markers ({n}) - minimum 3 for alignment "
-            f"or dense constraints.")
-        _update_gerasimov_ghost(scene, None)
-        st.gerasimov_status = ""
-        return
     obj = bpy.context.scene.objects.get(_case_name(GNM_MESH_NAME))
     if obj is not None:
         me = obj.data
         me.vertices.foreach_set("co", res["v_model"].ravel())
         me.update()
-        # world = scale * (v @ rot.T) + trans  (conventie rand-vector din
-        # cranio)  <=>  matrix_world = Translation(t) @ Scale(s) @ R, cu
-        # partea liniara R = rot (v @ rot.T in rand-vector = rot @ v coloana).
-        s, rot, t = res["scale"], res["rot"], res["trans"]
+        # world = v @ rot.T + trans  (conventie rand-vector din cranio, s = 1)
+        # <=>  matrix_world = Translation(t) @ R, cu partea liniara R = rot.
+        rot, t = res["rot"], res["trans"]
         rot4 = Matrix((
             (rot[0, 0], rot[0, 1], rot[0, 2], 0.0),
             (rot[1, 0], rot[1, 1], rot[1, 2], 0.0),
             (rot[2, 0], rot[2, 1], rot[2, 2], 0.0),
             (0.0, 0.0, 0.0, 1.0),
         ))
-        obj.matrix_world = (Matrix.Translation((t[0], t[1], t[2]))
-                            @ Matrix.Scale(s, 4) @ rot4)
+        obj.matrix_world = Matrix.Translation((t[0], t[1], t[2])) @ rot4
         if 'c' in res:
             _core_module('blender_postfit').stamp_fit(obj, res['c'], np.eye(4), _LIVE.model_hash,
-                dict(converged=res.get('converged'), marker_rms_mm=res.get('rms'),
-                     identity_fit=res.get('solver', {}).get('identity_fit')))
-        _update_ghosts_from_fit(scene, res["v_model"], s, rot, t)
+                dict(method=_core_module('solver').SOLVER_REVISION, converged=res.get('converged'),
+                     iterations=res.get('iterations'), marker_rms_mm=res.get('rms'),
+                     flagged=res.get('flagged', []), identity_subspace=_LIVE.cfg.get('identity_subspace', 'all')))
+        _update_ghosts_from_fit(scene, res["v_model"], 1., rot, t)
     st.rms_mm = res["rms"]
-    pairs = res.get('measurement_residuals', [])
-    scene.gnm_craniometry.last_fit = (f"Last fit: {len(pairs)} skin distances, max residual "
-        f"{max(abs(p['residual_mm']) for p in pairs):.2f} mm" if pairs else '')
-    prefix = "ICP+deform: " if status == "icp_done" else "Fit OK: "
+    chords = res.get('chords', [])
+    scene.gnm_craniometry.last_fit = (f"Last fit: {len(chords)} chords, max |residual| "
+        f"{max(abs(c['residual_mm']) for c in chords):.2f} mm" if chords else '')
     st.status_text = (
-        f"{prefix}{n} markers, lambda={res['lam']:.2g}({res.get('lam_src', '?')}), "
-        f"RMS={res['rms']:.2f} mm, max={res['max_res']:.1f} ({res['max_label']}) "
-        f"| |beta|={res.get('beta_norm', 0.0):.1f}, clip {res.get('n_clip', 0)}")
-    if res.get('converged') is False:
-        st.status_text += ' | solver not converged; review offline diagnostics'
-    if res.get("note"):
-        st.status_text = f"{res['note']} | " + st.status_text
-    if res.get("dense_keep") is not None:
-        dk, dm = res["dense_keep"], res.get("dense_mean")
-        st.dense_status = (
-            f"Dense: {dk} correspondences" +
-            (f", mean dist {dm:.1f} mm" if dm == dm else "")  # NaN-safe
-            if dk else "Dense: 0 valid correspondences (check skull "
-                       "normals / distance to head)")
-        # V13.3: diagnostic dedicat puntii nazale (keep-rate + distanta
-        # medie la os fata de tinta de 3 mm) + RMS pe landmark-urile nazale.
-        rstats = res.get("dense_rstats")
-        if dk and rstats and "punte_nazala" in rstats:
-            nk, nt, nd = rstats["punte_nazala"]
-            st.dense_status += (f" | nose: {nk}/{nt}" +
-                                (f" @{nd:.1f} mm (target 3)"
-                                 if nd == nd else ""))
-        rn = res.get("rms_nasal")
-        if rn is not None:
-            st.dense_status += f" | nose RMS {rn:.1f} mm"
-    # V13.6: diagnosticul Gerasimov (ghost cyan + linie de status proprie,
-    # langa diagnosticele nazale V13.3). Pur informativ - nu atinge fitul.
+        f"Fit OK: {n} markers, RMS={res['rms']:.2f} mm, max={res['max_res']:.1f} ({res['max_label']}) "
+        f"| |beta|={res.get('beta_norm', 0.0):.1f} | "
+        + (f"converged in {res['iterations']} iterations" if res.get('converged')
+           else f"not converged after {res.get('iterations')} iterations; review offline diagnostics"))
+    # V13.6: diagnosticul Gerasimov (ghost cyan + linie de status proprie).
+    # Pur informativ - nu atinge fitul.
     ger = res.get("gerasimov")
     _update_gerasimov_ghost(scene, ger)
     if ger is not None:
@@ -2584,18 +2330,7 @@ def _live_timer_tick():
         _stop_live()
         return None
     st = scene.gnm_live
-    _LIVE.cfg.update({
-        "identity_subspace": st.identity_subspace,
-        "lambda_base": float(st.lambda_base),
-        "lambda_min": float(st.lambda_min),
-        "lambda_max": float(st.lambda_max),
-        "loo_auto": bool(st.loo_auto),
-        "prior_weight": float(st.prior_weight),
-        "dense_strength": float(st.dense_strength),
-        "dense_nose_weight": float(st.dense_nose_weight),
-        "dense_max_rows": int(st.dense_max_rows),
-        "clip_sigma": float(st.clip_sigma),
-    })
+    _LIVE.cfg.update(_fit_settings(st))
     with _LIVE.pending_lock:
         snap = _LIVE.pending
         _LIVE.pending = None
@@ -2614,7 +2349,7 @@ def _live_timer_tick():
     if snap is not None:
         started = time.perf_counter()
         try:
-            result = _icp_deform_job(snap) if snap.get("job") == "icp_deform" else _compute_fit(snap)
+            result = _compute_fit(snap)
         except Exception as exc:
             result = {"status": "error", "error": str(exc)}
         result["ms"] = (time.perf_counter() - started) * 1000.0
@@ -2667,11 +2402,15 @@ def _gnm_live_on_load_post(_dummy):
 
 
 def _migrate_scenes():
-    """Scenes saved before the unified catalog: catalog IDs and B1 legacy depths."""
+    """Scenes saved before the unified catalog: catalog IDs and B1 legacy depths.
+
+    Chord rows saved while sigma defaulted to 2 mm keep that value, unconfirmed.
+    """
     migration = _core_module('blender_catalog_migration')
     for scene in bpy.data.scenes:
         if scene.library is not None:
             continue  # linked from another file: read-only here, migrated when that file opens
+        _core_module('blender_craniometry').keep_legacy_sigma(scene)
         try:
             counts = migration.migrate_scene(scene)
         except Exception:  # opening a file must never fail on one scene
@@ -2959,16 +2698,15 @@ def _load_prior(scene):
     if st.prior_sex == 'NONE' or st.prior_ethnicity == 'NONE':
         st.prior_status = "inactive"
         return
-    # Self-healing: priorul apeleaza fit_identity cu argumente noi; ne
-    # asiguram ca cranio importat e proaspat (vezi docstring-ul
-    # _ensure_cranio) chiar daca sesiunea Blender e veche.
+    # Self-healing: priorul trece prin solverul unificat; ne asiguram ca
+    # pachetul cranio importat e complet (vezi _ensure_cranio) chiar daca
+    # sesiunea Blender e veche.
     ok, msg = _ensure_cranio(st.npz_path)
     if not ok:
         st.prior_status = f"cranio: {msg[:80]}"
         return
     _autodetect_paths(scene)
-    path = os.path.join(
-        st.prior_dir, f"prior_{st.prior_sex}_{st.prior_ethnicity}.npz")
+    path = _prior_path(scene)
     if not os.path.isfile(path):
         st.prior_status = "missing (run make_demographic_prior.py)"
         return
@@ -2983,25 +2721,18 @@ def _load_prior(scene):
         st.prior_status = f"error: {exc}"
 
 
+def _prior_path(scene):
+    """The selected demographic prior file, or None when sex or ethnicity is unknown."""
+    st = scene.gnm_live
+    if st.prior_sex == 'NONE' or st.prior_ethnicity == 'NONE':
+        return None
+    return bpy.path.abspath(os.path.join(st.prior_dir, f"prior_{st.prior_sex}_{st.prior_ethnicity}.npz"))
+
+
 def _on_prior_selection_update(self, context):
     """La schimbarea sexului/etniei: reincarcam priorul si refitam."""
     if context and getattr(context, "scene", None):
         _load_prior(context.scene)
-        _request_refit(context.scene)
-
-
-def _on_dense_toggle_update(self, context):
-    """La comutarea dense continuu / doar-scalp: reimprospatam setul dens
-    activ si cerem un refit (snapshot-ul preia noul flag dense)."""
-    if context and getattr(context, "scene", None):
-        _refresh_dense_set(context.scene.gnm_live.dense_scalp_only)
-        _request_refit(context.scene)
-
-
-def _on_dense_param_update(self, context):
-    """La schimbarea parametrilor dense/clip (V13.3): cerem un refit cu
-    noile valori (oglindirea lor in _LIVE.cfg o face timerul la tick)."""
-    if context and getattr(context, "scene", None):
         _request_refit(context.scene)
 
 
@@ -3038,14 +2769,6 @@ class GNM_OT_load_live_model(Operator):
             self.report({"ERROR"}, f"Cannot load the npz: {exc}")
             return {"CANCELLED"}
         _LIVE.label_to_vertex = _label_to_vertex_map()
-        _LIVE.loo_cache = {"key": None, "lam": None}
-        # V13.2: setul dens (scalp + regiuni) depinde de model; orientarea
-        # fetelor GNM se determina deterministic din volumul semnat.
-        _LIVE.dense_full = None
-        _LIVE.dense_scalp = None
-        _LIVE.flip = bool(_signed_volume(
-            _LIVE.model.mu, _LIVE.model.triangles) < 0)
-        _refresh_dense_set(st.dense_scalp_only)
         if st.json_path:
             try:
                 with open(bpy.path.abspath(st.json_path), "r", encoding="utf-8") as f:
@@ -3086,22 +2809,67 @@ class GNM_OT_load_live_model(Operator):
         return {"FINISHED"}
 
 
+class GNM_OT_declare_sigma(Operator):
+    """Declare one case-wide sigma for the placed, included markers that have none."""
+    bl_idname = 'gnm.declare_sigma'
+    bl_label = 'Declare Case Sigma'
+    bl_description = ('Enter the normal and tangent sigma for every placed, included marker whose sigma is '
+                      'still 0 (not entered). Entered values are kept; the declaration travels with the CSV')
+    bl_options = {'REGISTER', 'UNDO'}
+    sigma_n_mm: FloatProperty(name='Normal σ (mm)', default=0., min=0.,
+        description='Uncertainty scale perpendicular to the bone surface; above 0')
+    sigma_t_mm: FloatProperty(name='Tangent σ (mm)', default=0., min=0.,
+        description='Uncertainty scale in the tangent plane of the bone surface; above 0')
+
+    def invoke(self, context, event):
+        return context.window_manager.invoke_props_dialog(self)
+
+    def execute(self, context):
+        if not (self.sigma_n_mm > 0 and self.sigma_t_mm > 0):
+            self.report({'ERROR'}, 'Enter both sigmas above 0 mm; no sigma is assumed')
+            return {'CANCELLED'}
+        scene = context.scene
+        filled = []
+        for item in scene.gnm_markers:
+            if not (item.is_placed and _marker_terms(scene, item)[0]):
+                continue
+            empty = [name for name in ('wf_sigma_n', 'wf_sigma_t') if getattr(item, name) == 0]
+            for name in empty:
+                setattr(item, name, self.sigma_n_mm if name == 'wf_sigma_n' else self.sigma_t_mm)
+            if empty:
+                filled.append(item.label)
+        scene['gnm_sigma_declaration'] = dict(sigma_n_mm=float(self.sigma_n_mm),
+                                              sigma_t_mm=float(self.sigma_t_mm), labels=filled)
+        _request_refit(scene)
+        self.report({'INFO'}, f'Declared sigma filled {len(filled)} markers; entered values kept')
+        return {'FINISHED'}
+
+
 class GNM_OT_finalize_local(Operator):
-    """Explicit case-bound refit, NumPy local correction and independent neutral copy."""
+    """Explicit case-bound statistical refit and independent neutral copy of the solver face."""
     bl_idname = 'gnm.finalize_local'
     bl_label = 'Finalize Local Fit (New Mesh)'
-    bl_description = 'Refit current markers and live settings, apply bounded correction, and retain an independent world-mm mesh'
+    bl_description = ('Refit current markers and chords with the unified solver and retain the solver face '
+                      'as an independent world-mm mesh; flagged markers block, other criteria need review')
     bl_options = {'REGISTER', 'UNDO'}
 
     def execute(self, context):
+        st = context.scene.gnm_live
         try:
             obj, record = _core_module('blender_finalize').create(context, sys.modules[__name__])
         except (OSError, TypeError, ValueError, RuntimeError, np.linalg.LinAlgError) as exc:
+            st.status_text = f'Finalize refused: {str(exc)[:140]}'
             self.report({'ERROR'}, str(exc))
             return {'CANCELLED'}
         status = record['geometry_quality']['status']
-        self.report({'WARNING'} if status == 'needs_review' else {'INFO'},
-                    f'{obj.name}: {status}; full contact and bone clearance not assessed')
+        flags = record['acceptance']['flags']
+        message = f'{obj.name}: {status}; full contact and bone clearance not assessed'
+        if flags:
+            message += ' | ' + ' | '.join(flags)
+        st.status_text = 'Finalized ' + message
+        skipped = _grouped(record['skipped'])
+        st.fit_notes = f'Skipped: {skipped}' if skipped else ''
+        self.report({'WARNING'} if status == 'needs_review' else {'INFO'}, message)
         return {'FINISHED'}
 
 
@@ -3324,19 +3092,22 @@ class GNMLiveSettings(PropertyGroup):
         name="Refit after idle (s)", default=0.35, min=0.0, max=2.0,
         description="Wait after the last edit before collecting geometry and fitting; "
                     "keeps repeated calculations out of marker dragging")
-    lambda_base: FloatProperty(
-        name="Lambda at 48 landmarks", default=1.0, min=0.05, max=1000.0,
-        soft_min=0.3, soft_max=30.0, update=_on_fit_settings_update,
-        description="Count heuristic: base * 48 / actual included landmarks; not an accuracy calibration")
+    # Retired with the unified solver (lambda heuristics, LOO, clip, dense constraints): kept
+    # registered so older scenes open, hidden from the UI and never read.
+    lambda_base: FloatProperty(name="Lambda at 48 landmarks (retired)", default=1.0, min=0.05, max=1000.0,
+                               options={'HIDDEN'})
     identity_subspace: EnumProperty(
         name="Identity fit", default='all', update=_on_fit_settings_update,
         items=[('all', 'All components (legacy)', 'Fit the full identity basis'),
                ('head', 'Head only', 'Fit 170 named head components; eyes/teeth fixed at zero, even with a prior')])
-    lambda_min: FloatProperty(name="Lambda Min", default=0.3, min=0.01, update=_on_fit_settings_update)
-    lambda_max: FloatProperty(name="Lambda Max", default=1000.0, min=1.0, update=_on_fit_settings_update)
-    loo_auto: BoolProperty(name="Conditional LOO tuning (slower)", default=False,
+    lambda_min: FloatProperty(name="Lambda Min (retired)", default=0.3, min=0.01, options={'HIDDEN'})
+    lambda_max: FloatProperty(name="Lambda Max (retired)", default=1000.0, min=1.0, options={'HIDDEN'})
+    loo_auto: BoolProperty(name="Conditional LOO tuning (retired)", default=False, options={'HIDDEN'})
+    prior_strength: FloatProperty(
+        name="Prior strength", default=1.0, min=0.01, max=100.0, soft_max=10.0,
         update=_on_fit_settings_update,
-        description="Tune with current marker positions, vertices and weights; slower than adaptive preview. Runs on the main thread")
+        description="Multiplier of the identity prior rows (1 = the model's own prior); "
+                    "the same value as --prior-strength offline")
 
 
     prior_sex: EnumProperty(
@@ -3362,10 +3133,11 @@ class GNMLiveSettings(PropertyGroup):
         description="Ethnicity for the demographic prior (the GNM CVAE "
                     "categories)")
     prior_weight: FloatProperty(
-        name="Prior Strength", default=1.0, min=0.1, max=4.0,
-        description="Multiplier of the demographic prior precision "
+        name="Demographic prior weight", default=1.0, min=0.1, max=4.0,
+        update=_on_fit_settings_update,
+        description="Multiplier of the demographic prior precision, on top of the prior strength "
                     "(1.0 = specified diagonal penalty; >1 = stronger shrinkage "
-                    "towards the demographic mean)")
+                    "towards the demographic mean); --prior-weight offline")
     prior_dir: StringProperty(
         name="Priors Folder", subtype="DIR_PATH", default="",
         description="Folder with prior_<SEX>_<ETHNICITY>.npz files "
@@ -3373,49 +3145,20 @@ class GNMLiveSettings(PropertyGroup):
     prior_status: StringProperty(default="inactive")
     prior_justification: StringProperty(name='Prior rationale', default='',
         description='Operator rationale required for paired offline comparison; optional for ordinary prior fitting, not evidence of applicability')
-    dense_enabled: BoolProperty(
-        name="Dense on each refit", default=False,
-        update=_on_dense_toggle_update,
-        description="Dense skull constraints at every fit (scalp + thin-"
-                    "tissue regions, like --skull offline). The general "
-                    "deformation follows skull morphology; cost depends on "
-                    "geometry and settings. Requires 'Prepare Skull'")
-    dense_scalp_only: BoolProperty(
-        name="Scalp only (conservative)", default=False,
-        update=_on_dense_toggle_update,
-        description="Dense constraints on the scalp only (equivalent to "
-                    "--no-face-dense offline); recommended for skulls with "
-                    "a damaged face")
-    dense_strength: FloatProperty(
-        name="Dense Strength", default=1.0, min=0.1, max=10.0,
-        update=_on_dense_param_update,
-        description="Multiplier of the ICP/dense attraction force "
-                    "(1.0 = dense/marker weight ratio 0.5). Increase if skull areas "
-                    "remain uncovered after alignment; decrease if the head "
-                    "sticks too aggressively to the bone")
-    dense_nose_weight: FloatProperty(
-        name="Dense Nose Weight", default=0.7, min=0.0, max=2.0,
-        update=_on_dense_param_update,
-        description="Weight of the dense constraint on the nasal bridge, as "
-                    "a 'soft prior' (0.7 default): below 1.0 lets the nasal "
-                    "landmarks (Nasion/Rhinion/Nasospinale/Alare) and the "
-                    "statistical model decide the nose shape; 0 = nose not "
-                    "densely constrained at all")
-    dense_max_rows: IntProperty(
-        name="Max Dense Rows", default=1500, min=400, max=3000,
-        update=_on_dense_param_update,
-        description="Maximum number of dense rows per fit, with a 50/50 "
-                    "face/scalp budget; more = denser constraint (better "
-                    "coverage), slower fit")
-    clip_sigma: FloatProperty(
-        name="Clip Sigma", default=3.0, min=2.5, max=4.0,
-        update=_on_dense_param_update,
-        description="Hard limit of identity coefficients (+-sigma). "
-                    "WARNING: above 3.0 the head can leave the model's "
-                    "plausible domain - watch the 'clip N' indicator in "
-                    "the status line")
+    # Retired dense skull constraints and coefficient clip: registered for older scenes, never read.
+    dense_enabled: BoolProperty(name="Dense on each refit (retired)", default=False, options={'HIDDEN'})
+    dense_scalp_only: BoolProperty(name="Scalp only (retired)", default=False, options={'HIDDEN'})
+    dense_strength: FloatProperty(name="Dense Strength (retired)", default=1.0, min=0.1, max=10.0,
+                                  options={'HIDDEN'})
+    dense_nose_weight: FloatProperty(name="Dense Nose Weight (retired)", default=0.7, min=0.0, max=2.0,
+                                     options={'HIDDEN'})
+    dense_max_rows: IntProperty(name="Max Dense Rows (retired)", default=1500, min=400, max=3000,
+                                options={'HIDDEN'})
+    clip_sigma: FloatProperty(name="Clip Sigma (retired)", default=3.0, min=2.5, max=4.0, options={'HIDDEN'})
     skull_status: StringProperty(default="not prepared")
     dense_status: StringProperty(default="")
+    # Flagged and skipped markers and skipped chords of the last live fit or finalization.
+    fit_notes: StringProperty(default="")
     # V13.6: linia de status a diagnosticului Gerasimov/Ullrich-Stephan
     gerasimov_status: StringProperty(default="")
     model_status: StringProperty(default="not loaded")
@@ -3471,13 +3214,17 @@ def _export_markers(scene, path, *, workflow_state=None):
             if legacy is not None:
                 legacy_depths[item.label] = dict(depth_mm=legacy, source=item.tissue_source,
                                                  target_mm=list(item.target_empty.matrix_world.translation))
+        sigma_n, sigma_t, constraint, normal = _marker_sigma(item)
         row = dict(label=item.label, vertex=vid if vid is not None else '',
                    placed=int(placed), x='', y='', z='', weight=weight,
                    tissue_source=item.tissue_source, use_for_fit=int(included),
                    bone_status=item.bone_status, mapping_reviewed=int(bool(key and item.mapping_receipt == key)),
                    mapping_source=('operator-selected' if item.gnm_vertex_override >= 0 else
                                    'reviewed-json-map' if item.label in export_map else _VERTEX_DATA.MAPPING_REVISION),
-                   marker_notes=item.marker_notes)
+                   marker_notes=item.marker_notes,
+                   # v4: an empty sigma or normal cell is not entered; the reader never fills it in.
+                   sigma_n_mm='' if sigma_n is None else sigma_n, sigma_t_mm='' if sigma_t is None else sigma_t,
+                   constraint=constraint, **dict(zip(('normal_x', 'normal_y', 'normal_z'), normal or ('', '', ''))))
         if placed:
             if vid is None:
                 raise ValueError(f"No model correspondence: {item.label}")
@@ -3534,9 +3281,22 @@ def _export_markers(scene, path, *, workflow_state=None):
     articulation = _core_module('blender_articulation').snapshot(scene)
     if articulation is not None:
         meta['mandible_pose'] = articulation
+    craniometry_sha256 = None
     if scene.gnm_cranial_points:
         meta['craniometry'] = _core_module('blender_craniometry').document(scene, manifest, model_digest)
-    _core_module('io_csv').write_marker_csv_v3(path, rows, meta)
+        craniometry_sha256 = _core_module('craniometry').document_sha256(meta['craniometry'])
+    declaration = scene.get('gnm_sigma_declaration')
+    if declaration is not None:
+        meta['sigma_declaration'] = declaration.to_dict()
+    # C6: the settings that belong to "the same inputs"; the CLI warns when its own differ.
+    prior_path = _prior_path(scene)
+    settings = _fit_settings(scene.gnm_live)
+    meta['fit_settings'] = dict(prior_strength=settings['prior_strength'],
+                                identity_subspace=settings['identity_subspace'],
+                                prior_sha256=(_core_module('validation').sha256_file(prior_path)
+                                              if prior_path and os.path.isfile(prior_path) else None),
+                                craniometry_sha256=craniometry_sha256)
+    _core_module('io_csv').write_marker_csv_v4(path, rows, meta)
     # The shared writer validates the closed temporary before publishing it.
 
 
@@ -3587,11 +3347,6 @@ def _offline_poll():
             raise ValueError('Output checksum mismatch')
         qc_summary = _core_module('report').offline_qc_summary(report)
         status = f"Completed; {qc_summary} · marker RMSE {report['metrics']['final_fit']['rmse_mm']:.2f} mm"
-        if report.get('config', {}).get('depth_weighting') == 'sd':
-            weighting = report['marker_metadata']['depth_weighting']
-            labels = weighting['retained_labels']
-            with_sd = sum(weighting['landmarks'][label]['sd_mm'] is not None for label in labels)
-            status += f". Table SD available for {with_sd}/{len(labels)} retained markers."
         # Our OBJ writer uses world-mm v/f records; do not invoke an importer
         # whose axis/unit defaults may silently rotate or rescale the result.
         vertices, faces = [], []
@@ -3647,9 +3402,9 @@ def _profile_offline_arguments(scene):
     settings = scene.gnm_settings
     if not settings.profile_enabled:
         return []
-    if (settings.offline_dense or settings.local_correction or scene.gnm_craniometry.weight > 0
-            or (scene.gnm_live.prior_sex != 'NONE' and scene.gnm_live.prior_ethnicity != 'NONE')):
-        raise ValueError('Profile refinement requires marker-only fitting without prior, craniometry loss or local correction')
+    if (settings.offline_dense or _core_module('blender_craniometry').chord_rows_enabled(scene)
+            or _prior_path(scene) is not None):
+        raise ValueError('Profile refinement requires marker-only fitting without prior, registered bones or bone chords')
     if not settings.profile_path:
         raise ValueError('Select the reviewed profile JSON manifest')
     path = bpy.path.abspath(settings.profile_path)
@@ -3681,7 +3436,6 @@ class GNM_OT_run_offline(Operator):
             # Fail before creating a case folder or launching the fit. In
             # particular, .py/ELF files cannot be executed by Windows.
             profile_arguments = _profile_offline_arguments(scene)
-            weight_table = _core_module('blender_tissue').offline_weight_table(settings)
             _load_prior(scene)
             selected_prior = _LIVE.prior
             reason = scene.gnm_live.prior_justification or None
@@ -3701,40 +3455,28 @@ class GNM_OT_run_offline(Operator):
                 datetime.datetime.now().strftime('%Y%m%dT%H%M%S') + '_' + uuid.uuid4().hex[:8])
             folder.mkdir(parents=True, exist_ok=False)
             _export_markers(scene, str(folder / 'markers.csv'))
+            # The CSV v4 carries every marker's sigma; the fit settings match the live preview.
             arguments = ['--input', str(folder / 'markers.csv'),
                        '--npz', bpy.path.abspath(scene.gnm_live.npz_path),
                        '--output', str(folder / 'face.obj'),
-                       '--regularization', 'auto' if scene.gnm_live.loo_auto else 'adaptive',
-                       '--lambda-base', str(scene.gnm_live.lambda_base),
-                       '--lambda-min', str(scene.gnm_live.lambda_min),
-                       '--lambda-max', str(scene.gnm_live.lambda_max)]
-            if weight_table is not None:
-                table_copy = folder / 'weighting_table.json'
-                table_copy.write_bytes(weight_table)
-                arguments += ['--depth-weighting', 'sd', '--tissue-table', str(table_copy)]
+                       '--prior-strength', repr(float(scene.gnm_live.prior_strength)),
+                       '--identity-subspace', scene.gnm_live.identity_subspace]
             if profile_arguments:
                 # Preserve the exact manifest beside the exported case for replay.
                 profile_copy = folder / 'profile_constraint.json'
                 shutil.copy2(profile_arguments[1], profile_copy)
                 arguments += ['--profile-constraint', str(profile_copy)]
-            arguments += ['--clip-sigma', str(scene.gnm_live.clip_sigma)]
-            arguments += ['--identity-subspace', scene.gnm_live.identity_subspace]
-            arguments += ['--measurement-weight', str(scene.gnm_craniometry.weight)]
-            if settings.local_correction:
-                arguments.append('--local-correction')
             if settings.offline_dense:
+                # Registered bones check the marker-skull distance and skin-bone QC; no dense rows.
                 bone_path = folder / 'observed_bones.obj'
                 _export_registered_bones(scene, str(bone_path), context.evaluated_depsgraph_get())
-                arguments += ['--skull', str(bone_path), '--skull-normals-reviewed', '--dense-weight', str(.5*scene.gnm_live.dense_strength),
-                              '--dense-nose-weight', str(scene.gnm_live.dense_nose_weight), '--dense-max-rows', str(scene.gnm_live.dense_max_rows)]
-                if scene.gnm_live.dense_scalp_only:
-                    arguments.append('--no-face-dense')
+                arguments += ['--skull', str(bone_path), '--skull-normals-reviewed']
             if selected_prior is not None:
                 prior_path = folder / 'selected_prior.npz'
                 shutil.copy2(selected_prior['path'], prior_path)
                 if _core_module('validation').sha256_file(prior_path) != selected_prior['sha256']:
                     raise ValueError('Selected prior changed during export; retry with a stable source')
-                arguments += ['--prior', str(prior_path), '--prior-weight', str(scene.gnm_live.prior_weight)]
+                arguments += ['--prior', str(prior_path), '--prior-weight', repr(float(scene.gnm_live.prior_weight))]
                 if reason is not None:
                     arguments += ['--prior-justification', reason]
             if self.prior_compare:
@@ -3787,7 +3529,8 @@ _classes = (
     GNM_OT_pick_gnm_vertex, GNM_OT_clear_gnm_override,
     GNM_OT_export_landmark_json,
     # V13.2:
-    GNM_OT_prepare_skull, GNM_OT_icp_deform,
+    GNM_OT_prepare_skull,
+    GNM_OT_declare_sigma,
 )
 
 def register():

@@ -23,10 +23,17 @@ _draw_handle = None
 
 def changed(self, context):
     if _api is not None and context and context.scene:
-        # Bone-only measurements do not affect the face when controls are off.
-        # A strength change, including switching to zero, still needs a refit.
-        if isinstance(self, GNMCranialSettings) or context.scene.gnm_craniometry.weight > 0:
+        # Enabled bindings and donor distances are chords of every fit. Bone-only annotations
+        # do not affect the face while no chord row is enabled; a chord row edit, including
+        # switching it off, still needs a refit.
+        if isinstance(self, (GNMCranialBinding, GNMDonorDistance)) or chord_rows_enabled(context.scene):
             _api._request_refit(context.scene)
+
+
+def sigma_changed(self, context):
+    # Entering a sigma, also the old 2 mm default again, confirms it for the fit.
+    self.sigma_confirmed = True
+    changed(self, context)
 
 
 def definition_changed(self, context):
@@ -67,21 +74,26 @@ class GNMCranialBinding(PropertyGroup):
         ('reviewed_prediction', 'Documented skin-distance prediction', 'Enter a case-specific skin prediction and its method')],
         default='skin_markers', update=changed)
     target_mm: FloatProperty(name='Predicted skin distance (mm)', default=0., min=0., update=changed)
-    sigma_mm: FloatProperty(name='Tolerance (mm)', default=2., min=.1, update=changed)
+    # 0 = not entered: the chord is skipped. Rows saved with the old 2 mm default keep it unconfirmed.
+    sigma_mm: FloatProperty(name='Tolerance σ (mm)', default=0., min=0., update=sigma_changed)
+    sigma_confirmed: BoolProperty(name='Tolerance entered', default=False, options={'HIDDEN'})
     influence: FloatProperty(name='Relative influence', default=1., min=.001, max=100., update=changed)
     method: StringProperty(name='Bone-to-skin method / reference', update=changed)
     mapping_reviewed: BoolProperty(name='Bone-to-skin mapping reviewed', default=False, update=changed)
 
 
 class GNMDonorDistance(PropertyGroup):
-    enabled: BoolProperty(name='Use in manual donor fit', default=True)
-    statistical: BoolProperty(name='Use in statistical fit', default=False, update=changed)
+    enabled: BoolProperty(name='Use in fit', default=True, update=changed)
+    # Retired: every enabled distance is a chord of the fit. Kept for older scenes, never read.
+    statistical: BoolProperty(name='Use in statistical fit (retired)', default=False, options={'HIDDEN'})
     point_a: StringProperty(name='Bone point A', update=changed)
     point_b: StringProperty(name='Bone point B', update=changed)
     vertex_a: IntProperty(name='Donor vertex A', default=-1, min=-1, max=GNM_V3_VERTEX_COUNT-1, update=changed)
     vertex_b: IntProperty(name='Donor vertex B', default=-1, min=-1, max=GNM_V3_VERTEX_COUNT-1, update=changed)
     offset_mm: FloatProperty(name='Bone-to-skin length adjustment (mm)', default=0., update=changed)
-    sigma_mm: FloatProperty(name='Distance tolerance (mm)', default=2., min=.01, update=changed)
+    # 0 = not entered: the chord is skipped. Rows saved with the old 2 mm default keep it unconfirmed.
+    sigma_mm: FloatProperty(name='Distance tolerance σ (mm)', default=0., min=0., update=sigma_changed)
+    sigma_confirmed: BoolProperty(name='Tolerance entered', default=False, options={'HIDDEN'})
 
 
 class GNMCranialSettings(PropertyGroup):
@@ -89,11 +101,12 @@ class GNMCranialSettings(PropertyGroup):
     active_measurement: IntProperty(default=0)
     active_distance: IntProperty(default=0)
     new_point: StringProperty(name='Case point name')
-    weight: FloatProperty(name='Skin-distance strength (0 = off)', default=0., min=0., max=100., update=changed)
+    # Retired: chords carry their own sigma; kept for older scenes, hidden and never read.
+    weight: FloatProperty(name='Skin-distance strength (retired)', default=0., min=0., max=100., options={'HIDDEN'})
     export_path: StringProperty(name='Craniometry JSON', subtype='FILE_PATH', default='//craniometry.json')
     overwrite: BoolProperty(name='Replace existing JSON', default=False)
     show_new_skin: BoolProperty(name='Create a custom skin control', default=False)
-    status: StringProperty(default='Skin-distance controls disabled')
+    status: StringProperty(default='No chords resolved yet')
     last_fit: StringProperty(default='')
 
 
@@ -114,6 +127,29 @@ def initialize(scene, *, extended=False, features=False):
         if not any(row.measurement == spec.key for row in scene.gnm_cranial_bindings):
             row = scene.gnm_cranial_bindings.add()
             row.name = row.measurement = spec.key
+            _store_unentered_sigma(row)
+
+
+def _store_unentered_sigma(row):
+    """A new chord row stores sigma 0 (not entered), so keep_legacy_sigma never mistakes it for an old row."""
+    row['sigma_mm'] = 0.
+
+
+def keep_legacy_sigma(scene):
+    """Rows saved while sigma_mm defaulted to 2 mm and never edited stored no value: store that 2 mm.
+
+    The value stays unconfirmed (sigma_confirmed False), so resolve_chords skips the chord until
+    the user enters a sigma. Rows created since store 0, so only old rows are unset.
+    """
+    for row in (*getattr(scene, 'gnm_cranial_bindings', ()), *getattr(scene, 'gnm_donor_distances', ())):
+        if not row.is_property_set('sigma_mm'):
+            row['sigma_mm'] = core.LEGACY_CHORD_SIGMA_MM
+
+
+def chord_rows_enabled(scene):
+    """True when an enabled binding or donor distance can add a chord to the fit (no geometry read)."""
+    return (any(row.enabled for row in scene.gnm_cranial_bindings)
+            or any(row.enabled for row in scene.gnm_donor_distances))
 
 
 def selected_point(scene):
@@ -148,12 +184,6 @@ def fill_endpoint(scene, point, item):
                 row.marker_b = item.label
 
 
-def statistical_distances(scene):
-    return [dict(codes=[row.point_a, row.point_b], vertices=[row.vertex_a, row.vertex_b],
-                 offset_mm=row.offset_mm, sigma_mm=row.sigma_mm)
-            for row in scene.gnm_donor_distances if row.statistical]
-
-
 def _review_current(scene, point):
     if point.code in core.REFERENCE_EXTENSIONS:
         try:
@@ -172,7 +202,8 @@ def distance_rows(scene, hashes):
             continue
         codes = (control.point_a, control.point_b)
         row = dict(name=' – '.join(codes), vertices=[control.vertex_a, control.vertex_b],
-                   offset_mm=control.offset_mm, sigma_mm=control.sigma_mm, bone_mm=None, endpoints=[])
+                   offset_mm=control.offset_mm, sigma_mm=control.sigma_mm,
+                   sigma_confirmed=bool(control.sigma_confirmed), bone_mm=None, endpoints=[])
         for code in codes:
             point = scene.gnm_cranial_points.get(code)
             if point is None or not _review_current(scene, point) or point.bone_status != 'observed':
@@ -223,14 +254,11 @@ def document(scene, manifest=None, model_hash=None, *, include_frame=True):
                 skin_correspondent=entry['skin_correspondent'], reference_frame_only=entry['reference_frame_only'],
                 existing_marker=entry['existing_marker'], mapping_status=entry['mapping_status'], fit_target=False)
     fields = ('measurement', 'enabled', 'marker_a', 'marker_b', 'target_mode', 'target_mm',
-              'sigma_mm', 'influence', 'method', 'mapping_reviewed')
+              'sigma_mm', 'sigma_confirmed', 'influence', 'method', 'mapping_reviewed')
     doc['bindings'] = [{name: getattr(row, name) for name in fields} for row in scene.gnm_cranial_bindings]
     distances = distance_rows(scene, {r['id']: r['geometry_sha256'] for r in doc['bone_sources']})
     if distances:
         doc['donor_distances'] = distances
-    statistical = statistical_distances(scene)
-    if statistical:
-        doc['statistical_distances'] = statistical
     core.measure(doc)
     if include_frame and hasattr(scene, "gnm_reference_frame"):
         _api._core_module("blender_reference_frame").attach_snapshot(scene, doc)
@@ -243,12 +271,15 @@ def _skin_marker_record(item):
                 tissue_source=item.tissue_source)
 
 
-def snapshot_controls(scene, labels, vertices, targets):
-    """Use the same resolver as offline; only an opt-in fit reads source geometry."""
-    strength = float(scene.gnm_craniometry.weight)
-    if strength <= 0:
-        scene.gnm_craniometry.status = 'Skin-distance controls disabled'
-        return [], [], 0.
+def snapshot_chords(scene, labels, vertices, targets):
+    """The fit's chords through craniometry.resolve_chords, the resolver of the offline CLI.
+
+    Returns (chords, skipped [(name, reason)]). Only a case with an enabled binding or donor
+    distance builds the document, which reads the source geometry.
+    """
+    if not chord_rows_enabled(scene):
+        scene.gnm_craniometry.status = 'No chords: no enabled skin-distance binding or donor distance'
+        return [], []
     live = _api._LIVE
     # Use the provenance of the loaded in-memory model, not a repeated 53 MB
     # disk read. Standalone snapshots/exports still hash the current file.
@@ -263,21 +294,23 @@ def snapshot_controls(scene, labels, vertices, targets):
             bone_source_id=item.bone_empty.get('gnm_bone_source_id', ''),
             bone_source_geometry_sha256=item.bone_empty.get('gnm_source_sha256_at_placement', ''))
         bones[item.label] = list(item.bone_empty.matrix_world.translation)
-    controls, skipped = core.resolve_controls(doc, labels, vertices, targets, records, bones, doc['model_sha256'])
-    scene.gnm_craniometry.status = f'{len(controls)} active skin controls; {len(skipped)} skipped (excluded/missing skin markers)'
-    return controls, skipped, strength
+    chords, skipped = core.resolve_chords(doc, labels, vertices, targets, records, bones, doc['model_sha256'])
+    scene.gnm_craniometry.status = (f'{len(chords)} chords in the fit; {len(skipped)} skipped'
+                                    + ''.join(f' | {name}: {reason}' for name, reason in skipped))
+    return chords, skipped
 
 
 def fingerprint(scene):
-    if scene.gnm_craniometry.weight <= 0:
-        return (0.,)
-    return (float(scene.gnm_craniometry.weight),
-        tuple((d.point_a, d.point_b, d.vertex_a, d.vertex_b, d.offset_mm, d.sigma_mm)
-              for d in scene.gnm_donor_distances if d.statistical),
+    """Cheap change key of every chord input; empty when no binding or donor distance is enabled."""
+    if not chord_rows_enabled(scene):
+        return ()
+    return (tuple((d.enabled, d.point_a, d.point_b, d.vertex_a, d.vertex_b, d.offset_mm, d.sigma_mm,
+                   d.sigma_confirmed) for d in scene.gnm_donor_distances),
         tuple((p.code, tuple(_xyz(scene, p) or ()), p.bone_status, p.definition_reviewed,
                tuple(p.review_xyz), p.source_id, p.source_sha256, p.notes) for p in scene.gnm_cranial_points),
         tuple((b.measurement, b.enabled, b.marker_a, b.marker_b, b.target_mode, b.target_mm,
-               b.sigma_mm, b.influence, b.method, b.mapping_reviewed) for b in scene.gnm_cranial_bindings))
+               b.sigma_mm, b.sigma_confirmed, b.influence, b.method, b.mapping_reviewed)
+              for b in scene.gnm_cranial_bindings))
 
 
 def _detach(point):
@@ -427,6 +460,7 @@ class GNM_OT_craniometry(Operator):
                 settings = scene.gnm_craniometry
                 spec = core.BY_KEY[scene.gnm_cranial_bindings[settings.active_measurement].measurement]
                 row = scene.gnm_donor_distances.add()
+                _store_unentered_sigma(row)
                 row.point_a, row.point_b = spec.a, spec.b
                 for code, field in ((spec.a, 'vertex_a'), (spec.b, 'vertex_b')):
                     point = scene.gnm_cranial_points.get(code)
@@ -719,6 +753,14 @@ class GNM_OT_pick_distance_vertex(Operator):
             return {'CANCELLED'}
 
 
+def draw_sigma_note(layout, row):
+    """Why a chord with this tolerance is still outside the fit (craniometry.resolve_chords), if it is."""
+    if row.sigma_mm <= 0:
+        layout.label(text='Enter the tolerance σ; skipped until then', icon='INFO')
+    elif row.sigma_mm == core.LEGACY_CHORD_SIGMA_MM and not row.sigma_confirmed:
+        layout.label(text='Old 2 mm default: enter σ again to confirm', icon='ERROR')
+
+
 def draw_donor_distances(layout, scene):
     settings = scene.gnm_craniometry
     box = layout.box()
@@ -729,9 +771,6 @@ def draw_donor_distances(layout, scene):
     box.template_list('GNM_UL_donor_distances', '', scene, 'gnm_donor_distances', settings, 'active_distance', rows=3)
     control = scene.gnm_donor_distances[settings.active_distance]
     box.prop(control, 'enabled')
-    box.prop(control, 'statistical')
-    if control.statistical and settings.weight <= 0:
-        box.prop(settings, 'weight', text='Statistical distance strength')
     for side in ('a', 'b'):
         box.prop_search(control, 'point_'+side, scene, 'gnm_cranial_points')
         row = box.row(align=True)
@@ -739,6 +778,7 @@ def draw_donor_distances(layout, scene):
         row.operator('gnm.pick_distance_vertex', text='Pick on donor').endpoint = 'vertex_'+side
     box.prop(control, 'offset_mm')
     box.prop(control, 'sigma_mm')
+    draw_sigma_note(box, control)
     points = [scene.gnm_cranial_points.get(code) for code in (control.point_a, control.point_b)]
     if all(p and _xyz(scene, p) is not None for p in points):
         length = float(np.linalg.norm(np.array(_xyz(scene, points[0])) - _xyz(scene, points[1])))
@@ -831,11 +871,11 @@ class GNM_PT_craniometry(Panel):
                     if binding.target_mode == 'reviewed_prediction':
                         box.prop(binding, 'target_mm')
                     box.prop(binding, 'sigma_mm'); box.prop(binding, 'influence')
+                    draw_sigma_note(box, binding)
                     box.prop(binding, 'method'); box.prop(binding, 'mapping_reviewed')
                     draw_endpoint_review(box, scene, binding)
             else:
                 layout.label(text='Statistical marker-pair control unavailable')
-        layout.prop(settings, 'weight')
         layout.label(text='Fit uses observed, reviewed endpoints only')
         for line in textwrap.wrap(settings.status, width=48):
             layout.label(text=line)
