@@ -106,21 +106,17 @@ def summarize_link(report: dict, ensemble: dict, scenario: str, digest: str) -> 
         baseline = _fit(case.get('baseline'), dimension)
         samples = [_fit(row, dimension) for row in case['samples']]
         nonconverged = [i for i, row in enumerate(samples) if not row['converged']]
-        clipped = [i for i, row in enumerate(samples) if row['clipped_active_count']]
         status = 'nonconverged' if nonconverged or not baseline['converged'] else 'converged'
-        for field, actual in (('nonconverged_indices', nonconverged), ('clipped_indices', clipped)):
-            recorded = case.get(field)
-            if (not isinstance(recorded, list) or any(type(i) is not int for i in recorded) or recorded != actual):
-                raise ValueError('Inconsistent ensemble '+field)
+        recorded = case.get('nonconverged_indices')
+        if (not isinstance(recorded, list) or any(type(i) is not int for i in recorded) or recorded != nonconverged):
+            raise ValueError('Inconsistent ensemble nonconverged_indices')
         if case.get('numerical_status') != status:
             raise ValueError('Inconsistent ensemble numerical_status')
         diagnostics[name] = dict(numerical_status=status, baseline_converged=baseline['converged'],
-            baseline_clipped_active_count=baseline['clipped_active_count'],
-            nonconverged_indices=nonconverged, clipped_indices=clipped, sample_count=count)
+            nonconverged_indices=nonconverged, sample_count=count)
     cfg = report['config']
     comparison = {key: dict(run=cfg.get(run_key), ensemble=settings.get(key)) for key, run_key in
-                  [('regularization', 'regularization'), ('identity_subspace', 'identity_subspace'),
-                   ('max_iter', 'max_iter'), ('tol', 'tolerance'), ('clip_sigma', 'clip_sigma'),
+                  [('prior_strength', 'prior_strength'), ('identity_subspace', 'identity_subspace'),
                    ('prior_weight', 'prior_weight')]}
     by_label = {label: i for i, label in enumerate(labels)}
     targets_match = len(labels) == len(report['landmarks']) and all(
@@ -128,8 +124,7 @@ def summarize_link(report: dict, ensemble: dict, scenario: str, digest: str) -> 
         and row['weight'] == weights[by_label[row['label']]]
         and np.array_equal(row['target_mm'], central[by_label[row['label']]]) for row in report['landmarks'])
     features = {key: copy.deepcopy(cfg.get(key)) for key in
-                ('skip_tps', 'no_dense_fit', 'depth_weighting', 'exclude', 'exclude_outliers',
-                 'symmetry_weight', 'distance_weight', 'measurement_weight', 'prior_soft_sigma')}
+                ('exclude', 'exclude_outliers', 'sigma_n_mm', 'sigma_t_mm')}
     features.update(skull_supplied='skull' in report['inputs'], profile_supplied='profile_constraint' in report['inputs'])
     return dict(status='linked_uncalibrated_analysis', source_sha256=digest,
         interpretation=INTERPRETATION, applies_to='related_marker_only_analysis',

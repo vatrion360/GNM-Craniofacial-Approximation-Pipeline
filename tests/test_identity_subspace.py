@@ -146,9 +146,13 @@ def test_holdout_refits_the_selected_subspace_without_target_leakage():
     full[:2], full[170] = small[:2], small[2]
     model = SimpleNamespace(mu=mu, basis=full, identity_dim=253, identity_names=names(),
                             generate=lambda c: mu+np.einsum('i,ivk->vk', c, full))
-    first = landmark_holdout(model, ids, targets, weights, identity_subspace='head')
+    from cranio.solver import Observation
+
+    def observed(points):
+        return [Observation(f'P{i}', int(v), tuple(p), 1., 1.) for i, (v, p) in enumerate(zip(ids, points))]
+    first = landmark_holdout(model, observed(targets), identity_subspace='head')
     changed = targets.copy()
     changed[0] += 100
-    second = landmark_holdout(model, ids, changed, weights, identity_subspace='head')
+    second = landmark_holdout(model, observed(changed), identity_subspace='head')
     assert first['identity_subspace'] == 'head'
     assert_allclose(first['predictions_mm'][0], second['predictions_mm'][0], atol=1e-12)

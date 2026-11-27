@@ -12,18 +12,7 @@ import sys
 
 from cranio.backend import default_npz_path
 from cranio.config import PipelineConfig
-from cranio.pipeline import RETIRED_OPTIONS, run_pipeline
-
-
-class _RetiredOption(argparse.Action):
-    """Refuse an option removed in 5.3.0a1 with an explanation, never ignore it."""
-
-    def __init__(self, option_strings, dest, **kwargs):
-        super().__init__(option_strings, dest, nargs='*', default=argparse.SUPPRESS, help=argparse.SUPPRESS)
-
-    def __call__(self, parser, namespace, values, option_string=None):
-        parser.error(f'{option_string} was retired in 5.3.0a1: {RETIRED_OPTIONS[option_string]}. '
-                     'See CHANGELOG.md, section 5.3.0a1.')
+from cranio.pipeline import RETIRED_OPTIONS, _RetiredOption, run_pipeline
 
 
 def parse_args(argv=None) -> PipelineConfig:

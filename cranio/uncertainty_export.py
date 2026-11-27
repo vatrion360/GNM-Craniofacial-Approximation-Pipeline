@@ -28,9 +28,6 @@ def _sample(model, row):
         raise ValueError('Scale must be finite and positive')
     if not np.allclose(r @ r.T, np.eye(3), rtol=0, atol=1e-10) or abs(np.linalg.det(r)-1) > 1e-10:
         raise ValueError('Rotation must be proper orthogonal (no reflection/shear)')
-    clipped = row.get('clipped_active_count')
-    if type(clipped) is not int or not 0 <= clipped <= model.identity_dim:
-        raise ValueError('Invalid clipped component count')
     return c, float(s), r, t
 
 
@@ -134,8 +131,6 @@ def summarize_ensemble(model, record, *, variants=3, regions=None, model_hash=No
         _sample(model, scenario.get('baseline'))
         for row in scenario['samples']:
             _sample(model, row)
-        if scenario.get('clipped_indices') != [i for i,s in enumerate(scenario['samples']) if s['clipped_active_count']]:
-            raise ValueError(f'{name}: inconsistent clipping diagnostics')
     outputs = {}
     for name, scenario in cases.items():
         samples = scenario['samples']
@@ -165,7 +160,6 @@ def summarize_ensemble(model, record, *, variants=3, regions=None, model_hash=No
                 regional_mean_distance_mm={key: float(distance[ids].mean()) for key, ids in selected_regions.items()}))
         outputs[name] = dict(mean=mean, sd_xyz=sd, spread=spread, variant_meshes=meshes,
             summary=dict(sample_count=count, ddof=1, numerical_status='converged',
-                clipped_indices=scenario['clipped_indices'], baseline_clipped=scenario['baseline']['clipped_active_count'],
                 regions=region_stats, selected_variants=selection, requested_variants=variants,
                 actual_variants=len(chosen), selection_method='nearest beta-centroid then farthest beta; ties by index; exact replay deduplication'))
     return outputs
@@ -228,8 +222,6 @@ def export_bundle(ensemble_path, model_path, output_dir, *, variants=3, regions_
         warnings.append('No anatomical regions configured; all_vertices includes internal geometry.')
     for name, surface in surfaces.items():
         summary = surface['summary']
-        if summary['clipped_indices'] or summary['baseline_clipped']:
-            warnings.append(f'Prior {name}: coefficient clipping active; dispersion can be truncated.')
         if summary['actual_variants'] < variants:
             warnings.append(f'Prior {name}: only {summary["actual_variants"]} distinct replay samples available.')
     destination.parent.mkdir(parents=True, exist_ok=True)

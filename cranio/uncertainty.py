@@ -1,21 +1,23 @@
-"""Opt-in, uncalibrated input-error propagation through the shared NumPy fit.
+"""Opt-in, uncalibrated input-error propagation through the unified statistical solver.
 
 Not a posterior sampler or an anatomical confidence estimator. Each draw refits
-similarity pose, identity, Huber weights and optionally lambda. Marker-only
-statistical fitting; no dense constraints, craniometry loss or local TPS.
+rigid pose (scale 1) and identity on observations that carry the declared sigma.
+Marker-only statistical fitting; no dense constraints, craniometry chords or local TPS.
 """
 import argparse
 import copy
 import json
 import math
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 
 from .catalog import canonicalize_keys
-from .fit_contract import DEFAULT_MAX_ITER, DEFAULT_TOL, HUBER_K_MM
 from .identity import active_components
-from .optimize import LossConfig, fit_identity
+from .observations import from_csv
+from .pipeline import _RetiredOption
+from .solver import MAX_ITERATIONS, SOLVER_REVISION, build_prior, solve
 from .validation import finite_array, has_documented_tissue_source, validate_points
 
 
@@ -78,23 +80,20 @@ def _truncated_depths(rng, location, sd, samples):
     return finite_array(values, 'sampled depths')
 
 
-def _fit_record(result):
-    """Replayable numeric output and convergence/clipping diagnostics."""
-    d = result.info.diagnostics
-    return dict(coefficients=result.coefficients.tolist(), scale=result.scale,
-                rotation=result.rotation.tolist(), translation_mm=result.translation.tolist(),
-                regularization=result.regularization, residuals_mm=result.residuals_mm.tolist(),
-                converged=d['converged'], stop_reason=d['stop_reason'], iterations=d['iterations'],
-                last_iteration_change=d['iteration_records'][-1],
-                clipped_active_count=d['identity_fit']['clipped_active_count'],
-                condition_number=d['least_squares']['condition_number'],
-                final_irls_weights=d['final_irls_weights'], identity_fit=d['identity_fit'])
+def _fit_record(solution, labels):
+    """Replayable numeric output and convergence diagnostics; the scale is always 1."""
+    residual = {m.label: m.residual_mm for m in solution.markers}
+    return dict(coefficients=solution.coefficients.tolist(), scale=1.0,
+                rotation=solution.rotation.tolist(), translation_mm=solution.translation.tolist(),
+                prior_strength=solution.prior_strength, residuals_mm=[residual[x] for x in labels],
+                converged=solution.converged, stop_reason='converged' if solution.converged else 'iteration_cap',
+                iterations=solution.iterations, flagged=list(solution.flagged))
 
 
 def monte_carlo_identity(model, targets, metadata, *, placement=None, samples=200, seed=0,
                          allow_partial=False, table=None, depth_labels=(), axis_policy='unconfigured',
-                         directions=None, regularization=30.0, identity_subspace='all',
-                         prior=None, prior_variants=('off',), max_iter=DEFAULT_MAX_ITER) -> dict:
+                         directions=None, identity_subspace='all', sigma_n_mm=None, sigma_t_mm=None,
+                         prior=None, prior_variants=('off',), prior_strength=1.0) -> dict:
     """Refit paired, seeded perturbations without modifying caller inputs.
 
     Coordinates/errors are world mm. Placement independently translates bone/skin
@@ -103,12 +102,17 @@ def monte_carlo_identity(model, targets, metadata, *, placement=None, samples=20
     then held fixed, listed as omitted and never relabelled zero/calibrated.
     At least one SD must be supplied. Prior scenarios share draws, never pooled.
 
+    Each fit is `solve` on observations built by `observations.from_csv` with the declared sigma
+    (v4 columns, reviewed workflow metadata, or --sigma-n-mm/--sigma-t-mm). A marker without sigma
+    is skipped and listed in `sigma_skipped`; the perturbation model is unchanged.
+
     Returns JSON-compatible replay records, not meshes (A2.2) or coverage (A2.4).
     """
     if type(samples) is not int or samples < 2 or type(seed) is not int or seed < 0:
         raise ValueError('samples must be an integer >= 2; seed a nonnegative integer')
-    if type(max_iter) is not int or max_iter < 1:
-        raise ValueError('max_iter must be a positive integer')
+    if (isinstance(prior_strength, bool) or not isinstance(prior_strength, (int, float))
+            or not math.isfinite(prior_strength) or prior_strength <= 0):
+        raise ValueError('prior_strength must be finite and positive')
     if type(allow_partial) is not bool:
         raise ValueError('allow_partial must be boolean')
     if not isinstance(metadata, dict):
@@ -122,13 +126,17 @@ def monte_carlo_identity(model, targets, metadata, *, placement=None, samples=20
         raise ValueError('Supply a prior exactly when an on variant is requested')
     if prior is not None and (not isinstance(prior, dict) or not {'mean', 'scale'} <= set(prior)):
         raise ValueError('Prior requires mean and scale')
+    observations, sigma_skipped, sigma_provenance = from_csv(
+        targets, metadata, sigma_n_mm=sigma_n_mm, sigma_t_mm=sigma_t_mm)
+    fitted = {obs.label for obs in observations}
+    targets = [t for t in targets if t.label in fitted]
     labels = [t.label for t in targets]
     indices = np.asarray([t.vertex for t in targets])
     if (any(not isinstance(s, str) or not s.strip() for s in labels) or len(set(labels)) != len(labels)
             or len(np.unique(indices)) != len(indices)):
         raise ValueError('Distinct nonempty labels and distinct vertices are required')
     original = validate_points([t.xyz for t in targets], 'original targets')
-    weights = finite_array([t.weight for t in targets], 'weights', (len(targets),))
+    weights = finite_array([obs.weight for obs in observations], 'weights', (len(targets),))
     config = placement_config(placement if placement is not None else
                               dict(schema_version=1, placement={}), labels)
     if 'face_origin_policy' in metadata:
@@ -182,7 +190,9 @@ def monte_carlo_identity(model, targets, metadata, *, placement=None, samples=20
         warnings.extend(table.warnings)
         warnings.extend(application['context']['warnings'])
         warnings.append(application['interpretation'])
-    if metadata.get('version') != 3:
+    if sigma_skipped:
+        warnings.append('Skipped, no sigma entered: ' + ', '.join(label for label, _ in sigma_skipped))
+    if metadata.get('version') not in (3, 4):
         warnings.append('Legacy CSV: bone positions and provenance unavailable; placement-only analysis.')
     warnings.extend(metadata.get('landmark_audit', {}).get('warnings', []))
     records = metadata.get('marker_records', {})
@@ -203,37 +213,35 @@ def monte_carlo_identity(model, targets, metadata, *, placement=None, samples=20
     finite_array(sample_targets, 'sample targets')
     output = {}
     for variant in variants:
-        options = {} if variant == 'off' else dict(prior_mean=prior['mean'], prior_scale=prior['scale'])
+        fit_prior = build_prior(None if variant == 'off' else prior, active, prior_strength)
         def fit(points):
-            return fit_identity(model.mu, model.basis, indices, points, weights,
-                                lam=regularization, active_components=active, max_iter=max_iter, **options)
-        baseline = _fit_record(fit(central))
+            return solve(model, [replace(obs, target=tuple(float(c) for c in point))
+                                 for obs, point in zip(observations, points)], prior=fit_prior)
+        baseline = _fit_record(fit(central), labels)
         results = []
         for index, points in enumerate(sample_targets):
             try:
-                results.append(_fit_record(fit(points)))
+                results.append(_fit_record(fit(points), labels))
             except (ValueError, np.linalg.LinAlgError) as exc:
                 # Never drop failures or retry until a convenient draw fits.
                 raise ValueError(f'{variant} sample {index}: fit failed; ensemble aborted: {exc}') from exc
         nonconverged = [i for i, r in enumerate(results) if not r['converged']]
-        clipped = [i for i, r in enumerate(results) if r['clipped_active_count']]
         output[variant] = dict(baseline=baseline, samples=results,
             numerical_status='nonconverged' if nonconverged or not baseline['converged'] else 'converged',
-            nonconverged_indices=nonconverged, clipped_indices=clipped)
+            nonconverged_indices=nonconverged)
         if nonconverged or not baseline['converged']:
             warnings.append(f'Prior {variant}: baseline converged={baseline["converged"]}; '
                             f'{len(nonconverged)}/{samples} draws did not converge; retained and flagged.')
-        if clipped or baseline['clipped_active_count']:
-            warnings.append(f'Prior {variant}: coefficient clipping active; nonlinear/truncated fit response.')
     from . import __version__
     return dict(schema_version=1, method='marker_error_propagation', calibration_status='uncalibrated',
                 analysis_status='partial_conditional_sensitivity' if missing else 'configured_input_propagation',
                 units='world_mm', samples=samples, seed=seed, rng='PCG64',
                 software=dict(cranio=__version__, numpy=np.__version__),
                 labels=labels, vertex_indices=indices.tolist(), weights=weights.tolist(),
-                settings=dict(regularization=regularization, identity_subspace=identity_subspace,
-                    allow_partial=allow_partial, prior_variants=list(variants), max_iter=max_iter,
-                    tol=DEFAULT_TOL, huber_k_mm=HUBER_K_MM, clip_sigma=LossConfig().clip_sigma, prior_weight=1.0),
+                settings=dict(identity_subspace=identity_subspace, allow_partial=allow_partial,
+                    prior_variants=list(variants), prior_strength=float(prior_strength), prior_weight=1.0,
+                    solver_revision=SOLVER_REVISION, max_iterations=MAX_ITERATIONS, sigma=sigma_provenance),
+                sigma_skipped=[list(row) for row in sigma_skipped],
                 prior_parameters=None if prior is None else dict(mean=np.asarray(prior['mean']).tolist(),
                                                                  scale=np.asarray(prior['scale']).tolist()),
                 placement=config, depth_distribution='parent normal truncated at zero by rejection',
@@ -254,13 +262,19 @@ def main(argv=None) -> int:
     inputs.add_argument('--placement', help='Placement error JSON; missing values remain unconfigured')
     parser.add_argument('--samples', type=int, default=200)
     parser.add_argument('--seed', type=int, default=0)
-    parser.add_argument('--max-iter', type=int, default=DEFAULT_MAX_ITER)
+    parser.add_argument('--sigma-n-mm', type=float, default=None,
+                        help='Case-wide normal sigma (mm) for a CSV without per-marker sigma; needs --sigma-t-mm')
+    parser.add_argument('--sigma-t-mm', type=float, default=None,
+                        help='Case-wide tangential sigma (mm), declared together with --sigma-n-mm')
+    parser.add_argument('--prior-strength', type=float, default=1.0,
+                        help='Multiplier of the identity prior rows (default 1)')
     parser.add_argument('--allow-partial', action='store_true')
     parser.add_argument('--tissue-table')
     parser.add_argument('--depth-labels', nargs='+', default=[])
     parser.add_argument('--tissue-axis', choices=('existing', 'source'), default='unconfigured')
     parser.add_argument('--tissue-directions')
-    parser.add_argument('--regularization', default='30')
+    for option in ('--regularization', '--max-iter'):
+        parser.add_argument(option, action=_RetiredOption)
     parser.add_argument('--identity-subspace', choices=('all', 'head'), default='all')
     parser.add_argument('--prior')
     parser.add_argument('--prior-variants', nargs='+', choices=('off', 'on'), default=['off'])
@@ -300,12 +314,12 @@ def main(argv=None) -> int:
                 [t.label for t in targets], metadata, args.paired_iid_isotropic_reason)
         result = monte_carlo_identity(backend.load(), targets, metadata,
             placement=placement,
-            samples=args.samples, seed=args.seed, max_iter=args.max_iter, allow_partial=args.allow_partial,
+            samples=args.samples, seed=args.seed, allow_partial=args.allow_partial,
             table=load_table(args.tissue_table) if args.tissue_table else None, depth_labels=args.depth_labels,
             axis_policy=args.tissue_axis,
             directions=load_directions(args.tissue_directions) if args.tissue_directions else None,
-            regularization='auto' if args.regularization == 'auto' else float(args.regularization),
-            identity_subspace=args.identity_subspace, prior=prior, prior_variants=args.prior_variants)
+            identity_subspace=args.identity_subspace, prior=prior, prior_variants=args.prior_variants,
+            sigma_n_mm=args.sigma_n_mm, sigma_t_mm=args.sigma_t_mm, prior_strength=args.prior_strength)
         result['warnings'].extend(gate_warnings)
         result.update(input_hashes=hashes, marker_metadata=metadata, skipped=skipped,
                       prior_record=None if prior is None else dict(sha256=prior['sha256'],
@@ -316,9 +330,9 @@ def main(argv=None) -> int:
                 interpretation='Conditional scenario from one pair per site; not a calibrated placement SD.')
             result['warnings'].append(result['repeatability_model']['interpretation'])
         import platform
-        from . import optimize
+        from . import solver
         result['implementation'] = dict(python=platform.python_version(), platform=platform.platform(),
-            uncertainty_sha256=sha256_file(__file__), optimize_sha256=sha256_file(optimize.__file__))
+            uncertainty_sha256=sha256_file(__file__), solver_sha256=sha256_file(solver.__file__))
         if not metadata.get('model_sha256'):
             result['warnings'].append('CSV model hash missing; correspondence compatibility not verified.')
         if any(sha256_file(p) != digest for p, digest in hashes.items()):

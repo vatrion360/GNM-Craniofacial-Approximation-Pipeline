@@ -1,11 +1,12 @@
 """Synthetic engineering checks; fixture SDs are not human tissue measurements."""
 import copy
 import json
+from dataclasses import replace
 import numpy as np
 import pytest
 from cranio.backend import GNMBackend
 from cranio.io_csv import MarkerTarget, read_marker_csv
-from cranio.optimize import fit_identity
+from cranio.solver import Observation, Prior, solve
 from cranio.tissue import empty_table, load_table, write_table
 from cranio.uncertainty import _truncated_depths, main, monte_carlo_identity, placement_config
 
@@ -25,7 +26,45 @@ def case(model_file, tmp_path):
 
 
 def run(case, **kwargs):
-    return monte_carlo_identity(*case[:3], **dict(dict(placement=case[3], samples=3), **kwargs))
+    return monte_carlo_identity(*case[:3], **dict(dict(placement=case[3], samples=3,
+                                                       sigma_n_mm=1., sigma_t_mm=1.), **kwargs))
+
+
+def observed(targets, points, sigma=1.):
+    return [Observation(t.label, t.vertex, tuple(p), sigma, sigma) for t, p in zip(targets, points)]
+
+
+def test_monte_carlo_uses_declared_sigma_observations(case):
+    model, targets, *_ = case
+    tight, loose = run(case, seed=3), run(case, seed=3, sigma_n_mm=4., sigma_t_mm=4.)
+    assert tight['settings']['sigma'] == dict(sigma_source='case_declaration',
+        declared=dict(sigma_n_mm=1., sigma_t_mm=1.), weight_source='origin_factor_only', ignored_csv_weights=False)
+    assert loose['settings']['sigma']['declared'] == dict(sigma_n_mm=4., sigma_t_mm=4.)
+    assert tight['target_draws_mm'] == loose['target_draws_mm']
+    for points, record in zip(loose['target_draws_mm'], loose['variants']['off']['samples']):
+        fit = solve(model, observed(targets, points, 4.))
+        np.testing.assert_array_equal(record['coefficients'], fit.coefficients)
+    assert tight['variants']['off']['baseline']['coefficients'] != loose['variants']['off']['baseline']['coefficients']
+    assert not {'clipped_indices'} & set(tight['variants']['off'])
+    assert not {'regularization', 'max_iter', 'tol', 'clip_sigma'} & set(tight['settings'])
+    with pytest.raises(ValueError, match='no per-marker sigma'):
+        monte_carlo_identity(*case[:3], placement=case[3], samples=3)
+    only_n = dict(sigma_n_mm=1., sigma_t_mm=None)
+    with pytest.raises(ValueError, match='needs both'):
+        run(case, **only_n)
+
+
+def test_markers_without_sigma_are_skipped_not_assumed(case):
+    model, targets, metadata, placement, _ = case
+    v4 = dict(metadata, version=4, marker_records={
+        t.label: dict(sigma_n_mm=None if t.label == 'P0' else 1., sigma_t_mm=1., constraint='FULL')
+        for t in targets})
+    placement = dict(placement, placement={k: v for k, v in placement['placement'].items() if k != 'P0'})
+    result = monte_carlo_identity(model, targets, v4, placement=placement, samples=2)
+    assert result['sigma_skipped'] == [['P0', 'sigma not entered']]
+    assert 'P0' not in result['labels'] and len(result['labels']) == len(targets) - 1
+    assert any('no sigma entered' in w for w in result['warnings'])
+    assert not any('Legacy CSV' in w for w in result['warnings'])
 
 
 def test_seed_replay_inputs_and_direct_solver_parity(case):
@@ -39,10 +78,11 @@ def test_seed_replay_inputs_and_direct_solver_parity(case):
         np.testing.assert_array_equal(old.xyz, new.xyz)
     assert before[1:] == (metadata, placement)
     for points, record in zip(a['target_draws_mm'], a['variants']['off']['samples']):
-        fit = fit_identity(model.mu, model.basis, np.arange(len(targets)), points, np.ones(len(targets)), lam=30.)
+        fit = solve(model, observed(targets, points))
         np.testing.assert_array_equal(record['coefficients'], fit.coefficients)
         np.testing.assert_array_equal(record['rotation'], fit.rotation)
-        assert record['regularization'] == fit.regularization
+        assert record['scale'] == 1.0 and record['prior_strength'] == fit.prior_strength
+        assert 'regularization' not in record and 'clipped_active_count' not in record
     fixed = copy.deepcopy(placement)
     for row in fixed['placement'].values():
         row['sigma_mm'] = 0.
@@ -92,15 +132,6 @@ def test_reviewed_source_axis_is_used_and_bound_to_table(case, tmp_path):
     path.write_text(json.dumps(doc))
     with pytest.raises(ValueError, match='table hash'):
         run(case, table=case[4], depth_labels=['P0'], axis_policy='source', directions=load_directions(path))
-
-
-def test_auto_lambda_is_refitted_in_every_sample(case):
-    result = run(case, regularization='auto')
-    for points, record in zip(result['target_draws_mm'], result['variants']['off']['samples']):
-        direct = fit_identity(case[0].mu, case[0].basis, np.arange(len(case[1])), points,
-                              np.ones(len(case[1])), lam='auto')
-        assert record['regularization'] == direct.regularization
-        np.testing.assert_array_equal(record['coefficients'], direct.coefficients)
 
 
 def test_no_seed_changes_global_numpy_random_state(case):
@@ -162,7 +193,8 @@ def test_prior_scenarios_paired_not_pooled(case):
 @pytest.mark.parametrize('kwargs', [dict(samples=1), dict(samples=True), dict(seed=-1), dict(seed=None),
     dict(allow_partial='yes'), dict(prior_variants=[]), dict(prior_variants=['off', 'off']),
     dict(prior_variants=['on']), dict(prior={'mean': []}), dict(depth_labels=['P0']),
-    dict(regularization=float('nan')), dict(identity_subspace='head'), dict(max_iter=True), dict(max_iter=0)])
+    dict(prior_strength=float('nan')), dict(identity_subspace='head'), dict(prior_strength=True),
+    dict(prior_strength=0)])
 def test_invalid_options(case, kwargs):
     with pytest.raises(ValueError):
         run(case, **kwargs)
@@ -192,13 +224,13 @@ def test_failed_draw_aborts_and_nonconvergence_retained(case, monkeypatch):
         count += 1
         if count == 3:
             raise ValueError('synthetic degenerate draw')
-        return fit_identity(*args, **kwargs)
-    monkeypatch.setattr(module, 'fit_identity', failure)
+        return solve(*args, **kwargs)
+    monkeypatch.setattr(module, 'solve', failure)
     with pytest.raises(ValueError, match='off sample 1.*ensemble aborted'):
         run(case)
     def limited(*args, **kwargs):
-        return fit_identity(*args, **dict(kwargs, max_iter=1))
-    monkeypatch.setattr(module, 'fit_identity', limited)
+        return replace(solve(*args, **kwargs), converged=False)
+    monkeypatch.setattr(module, 'solve', limited)
     result = run(case)
     assert len(result['variants']['off']['samples']) == 3
     assert result['variants']['off']['nonconverged_indices']
@@ -211,7 +243,8 @@ def test_cli_reproducibility_safe_outputs_and_config_errors(model_file, marker_f
     placement.write_text(json.dumps(dict(schema_version=1, placement={f'P{i}': dict(sigma_mm=.1, source='synthetic')
                                                                       for i in range(12)})))
     output = tmp_path/'result.json'
-    args = ['--input', str(marker_file), '--npz', str(model_file), '--placement', str(placement), '--samples', '2']
+    args = ['--input', str(marker_file), '--npz', str(model_file), '--placement', str(placement), '--samples', '2',
+            '--sigma-n-mm', '1', '--sigma-t-mm', '1']
     assert main(args+['--output', str(output)]) == 0
     original = output.read_bytes()
     result = json.loads(original)
@@ -241,13 +274,26 @@ def test_cli_input_change_refuses_publication(model_file, marker_file, tmp_path,
     monkeypatch.setattr(module, 'monte_carlo_identity', changed)
     out = tmp_path/'changed.json'
     assert main(['--input', str(marker_file), '--npz', str(model_file), '--placement', str(placement),
-                 '--allow-partial', '--samples', '2', '--output', str(out)]) == 2
+                 '--allow-partial', '--samples', '2', '--sigma-n-mm', '1', '--sigma-t-mm', '1',
+                 '--output', str(out)]) == 2
     assert not out.exists()
+
+
+def test_tools_refuse_retired_options(model_file, marker_file, tmp_path, capsys):
+    from cranio import evaluation
+    base = ['--input', str(marker_file), '--npz', str(model_file), '--output', str(tmp_path/'x.json')]
+    for tool in (main, evaluation.main):
+        for option in ('--regularization', '--max-iter'):
+            with pytest.raises(SystemExit) as stop:
+                tool(base + [option, '30'])
+            assert stop.value.code == 2
+            assert f'{option} was retired in 5.3.0a1' in capsys.readouterr().err
+    assert not (tmp_path/'x.json').exists()
 
 
 def test_csv_default_baseline_uses_shared_fit(model_file, marker_file):
     backend = GNMBackend(model_file)
     targets, _, metadata = read_marker_csv(marker_file, backend.index_to_label, backend.landmark_vertex_map)
-    result = monte_carlo_identity(backend.load(), targets, metadata, samples=2,
+    result = monte_carlo_identity(backend.load(), targets, metadata, samples=2, sigma_n_mm=1., sigma_t_mm=1.,
         placement=dict(schema_version=1, placement={t.label: dict(sigma_mm=0., source='synthetic zero') for t in targets}))
     assert result['variants']['off']['samples'][0] == result['variants']['off']['baseline']

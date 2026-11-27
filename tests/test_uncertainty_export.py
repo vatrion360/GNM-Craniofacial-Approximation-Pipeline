@@ -17,9 +17,9 @@ from cranio.validation import sha256_file
 def ensemble(model_file, tmp_path):
     model = GNMBackend(model_file).load()
     rows = [dict(coefficients=[0.]*model.identity_dim, scale=1., rotation=np.eye(3).tolist(),
-                 translation_mm=[float(x), 0., 0.], converged=True, clipped_active_count=0) for x in (-2, 0, 2, 4)]
+                 translation_mm=[float(x), 0., 0.], converged=True) for x in (-2, 0, 2, 4)]
     scenario = dict(baseline=copy.deepcopy(rows[1]), samples=rows, numerical_status='converged',
-                    nonconverged_indices=[], clipped_indices=[])
+                    nonconverged_indices=[])
     record = dict(schema_version=1, method='marker_error_propagation', calibration_status='uncalibrated',
         analysis_status='configured_input_propagation', units='world_mm', samples=len(rows),
         variants={'off': scenario}, input_hashes={str(model_file): sha256_file(model_file)},
@@ -103,7 +103,7 @@ def test_separate_priors_regions_and_no_input_mutation(ensemble):
 
 
 @pytest.mark.parametrize('bad', ['count', 'status', 'baseline', 'sample', 'rotation', 'reflection', 'scale',
-                               'nan', 'coefficients', 'clipping', 'units', 'calibrated', 'method', 'scenario'])
+                               'nan', 'coefficients', 'units', 'calibrated', 'method', 'scenario'])
 def test_invalid_or_nonconverged_ensemble_never_drops_rows(ensemble, bad):
     model, record, *_ = ensemble
     s = record['variants']['off']
@@ -116,7 +116,6 @@ def test_invalid_or_nonconverged_ensemble_never_drops_rows(ensemble, bad):
     if bad == 'scale': s['samples'][0]['scale'] = -1.
     if bad == 'nan': s['samples'][0]['translation_mm'][0] = np.nan
     if bad == 'coefficients': s['samples'][0]['coefficients'] = [0.]
-    if bad == 'clipping': s['clipped_indices'] = [0]
     if bad == 'units': record['units'] = 'm'
     if bad == 'calibrated': record['calibration_status'] = 'calibrated'
     if bad == 'method': record['method'] = 'posterior'
@@ -159,18 +158,15 @@ def test_export_determinism_hashes_numeric_ply_and_obj(ensemble, tmp_path):
     assert json.loads((outputs[0]/'summary.json').read_text()) == summaries[0]
 
 
-def test_clipping_partial_and_fewer_variants_remain_visible(ensemble, tmp_path):
+def test_partial_and_fewer_variants_remain_visible(ensemble, tmp_path):
     _, record, path, model_path = ensemble
     record['analysis_status'] = 'partial_conditional_sensitivity'
     record['omitted_error_inputs'] = ['placement:P0']
     s = record['variants']['off']
-    s['samples'][0]['clipped_active_count'] = 1
-    s['clipped_indices'] = [0]
     path.write_text(json.dumps(record))
     summary = export_bundle(path, model_path, tmp_path/'partial', variants=5)
     assert summary['analysis_status'] == 'partial_conditional_sensitivity'
     assert summary['omitted_error_inputs'] == ['placement:P0']
-    assert any('clipping active' in w for w in summary['warnings'])
     assert any('4 distinct' in w for w in summary['warnings'])
     assert 'partial_conditional_sensitivity' in (tmp_path/'partial/prior_off/spread.ply').read_text()
 

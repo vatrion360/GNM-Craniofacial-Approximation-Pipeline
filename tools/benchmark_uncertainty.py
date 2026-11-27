@@ -20,7 +20,6 @@ def main():
     parser.add_argument('--sigma-mm', required=True, type=float)
     parser.add_argument('--samples', type=int, default=200)
     parser.add_argument('--seed', type=int, default=0)
-    parser.add_argument('--max-iter', type=int, default=30)
     args = parser.parse_args()
     from cranio.backend import GNMBackend
     from cranio.io_csv import MarkerTarget
@@ -35,17 +34,18 @@ def main():
                   source='explicit synthetic engineering benchmark') for t in targets})
     start = time.perf_counter()
     result = monte_carlo_identity(model, targets, {'version': 3}, placement=config,
-                                 samples=args.samples, seed=args.seed, max_iter=args.max_iter)
+                                 samples=args.samples, seed=args.seed,
+                                 sigma_n_mm=args.sigma_mm, sigma_t_mm=args.sigma_mm)
     elapsed = time.perf_counter()-start
     scenario = result['variants']['off']
     print(json.dumps(dict(elapsed_seconds=elapsed, samples=args.samples, seed=args.seed,
-        sigma_mm=args.sigma_mm, max_iter=args.max_iter, markers=len(targets), components=model.identity_dim,
+        sigma_mm=args.sigma_mm, markers=len(targets), components=model.identity_dim,
         model_sha256=sha256_file(args.npz), python=platform.python_version(), platform=platform.platform(),
         logical_cpus=os.cpu_count(), openblas_num_threads=os.environ.get('OPENBLAS_NUM_THREADS'),
-        nonconverged=len(scenario['nonconverged_indices']), clipped=len(scenario['clipped_indices']),
+        nonconverged=len(scenario['nonconverged_indices']),
         baseline_converged=scenario['baseline']['converged'],
         max_iterations_used=max(s['iterations'] for s in scenario['samples']),
-        note='Synthetic model mean, placement only, lambda 30, no prior/TPS/dense; runtime only'), indent=2))
+        note='Synthetic model mean, placement only, unified solver, no prior/TPS/dense; runtime only'), indent=2))
 
 
 if __name__ == '__main__':

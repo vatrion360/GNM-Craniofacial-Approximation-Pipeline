@@ -86,7 +86,7 @@ def test_a2_consumes_report_only_with_documented_model(model_file,tmp_path):
     f.write_text(json.dumps(paired_report(a,b)))
     out=tmp_path/'ensemble.json'
     args=['--repeatability',str(f),'--input',str(csv),'--npz',str(model_file),'--output',str(out),
-          '--regularization','30','--samples','2','--allow-partial']
+          '--sigma-n-mm','1','--sigma-t-mm','1','--samples','2','--allow-partial']
     assert main(args)==2 and not out.exists()
     assert main(args+['--paired-iid-isotropic-reason','synthetic independence assumption'])==0
     result=json.loads(out.read_text())

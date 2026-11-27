@@ -29,7 +29,7 @@ def evidence(tmp_path, model_file, marker_file):
         f'P{i}': dict(sigma_mm=0., source='Synthetic zero-error replay') for i in range(12)})))
     path = tmp_path/'ensemble.json'
     args = ['--input', str(marker_file), '--npz', str(model_file), '--placement', str(placement),
-            '--samples', '2', '--output', str(path)]
+            '--samples', '2', '--sigma-n-mm', '1', '--sigma-t-mm', '1', '--output', str(path)]
     assert ensemble_cli(args) == 0
     return cfg, path
 
@@ -83,7 +83,7 @@ def test_unrequested_link_has_no_new_fields(evidence, tmp_path):
 
 
 @pytest.mark.parametrize('bad', ['model', 'markers', 'metadata', 'schema', 'method', 'units',
-    'calibrated', 'count', 'seed', 'sample_missing', 'nonconverged_index', 'clipped_index',
+    'calibrated', 'count', 'seed', 'sample_missing', 'nonconverged_index',
     'status', 'bool_converged', 'reflection', 'dimension', 'nan', 'duplicate_labels',
     'duplicate_vertices', 'weights', 'central_shape', 'partial', 'placement', 'warnings', 'scenarios'])
 def test_invalid_or_unrelated_evidence_refused(evidence, tmp_path, bad):
@@ -102,12 +102,11 @@ def test_invalid_or_unrelated_evidence_refused(evidence, tmp_path, bad):
     elif bad == 'seed': ensemble['seed'] = -1
     elif bad == 'sample_missing': scenario['samples'].pop()
     elif bad == 'nonconverged_index': scenario['nonconverged_indices'] = [False]
-    elif bad == 'clipped_index': scenario['clipped_indices'] = [0]
     elif bad == 'status': scenario['numerical_status'] = 'nonconverged'
     elif bad == 'bool_converged': scenario['samples'][0]['converged'] = 1
     elif bad == 'reflection': scenario['samples'][0]['rotation'] = [[-1,0,0], [0,1,0], [0,0,1]]
     elif bad == 'dimension': scenario['samples'][0]['coefficients'] = [0.]
-    elif bad == 'nan': ensemble['settings']['max_iter'] = float('nan')
+    elif bad == 'nan': ensemble['settings']['prior_strength'] = float('nan')
     elif bad == 'duplicate_labels': ensemble['labels'][1] = ensemble['labels'][0]
     elif bad == 'duplicate_vertices': ensemble['vertex_indices'][1] = ensemble['vertex_indices'][0]
     elif bad == 'weights': ensemble['weights'][0] = -1
@@ -122,21 +121,19 @@ def test_invalid_or_unrelated_evidence_refused(evidence, tmp_path, bad):
     assert not (tmp_path/'bad').exists()
 
 
-def test_nonconvergence_clipping_and_partial_sources_retained(evidence):
+def test_nonconvergence_and_partial_sources_retained(evidence):
     cfg, path = evidence
     ensemble = read(path)
     case = ensemble['variants']['off']
     case['samples'][0]['converged'] = False
     case['baseline']['converged'] = False
-    case['samples'][1]['clipped_active_count'] = 1
-    case.update(nonconverged_indices=[0], clipped_indices=[1], numerical_status='nonconverged')
+    case.update(nonconverged_indices=[0], numerical_status='nonconverged')
     ensemble.update(analysis_status='partial_conditional_sensitivity', omitted_error_inputs=['placement:P0'])
     ensemble['placement']['P0'] = dict(sigma_mm=None, source=None)
     before = copy.deepcopy(ensemble)
     result = summarize_link(read(cfg.output_json), ensemble, 'off', sha256_file(path))
     assert result['scenario_diagnostics']['off']['numerical_status'] == 'nonconverged'
     assert result['scenario_diagnostics']['off']['nonconverged_indices'] == [0]
-    assert result['scenario_diagnostics']['off']['clipped_indices'] == [1]
     assert result['placement']['P0']['sigma_mm'] is None
     assert result['omitted_error_inputs'] == ['placement:P0']
     assert ensemble == before
@@ -146,12 +143,11 @@ def test_different_targets_settings_and_extra_losses_never_claim_equivalence(evi
     cfg, path = evidence
     report = read(cfg.output_json)
     report['landmarks'][0]['target_mm'][0] += 1  # synthetic diagnostic difference
-    report['config'].update(regularization='adaptive', skip_tps=False, measurement_weight=1.)
+    report['config'].update(prior_strength=2., exclude_outliers=True)
     result = summarize_link(report, read(path), 'off', sha256_file(path))
     assert result['comparison']['central_targets_vertices_weights_exact_match'] is False
-    assert result['comparison']['settings']['regularization'] == dict(run='adaptive', ensemble=30.)
-    assert result['comparison']['run_features']['skip_tps'] is False
-    assert result['comparison']['run_features']['measurement_weight'] == 1.
+    assert result['comparison']['settings']['prior_strength'] == dict(run=2., ensemble=1.)
+    assert result['comparison']['run_features']['exclude_outliers'] is True
     assert result['comparison']['equivalence'] == 'not_established'
     assert result['final_mesh_uncertainty'] == 'not_assessed'
 
@@ -183,7 +179,8 @@ def test_real_prior_cli_link(tmp_path, model_file, marker_file):
         f'P{i}': dict(sigma_mm=0., source='Synthetic zero replay') for i in range(12)})))
     source = tmp_path/'ensemble.json'
     assert ensemble_cli(['--input', str(marker_file), '--npz', str(model_file), '--placement', str(placement),
-        '--samples', '2', '--prior', str(prior), '--prior-variants', 'off', 'on', '--output', str(source)]) == 0
+        '--samples', '2', '--sigma-n-mm', '1', '--sigma-t-mm', '1',
+        '--prior', str(prior), '--prior-variants', 'off', 'on', '--output', str(source)]) == 0
     output = build_record(cfg.output_json, tmp_path/'record', uncertainty_path=source, uncertainty_scenario='on')
     link = read(output)['assessments']['uncertainty']
     assert link['selected_prior_scenario'] == 'on'

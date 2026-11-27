@@ -10,6 +10,7 @@ Fitul trece prin solverul statistic unificat (cranio.solver): scara 1,
 sigma per marker, fara lambda adaptiv, IRLS, TPS sau constrangeri dense.
 """
 
+import argparse
 from dataclasses import replace
 import os
 from pathlib import Path
@@ -54,6 +55,19 @@ RETIRED_OPTIONS = {
     '--measurement-weight': 'reviewed craniometry chords enter the fit with their own sigma; there is no global weight',
     '--depth-weighting': 'the per-marker sigma (v4 columns, or --sigma-n-mm/--sigma-t-mm) replaces SD depth weighting',
 }
+
+
+
+class _RetiredOption(argparse.Action):
+    """Refuse an option removed in 5.3.0a1 with an explanation, never ignore it."""
+
+    def __init__(self, option_strings, dest, **kwargs):
+        super().__init__(option_strings, dest, nargs='*', default=argparse.SUPPRESS, help=argparse.SUPPRESS)
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        parser.error(f'{option_string} was retired in 5.3.0a1: {RETIRED_OPTIONS[option_string]}. '
+                     'See CHANGELOG.md, section 5.3.0a1.')
+
 
 _MINIMUM_MARKERS = 4
 _SKULL_SAMPLES = 200000  # skull surface samples for the distance check and skin-bone QC

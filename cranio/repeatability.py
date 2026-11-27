@@ -80,9 +80,9 @@ def for_uncertainty(document, labels, metadata, rationale):
     if result != document:
         raise ValueError('Repeatability report disagrees with its measurements')
     a = sessions['A']
-    if (metadata.get('version') != 3 or metadata.get('case_id') != a['case_id']
+    if (metadata.get('version') not in (3, 4) or metadata.get('case_id') != a['case_id']
             or metadata.get('observer_id') != a['observer_id']):
-        raise ValueError('Repeatability requires matching v3 case and observer IDs')
+        raise ValueError('Repeatability requires matching v3 or v4 case and observer IDs')
     manifest = metadata.get('bone_sources')
     if not isinstance(manifest,list) or not all(isinstance(r,dict) and _text(r.get('id')) for r in manifest):
         raise ValueError('Repeatability requires the exported observed bone source manifest')

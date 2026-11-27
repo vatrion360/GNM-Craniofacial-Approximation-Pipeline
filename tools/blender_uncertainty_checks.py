@@ -12,8 +12,9 @@ def run_uncertainty_checks(addon):
         np.array([[0, 1, 2]]), np.arange(8), np.ones((1, 8)), ['synthetic'])
     targets = [marker(str(i), i, p, 1.) for i, p in enumerate(mu)]
     placement = dict(schema_version=1, placement={str(i): dict(sigma_mm=.1, source='synthetic') for i in range(8)})
-    result = engine.monte_carlo_identity(model, targets, {'version': 3}, placement=placement, samples=2)
-    assert result == engine.monte_carlo_identity(model, targets, {'version': 3}, placement=placement, samples=2)
+    sigma = dict(sigma_n_mm=1., sigma_t_mm=1.)
+    result = engine.monte_carlo_identity(model, targets, {'version': 3}, placement=placement, samples=2, **sigma)
+    assert result == engine.monte_carlo_identity(model, targets, {'version': 3}, placement=placement, samples=2, **sigma)
     assert result['calibration_status'] == 'uncalibrated'
     assert len(result['variants']['off']['samples']) == 2
     print('BLENDER_UNCERTAINTY_NUMPY_PASS')

@@ -60,12 +60,13 @@ def test_named_origins_survive_csv_fit_record_and_mc(tmp_path,model_file):
     sp.write_text(json.dumps(dict(schema_version=1,placement=plac)))
     ensemble=tmp_path/'mc.json'
     assert main(['--placement',str(sp),'--input',str(csv),'--npz',str(model_file),'--output',str(ensemble),
-                 '--samples','2','--seed','17'])==0
+                 '--samples','2','--seed','17','--sigma-n-mm','1','--sigma-t-mm','1'])==0
     a=json.loads(ensemble.read_text())
     sd=np.array([.2,.4,.6,.2,.4,.6])
     np.testing.assert_allclose([a['placement'][r['label']]['sigma_mm'] for r in rows],sd)
     np.testing.assert_allclose(a['placement_draws_mm'],np.random.Generator(np.random.PCG64(17)).normal(size=(2,6,3))*sd[None,:,None])
-    assert a['weights']==expected
+    # The fit weight is the face-origin factor only; the catalog base weight never reaches it.
+    assert a['weights']==[w/.8 for w in expected]
     empty=copy.deepcopy(plac)
     empty['P1']['sigma_mm']=None
     m['face_origin_policy']['donor']['placement_sd_factor']=None

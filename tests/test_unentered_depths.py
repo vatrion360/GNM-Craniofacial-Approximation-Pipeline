@@ -60,14 +60,15 @@ def test_gate_leaves_documented_rows_alone():
 def test_evaluation_skips_unentered_depths(tmp_path, model_file, marker_file):
     csv_path = _legacy_csv(marker_file)
     out = tmp_path/'holdout.json'
-    assert evaluation.main(['--input', str(csv_path), '--npz', str(model_file), '--output', str(out)]) == 0
+    sigma = ['--sigma-n-mm', '1', '--sigma-t-mm', '1']
+    assert evaluation.main(['--input', str(csv_path), '--npz', str(model_file), '--output', str(out)] + sigma) == 0
     result = json.loads(out.read_text(encoding='utf-8'))
     assert not set(GATED) & set(result['labels'])
     assert [label for label, _ in result['skipped']] == GATED
     assert dict(result['skipped'])['P4'] == PLACEHOLDER_SKIP_REASON
     out.unlink()
     assert evaluation.main(['--input', str(csv_path), '--npz', str(model_file), '--output', str(out),
-                            '--accept-legacy-depths']) == 0
+                            '--accept-legacy-depths'] + sigma) == 0
     assert set(GATED) <= set(json.loads(out.read_text(encoding='utf-8'))['labels'])
 
 
