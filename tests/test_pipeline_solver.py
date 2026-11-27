@@ -133,12 +133,44 @@ def test_cli_exclude_outliers_is_sequential_and_reported(tmp_path, model_file):
 
 
 def test_cli_warns_when_settings_differ_from_metadata(tmp_path, model_file):
-    settings = dict(prior_strength=2, identity_subspace='all', prior_sha256=None, craniometry_sha256=None)
+    settings = dict(prior_strength=2, prior_weight=None, identity_subspace='all', prior_sha256=None,
+                    craniometry_sha256=None)
     csv = write_v4(tmp_path / 'markers.csv', model_file, fit_settings=settings)
     code, _, report = run(tmp_path, model_file, csv)
     assert code == 0
     assert any('prior_strength' in warning for warning in report['warnings'])
     code, _, report = run(tmp_path, model_file, csv, '--prior-strength', '2', name='matching')
     assert code == 0
-    assert not any('prior_strength' in warning for warning in report['warnings'])
+    assert not any('Fit settings differ' in warning for warning in report['warnings'])
     assert report['solver']['prior_strength'] == 2.0
+
+
+@pytest.mark.filterwarnings('ignore:Install `pyyaml`:UserWarning')  # numpy show_config in the report
+def test_cli_warns_when_prior_weight_differs_from_metadata(tmp_path, model_file):
+    """With a demographic prior, preview and finalize use prior_strength x prior_weight: both are compared."""
+    prior = tmp_path / 'prior.npz'
+    np.savez(prior, mean=np.array([.6, -.4, .2]), scale=np.ones(3), n_samples=12)
+    settings = dict(prior_strength=1., prior_weight=.5, identity_subspace='all', prior_sha256=sha256_file(prior),
+                    craniometry_sha256=None)
+    csv = write_v4(tmp_path / 'markers.csv', model_file, fit_settings=settings)
+    code, _, report = run(tmp_path, model_file, csv, '--prior', str(prior))
+    assert code == 0
+    assert any('prior_weight = 0.5 in the CSV, 1.0 here' in warning for warning in report['warnings']), report['warnings']
+    code, _, report = run(tmp_path, model_file, csv, '--prior', str(prior), '--prior-weight', '0.5', name='matching')
+    assert code == 0
+    assert not any('Fit settings differ' in warning for warning in report['warnings'])
+    assert report['solver']['prior_strength'] == .5
+
+
+@pytest.mark.filterwarnings('ignore:Install `pyyaml`:UserWarning')  # numpy show_config in the report
+def test_prior_weight_without_prior_is_refused(tmp_path, model_file):
+    """--prior-weight multiplies only a demographic prior; without --prior it would silently do nothing."""
+    csv = write_v4(tmp_path / 'markers.csv', model_file)
+    code, output, _ = run(tmp_path, model_file, csv, '--prior-weight', '2')
+    assert code == 2 and not output.exists()
+    cfg = PipelineConfig(input=str(csv), npz=str(model_file), output=str(tmp_path / 'face.obj'), prior_weight=2.)
+    cfg.fill_default_outputs()
+    with pytest.raises(ValueError, match='--prior-weight needs --prior'):
+        cfg.validate()
+    cfg.prior_weight = 1.
+    cfg.validate()

@@ -3335,11 +3335,13 @@ def _export_markers(scene, path, *, workflow_state=None):
     else:
         prior_path = _prior_path(scene)
         settings = _fit_settings(scene.gnm_live)
+        prior_sha256 = (_core_module('validation').sha256_file(prior_path)
+                        if prior_path and os.path.isfile(prior_path) else None)
+        # The prior weight multiplies the strength only with a demographic prior (solver.build_prior).
         meta['fit_settings'] = dict(prior_strength=settings['prior_strength'],
+                                    prior_weight=settings['prior_weight'] if prior_sha256 else None,
                                     identity_subspace=settings['identity_subspace'],
-                                    prior_sha256=(_core_module('validation').sha256_file(prior_path)
-                                                  if prior_path and os.path.isfile(prior_path) else None),
-                                    craniometry_sha256=craniometry_sha256)
+                                    prior_sha256=prior_sha256, craniometry_sha256=craniometry_sha256)
     _core_module('io_csv').write_marker_csv_v4(path, rows, meta)
     # The shared writer validates the closed temporary before publishing it.
 

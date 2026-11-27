@@ -16,7 +16,7 @@ CSV v4 (`# gnm-marker-csv v4`) is v3 plus six columns:
 | `constraint` | `FULL` (3 rows), `NORMAL` (1 row along the normal, tangent free) or `MINIMUM` (1 row, active only while the skin is short of the target). **An empty `constraint` cell is read as FULL** |
 | `normal_x`, `normal_y`, `normal_z` | Surface normal, all three or none. Required when σn differs from σt or the constraint is not FULL; when missing it is derived from the bone point to the target (depth above 0), otherwise the marker is skipped with the reason |
 
-Blender writes v4 from the fields of the markers (`wf_sigma_n`, `wf_sigma_t`, `wf_constraint`, the row normal) and records the fit settings (`fit_settings`: prior multiplier, identity subspace, prior and craniometry digests); the CLI warns when its own settings differ from the recorded ones. v1-v3 files stay readable. See [MARKERS](docs/MARKERS.md).
+Blender writes v4 from the fields of the markers (`wf_sigma_n`, `wf_sigma_t`, `wf_constraint`, the row normal) and records the fit settings (`fit_settings`: prior multiplier, demographic prior weight, identity subspace, prior and craniometry digests); the CLI warns when its own settings differ from the recorded ones. The prior weight is recorded only with a demographic prior, which it multiplies; `--prior-weight` other than 1 without `--prior` is refused. v1-v3 files stay readable. See [MARKERS](docs/MARKERS.md).
 
 ### Declaring one sigma for the whole case
 

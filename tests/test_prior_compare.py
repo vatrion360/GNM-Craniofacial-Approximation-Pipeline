@@ -122,6 +122,17 @@ def test_cli_audit_flags_and_unicode_reason(comparison):
     assert read_summary(comparison)[1]['justification'] == 'Scenariu verificabil șță'
 
 
+@pytest.mark.filterwarnings('ignore:Install `pyyaml`:UserWarning')  # numpy show_config in the report
+def test_prior_weight_applies_only_to_the_prior_scenario(comparison):
+    """The neutral fit has no prior, so no prior weight: config.validate refuses one there."""
+    comparison.prior_weight = 2.
+    assert run_pipeline(comparison) == 0
+    folder, summary = read_summary(comparison)
+    reports = [json.loads((folder/r['report']).read_text(encoding='utf-8')) for r in summary['scenarios']]
+    assert [r['config']['prior_weight'] for r in reports] == [1., 2.]
+    assert summary['prior']['weight'] == 2.
+
+
 def test_justification_is_case_metadata_not_a_frozen_numeric_setting(comparison):
     from cranio.protocol import scientific_settings
     first = scientific_settings(comparison)

@@ -19,7 +19,8 @@ MINIMUM_MARKERS = 4
 VERTEX_SKIP_REASON = 'no donor vertex'
 FLAGGED_MESSAGE = 'Residual exceeds its z limit; reposition or exclude with a reason'
 # What the guided fit uses, as the CSV v4 metadata `fit_settings` records it (craniometry_sha256 apart).
-FIT_SETTINGS = dict(prior_strength=1.0, identity_subspace='all', prior_sha256=None)
+# No demographic prior, so no prior weight applies (None, as the CLI records it without --prior).
+FIT_SETTINGS = dict(prior_strength=1.0, prior_weight=None, identity_subspace='all', prior_sha256=None)
 
 
 def observations_from_state(state):

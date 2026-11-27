@@ -245,8 +245,10 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     if not recorded_hash:
         warnings_list.append("Marker CSV has no model SHA-256; manually verify topology/correspondences.")
     # C6: the CSV records the settings that belong to "the same inputs" as the exported face.
+    # prior_weight multiplies the strength only with a demographic prior (solver.build_prior).
     warnings_list.extend(_fit_settings_warnings(_csv_meta.get('fit_settings'), dict(
-        prior_strength=cfg.prior_strength, identity_subspace=cfg.identity_subspace,
+        prior_strength=cfg.prior_strength, prior_weight=cfg.prior_weight if cfg.prior else None,
+        identity_subspace=cfg.identity_subspace,
         prior_sha256=input_hashes.get(cfg.prior) if cfg.prior else None, craniometry_sha256=craniometry_sha256)))
     if cfg.exclude:
         excl = set(cfg.exclude)

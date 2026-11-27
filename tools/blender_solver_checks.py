@@ -143,7 +143,7 @@ def check_export_markers_writes_v4_sigma_constraint_normal(addon, directory):
         assert path.read_text(encoding='utf-8').splitlines()[0] == io_csv.V4_MAGIC
         targets, _, meta = io_csv.read_marker_csv(path, {}, {})
         assert meta['version'] == 4 and 'sigma_declaration' not in meta
-        assert meta['fit_settings'] == dict(prior_strength=1., identity_subspace='all',
+        assert meta['fit_settings'] == dict(prior_strength=1., prior_weight=None, identity_subspace='all',
                                             prior_sha256=None, craniometry_sha256=None), meta['fit_settings']
         assert [t.weight for t in targets] == [1.]*5
         records = meta['marker_records']
@@ -171,6 +171,32 @@ def check_export_markers_writes_v4_sigma_constraint_normal(addon, directory):
         print('BLENDER_SOLVER_CSV_V4_PASS: sigma, constraint and surface normal per row; '
               'fit_settings and declaration in metadata; reader observations equal the snapshot')
     finally:
+        _remove_scene(scene, previous)
+
+
+def check_export_records_prior_weight(addon, directory):
+    """With a demographic prior, preview and finalize use prior_strength x prior_weight: the CSV records both."""
+    io_csv = addon._core_module('io_csv')
+    previous = bpy.context.window.scene
+    scene = _new_scene('Solver prior weight checks')
+    try:
+        for i, label in enumerate(_labels(addon, 4)):
+            _place(addon, scene, label, (10.*i, 0., 0.))
+        prior_file = Path(directory)/'prior_MALE_WHITE.npz'
+        np.savez(prior_file, mean=np.zeros(253), scale=np.ones(253), n_samples=1)  # synthetic; only hashed here
+        st = scene.gnm_live
+        st.prior_dir, st.prior_weight, st.prior_strength = str(directory), .5, 2.
+        st.prior_sex, st.prior_ethnicity = 'MALE', 'WHITE'
+        bpy.context.view_layer.update()
+        path = Path(directory)/'solver-prior.csv'
+        addon._export_markers(scene, str(path))
+        _, _, meta = io_csv.read_marker_csv(path, {}, {})
+        expected = dict(prior_strength=2., prior_weight=.5, identity_subspace='all', craniometry_sha256=None,
+                        prior_sha256=addon._core_module('validation').sha256_file(prior_file))
+        assert meta['fit_settings'] == expected, meta['fit_settings']
+        print('BLENDER_SOLVER_PRIOR_WEIGHT_PASS: fit_settings records the prior weight with a demographic prior')
+    finally:
+        addon._LIVE.prior = None
         _remove_scene(scene, previous)
 
 
@@ -370,6 +396,7 @@ def run_solver_checks(addon, directory):
     check_weight_of_defaults_to_one(addon)
     check_declare_sigma_fills_only_empty_fields(addon)
     check_export_markers_writes_v4_sigma_constraint_normal(addon, directory)
+    check_export_records_prior_weight(addon, directory)
     check_snapshot_derives_missing_normal(addon, directory)
     check_live_result_reports_sigma_skips(addon)
     check_legacy_chord_sigma_is_unconfirmed(addon)

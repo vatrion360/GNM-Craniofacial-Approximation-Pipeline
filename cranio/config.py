@@ -123,6 +123,9 @@ class PipelineConfig:
             value = getattr(self, name)
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be finite and positive")
+        if self.prior_weight != 1 and not self.prior:
+            raise ValueError('--prior-weight needs --prior: it multiplies the demographic prior only, so '
+                             'without one it would change nothing; remove it or select the prior file')
         if not isinstance(self.seed, int) or self.seed < 0:
             raise ValueError("seed must be a nonnegative integer")
         from .validation import validate_outputs

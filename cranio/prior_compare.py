@@ -80,7 +80,9 @@ def run_comparison(config) -> int:
         raise ValueError('Prior comparison directory exists; choose a fresh output prefix')
     children = []
     for name, prior, reason in [('neutral', None, None), ('prior', cfg.prior, cfg.prior_justification)]:
-        child = replace(cfg, prior=prior, prior_compare=False, prior_justification=reason,
+        # The prior weight multiplies the prior only: the neutral fit has none (config.validate refuses it).
+        child = replace(cfg, prior=prior, prior_weight=cfg.prior_weight if prior else 1.0,
+                        prior_compare=False, prior_justification=reason,
                         output=str(destination/name/'face.obj'), output_statistical=None,
                         output_error_mesh=None, output_json=None, output_stats=None, overwrite=False)
         child.fill_default_outputs()

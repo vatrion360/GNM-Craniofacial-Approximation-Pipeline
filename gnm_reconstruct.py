@@ -68,7 +68,7 @@ def parse_args(argv=None) -> PipelineConfig:
     parser.add_argument('--craniometry', default=None,
                         help='Case craniometry JSON in world mm; otherwise uses embedded CSV metadata')
     parser.add_argument('--prior-weight', type=float, default=1.0,
-                        help='Multiplier of the demographic prior selected with --prior')
+                        help='Multiplier of the demographic prior selected with --prior; refused without --prior')
     parser.add_argument('--skull-normals-reviewed', action="store_true")
     parser.add_argument('--skull-flip-normals', action="store_true")
     parser.add_argument('--geometry-qc', default='basic')
