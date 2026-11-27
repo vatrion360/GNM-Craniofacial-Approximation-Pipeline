@@ -195,7 +195,7 @@ No sigma is ever assumed: a marker with no sigma is skipped with the reason `sig
 
 **Chords with a confirmed sigma.** A reviewed craniometry chord enters the fit only with a sigma of its own (confirmed by the user); a chord without sigma is skipped with its reason. The legacy 2 mm default counts as unconfirmed until the user confirms or changes it.
 
-**Donor replay.** A signed guided case made with the earlier donor method (revisions 1-4) reproduces its signed face through `python -m cranio.donor_fit` (Blender does it automatically while the inputs match the signature). `gnm_reconstruct.py` on such a file gives the solver face. Replay of a real 21.0.10 case matches within 1e-6 mm, not byte for byte.
+**Donor replay.** A signed guided case made with the earlier donor method (revisions 1-4) reproduces its signed face through `python -m cranio.donor_fit` (Blender does it automatically while the inputs match the signature). `gnm_reconstruct.py` on such a file gives the solver face and warns, in the console and the report, naming `python -m cranio.donor_fit --input <csv>`. Replay of a real 21.0.10 case matches within 1e-6 mm, not byte for byte.
 
 **Retired options.** `--regularization`, `--lambda-*`, `--max-iter`, `--local-correction`, the dense options, `--measurement-weight`, `--depth-weighting` and the others in the [CHANGELOG, section 5.3.0a1](../CHANGELOG.md) stop with an explanation.
 

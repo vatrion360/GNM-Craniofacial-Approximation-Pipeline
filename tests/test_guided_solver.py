@@ -405,6 +405,8 @@ def test_guided_export_equals_cli_on_exported_csv(tmp_path, mm_model, monkeypatc
     cli = json.loads(output.with_name('face_report.json').read_text(encoding='utf-8'))
     assert sorted(chord['name'] for chord in cli['solver']['chords']) == ['eu-eu', 'g – op']
     assert not any('Fit settings differ' in warning for warning in cli.get('warnings', []))
+    # A solver workflow is not a signed donor case: no donor replay notice.
+    assert not any('cranio.donor_fit' in warning for warning in cli.get('warnings', []))
 
 
 def test_v4_exchange_checks_sigma_constraint_and_normal(tmp_path, mm_model):
@@ -474,3 +476,37 @@ def test_cli_fits_a_v3_manual_donor_csv_with_the_solver(tmp_path, monkeypatch):
                    encoding='utf-8')
     assert gnm_reconstruct.main(['--input', str(csv)]) == 0
     assert called == [str(csv)]
+
+
+@pytest.mark.filterwarnings('ignore:Install `pyyaml`:UserWarning')  # numpy show_config in the report
+def test_cli_on_a_signed_v3_manual_donor_csv_warns_and_names_the_donor_replay(tmp_path, model_file, caplog):
+    """R16 + R21: the real pipeline fits a signed donor CSV with the solver and says the face differs."""
+    import gnm_reconstruct
+    model = GNMBackend(str(model_file)).load()
+    state = donor_state(model)
+    rows = []
+    for label, row in state['markers'].items():
+        row.update(bone_status='observed', source='Fixture')
+        rows.append(dict(label=label, vertex=row['vertex'], placed=1, x=row['target'][0], y=row['target'][1],
+                         z=row['target'][2], weight=row['weight'], bone_x=row['bone'][0], bone_y=row['bone'][1],
+                         bone_z=row['bone'][2], tissue_depth_mm=row['depth'], tissue_source='Fixture', use_for_fit=1,
+                         bone_status='observed', mapping_reviewed=1))
+    digest = sha256_file(model_file)
+    state['case'].update(case_id='c1', observer_id='o1', protocol_id='p1', donor_hash=digest)
+    state = signed(model, state)
+    state['diagnostic']['geometry'] = {}
+    state = _accept(state, state['diagnostic'])
+    assert workflow.is_signed_donor_case(state)
+    csv = tmp_path / 'signed.csv'
+    write_marker_csv_v3(csv, rows, dict(case_id='c1', observer_id='o1', protocol_id='p1', model_sha256=digest,
+                                        bone_sources=[], workflow=state))
+    output = tmp_path / 'cli' / 'face.obj'
+    with caplog.at_level('WARNING', logger='cranio.pipeline'):
+        assert gnm_reconstruct.main(['--input', str(csv), '--npz', str(model_file), '--output', str(output)]) == 0
+    replay = f'python -m cranio.donor_fit --input {csv}'
+    console = [r.getMessage() for r in caplog.records if r.levelname == 'WARNING' and replay in r.getMessage()]
+    assert len(console) == 1 and 'differs from the signed donor face' in console[0], caplog.text
+    report = json.loads(output.with_name('face_report.json').read_text(encoding='utf-8'))
+    notice, = [warning for warning in report['warnings'] if replay in warning]
+    assert notice in console[0] and notice in output.with_name('face_statistici.txt').read_text(encoding='utf-8')
+    assert report['solver']['revision'] == SOLVER_REVISION

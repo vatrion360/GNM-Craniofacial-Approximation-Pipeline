@@ -138,6 +138,18 @@ def _fit_settings_warnings(settings, current):
             'exported one: ' + '; '.join(differ)]
 
 
+def _signed_donor_warnings(state, csv_path):
+    """R16/R21: a signed manual donor case gets the solver face here; say so and name the replay."""
+    from .workflow import DONOR_METHOD, is_signed_donor_case
+    if not isinstance(state, dict) or state.get('method') != DONOR_METHOD or not is_signed_donor_case(state):
+        return []
+    message = ('This CSV holds a signed manual donor case. gnm_reconstruct.py fits it with the unified statistical '
+               'solver, so this face differs from the signed donor face. To reproduce the signed face, run: '
+               f'python -m cranio.donor_fit --input {csv_path}')
+    logger.warning(f"[!] {message}")
+    return [message]
+
+
 def run_pipeline(cfg: PipelineConfig) -> int:
     """Public API: user input failures return 2, including missing dependencies."""
     try:
@@ -189,6 +201,7 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
         cfg.input, backend.index_to_label, label_to_vertex)
     # A guided-workflow CSV (v3 manual_donor or v4 gnm_statistical) is fitted here too: sigma comes from
     # the v4 columns or the workflow metadata. Only python -m cranio.donor_fit replays a signed donor face.
+    warnings_list.extend(_signed_donor_warnings(_csv_meta.get('workflow'), cfg.input))
     # B1 (spec 5.4c), read before a tissue table may replace a depth: values older versions wrote.
     from .io_csv import LEGACY_SKIP_REASON, gate_unentered_depths, unentered_depth_reasons
     unentered = unentered_depth_reasons(_csv_meta)
