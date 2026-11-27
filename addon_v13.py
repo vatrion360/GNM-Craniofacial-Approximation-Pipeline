@@ -2069,10 +2069,11 @@ def _marker_terms(scene, item, *, origin_factors=True):
 
 
 def _marker_sigma(item):
-    """(sigma_n, sigma_t, constraint, normal) of a marker, as the solver and the CSV v4 read them.
+    """(sigma_n, sigma_t, constraint, surface normal) of a marker, as the CSV v4 columns hold them.
 
     A sigma of 0 is not entered: None, never a default. The normal is the bone-surface axis
-    the guided state uses (blender_workflow.surface_axis), or None when the marker has none.
+    the guided state uses (blender_workflow.surface_axis), or None when the marker has none;
+    the fit snapshot then applies observations.derive_normal, like the CLI reader.
     """
     axis = _core_module('blender_workflow').surface_axis(item)
     return (float(item.wf_sigma_n) if item.wf_sigma_n > 0 else None,
@@ -2107,14 +2108,20 @@ def _build_snapshot(scene):
         _core_module('blender_scenarios').active(scene)
     labels, verts, tgts, ws = [], [], [], []
     sigma_n, sigma_t, constraints, normals = [], [], [], []
+    derive_normal = _core_module('observations').derive_normal
     for item, vid in _included_fit_markers(scene):
         p = item.target_empty.matrix_world.translation
         labels.append(item.label)
         verts.append(vid)
         tgts.append((p.x, p.y, p.z))
         ws.append(_marker_terms(scene,item)[1])
-        for values, value in zip((sigma_n, sigma_t, constraints, normals), _marker_sigma(item)):
-            values.append(value)
+        n_sigma, t_sigma, constraint, surface = _marker_sigma(item)
+        sigma_n.append(n_sigma)
+        sigma_t.append(t_sigma)
+        constraints.append(constraint)
+        # Without a surface normal, the bone-to-target direction: the CLI reader's rule exactly.
+        normals.append(derive_normal(surface, tuple(item.bone_empty.matrix_world.translation),
+                                     (p.x, p.y, p.z), float(item.tissue_depth_mm)))
     if not scene.gnm_settings.mandible_aligned and any(label in _MARKER_DATA.MANDIBULAR_LANDMARKS for label in labels):
         raise ValueError('Review mandibular articulation before using mandibular landmarks')
     _core_module('marker_audit').require_unique_landmarks(labels, verts, tgts)
@@ -2809,6 +2816,16 @@ class GNM_OT_load_live_model(Operator):
         return {"FINISHED"}
 
 
+def _sigma_declarations(scene):
+    """The scene's case-wide sigma declarations, oldest first, as plain dicts."""
+    stored = scene.get('gnm_sigma_declaration')
+    if stored is None:
+        return []
+    if hasattr(stored, 'to_dict'):  # one declaration stored before the list was kept
+        return [stored.to_dict()]
+    return [entry.to_dict() for entry in stored]
+
+
 class GNM_OT_declare_sigma(Operator):
     """Declare one case-wide sigma for the placed, included markers that have none."""
     bl_idname = 'gnm.declare_sigma'
@@ -2838,8 +2855,9 @@ class GNM_OT_declare_sigma(Operator):
                 setattr(item, name, self.sigma_n_mm if name == 'wf_sigma_n' else self.sigma_t_mm)
             if empty:
                 filled.append(item.label)
-        scene['gnm_sigma_declaration'] = dict(sigma_n_mm=float(self.sigma_n_mm),
-                                              sigma_t_mm=float(self.sigma_t_mm), labels=filled)
+        # Every declaration is kept, in order: later ones never rewrite what an earlier one filled.
+        scene['gnm_sigma_declaration'] = _sigma_declarations(scene) + [dict(
+            sigma_n_mm=float(self.sigma_n_mm), sigma_t_mm=float(self.sigma_t_mm), labels=filled)]
         _request_refit(scene)
         self.report({'INFO'}, f'Declared sigma filled {len(filled)} markers; entered values kept')
         return {'FINISHED'}
@@ -3285,9 +3303,9 @@ def _export_markers(scene, path, *, workflow_state=None):
     if scene.gnm_cranial_points:
         meta['craniometry'] = _core_module('blender_craniometry').document(scene, manifest, model_digest)
         craniometry_sha256 = _core_module('craniometry').document_sha256(meta['craniometry'])
-    declaration = scene.get('gnm_sigma_declaration')
-    if declaration is not None:
-        meta['sigma_declaration'] = declaration.to_dict()
+    declarations = _sigma_declarations(scene)
+    if declarations:
+        meta['sigma_declaration'] = declarations
     # C6: the settings that belong to "the same inputs"; the CLI warns when its own differ.
     prior_path = _prior_path(scene)
     settings = _fit_settings(scene.gnm_live)

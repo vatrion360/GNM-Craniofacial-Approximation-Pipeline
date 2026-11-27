@@ -101,8 +101,17 @@ def check_declare_sigma_fills_only_empty_fields(addon):
         assert bpy.ops.gnm.declare_sigma(sigma_n_mm=1.5, sigma_t_mm=1.) == {'FINISHED'}
         sigma = {label: (item.wf_sigma_n, item.wf_sigma_t) for label, item in items.items()}
         assert sigma == {a: (1.5, 1.), b: (3., 1.), c: (2., 2.), d: (0., 0.), e: (0., 0.)}, sigma
-        assert scene['gnm_sigma_declaration'].to_dict() == dict(sigma_n_mm=1.5, sigma_t_mm=1., labels=[a, b])
-        print('BLENDER_SOLVER_DECLARE_SIGMA_PASS: only empty sigma on placed, included markers; declaration recorded')
+        first = dict(sigma_n_mm=1.5, sigma_t_mm=1., labels=[a, b])
+        assert [entry.to_dict() for entry in scene['gnm_sigma_declaration']] == [first]
+        # A second declaration is appended; it fills only what is still empty.
+        items[d].use_for_fit = True
+        assert bpy.ops.gnm.declare_sigma(sigma_n_mm=2.5, sigma_t_mm=.5) == {'FINISHED'}
+        sigma = {label: (item.wf_sigma_n, item.wf_sigma_t) for label, item in items.items()}
+        assert sigma == {a: (1.5, 1.), b: (3., 1.), c: (2., 2.), d: (2.5, .5), e: (0., 0.)}, sigma
+        assert ([entry.to_dict() for entry in scene['gnm_sigma_declaration']]
+                == [first, dict(sigma_n_mm=2.5, sigma_t_mm=.5, labels=[d])])
+        print('BLENDER_SOLVER_DECLARE_SIGMA_PASS: only empty sigma on placed, included markers; '
+              'two declarations recorded in order')
     finally:
         _remove_scene(scene, previous)
 
@@ -147,21 +156,55 @@ def check_export_markers_writes_v4_sigma_constraint_normal(addon, directory):
                 assert record['normal'] is None
             else:
                 np.testing.assert_allclose(record['normal'], normal, atol=1e-7)
-        # The CLI reader builds exactly the observations of the live snapshot (rows with a normal).
+        # The CLI reader builds exactly the observations of the live snapshot.
         from_csv, csv_skipped, provenance = observations.from_csv(targets, meta)
         live, live_skipped = preview.observations_from_snapshot(addon._build_snapshot(scene))
         assert provenance['sigma_source'] == 'per_marker_csv' and csv_skipped == live_skipped
         assert live_skipped == [(unentered.label, observations.SIGMA_SKIP_REASON)]
-        assert ([o for o in from_csv if o.label != without_normal.label]
-                == [o for o in live if o.label != without_normal.label])
+        assert from_csv == live
         assert bpy.ops.gnm.declare_sigma(sigma_n_mm=1., sigma_t_mm=1.) == {'FINISHED'}
         addon._export_markers(scene, str(path))
         _, _, meta = io_csv.read_marker_csv(path, {}, {})
-        assert meta['sigma_declaration'] == dict(sigma_n_mm=1., sigma_t_mm=1.,
-                                                 labels=[normal_only.label, unentered.label, minimum.label])
+        assert meta['sigma_declaration'] == [dict(sigma_n_mm=1., sigma_t_mm=1.,
+                                                  labels=[normal_only.label, unentered.label, minimum.label])]
         assert meta['marker_records'][unentered.label]['sigma_n_mm'] == 1.
         print('BLENDER_SOLVER_CSV_V4_PASS: sigma, constraint and surface normal per row; '
               'fit_settings and declaration in metadata; reader observations equal the snapshot')
+    finally:
+        _remove_scene(scene, previous)
+
+
+def check_snapshot_derives_missing_normal(addon, directory):
+    """Without a surface normal the snapshot uses observations.derive_normal, as the CLI reader does."""
+    io_csv = addon._core_module('io_csv')
+    observations = addon._core_module('observations')
+    preview = addon._core_module('preview')
+    previous = bpy.context.window.scene
+    scene = _new_scene('Solver derived normal checks')
+    try:
+        labels = _labels(addon, 4)
+        for i, label in enumerate(labels):
+            # The last marker has a 0 mm depth: bone and target coincide, so no normal can be derived.
+            _place(addon, scene, label, (10.*i, 20., 30.), (0., 1., 0.), depth=0. if i == 3 else 5.)
+        items = [addon._marker_item(scene, label) for label in labels]
+        for item in items:
+            item.wf_sigma_n, item.wf_sigma_t = 2., 1.  # anisotropic: a normal is required
+        for item in items[2:]:
+            del item.bone_empty['gnm_normal']
+        bpy.context.view_layer.update()
+        snap = addon._build_snapshot(scene)
+        assert snap['normals'] == [(0., 1., 0.)]*3 + [None], snap['normals']
+        live, live_skipped = preview.observations_from_snapshot(snap)
+        assert live_skipped == [(labels[3], observations.NORMAL_SKIP_REASON)]
+        path = Path(directory)/'derived-normal.csv'
+        addon._export_markers(scene, str(path))
+        targets, _, meta = io_csv.read_marker_csv(path, {}, {})
+        # The CSV keeps the surface normal column empty; the reader derives the same normal.
+        assert [meta['marker_records'][label]['normal'] for label in labels[2:]] == [None, None]
+        from_csv, csv_skipped, _ = observations.from_csv(targets, meta)
+        assert from_csv == live and csv_skipped == live_skipped
+        print('BLENDER_SOLVER_DERIVED_NORMAL_PASS: missing surface normal -> bone-to-target direction, '
+              'as the CLI reader; no depth -> skipped')
     finally:
         _remove_scene(scene, previous)
 
@@ -264,6 +307,7 @@ def run_solver_checks(addon, directory):
     check_weight_of_defaults_to_one(addon)
     check_declare_sigma_fills_only_empty_fields(addon)
     check_export_markers_writes_v4_sigma_constraint_normal(addon, directory)
+    check_snapshot_derives_missing_normal(addon, directory)
     check_live_result_reports_sigma_skips(addon)
     check_legacy_chord_sigma_is_unconfirmed(addon)
     print('BLENDER_SOLVER_PASS')

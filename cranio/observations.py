@@ -33,10 +33,15 @@ def _declaration(sigma_n_mm, sigma_t_mm):
     return {'sigma_n_mm': float(sigma_n_mm), 'sigma_t_mm': float(sigma_t_mm)}
 
 
-def _derived_normal(record):
-    """Unit vector from the bone point to the target, when both exist and the depth is above 0."""
-    bone, target = record.get('bone_xyz_mm'), record.get('target_xyz_mm')
-    if bone is None or target is None or not record.get('tissue_depth_mm', 0.) > 0:
+def derive_normal(normal, bone, target, depth):
+    """The marker normal of the CLI reader and of the Blender snapshot: one rule for both.
+
+    The surface normal when it has length 0.5 or more; otherwise the unit vector from the bone
+    point to the target, when both exist and the depth is above 0; otherwise None.
+    """
+    if normal is not None and float(np.linalg.norm(np.asarray(normal, float))) >= .5:
+        return tuple(float(c) for c in normal)
+    if bone is None or target is None or depth is None or not depth > 0:
         return None
     vector = np.asarray(target, float) - np.asarray(bone, float)
     length = float(np.linalg.norm(vector))
@@ -86,8 +91,8 @@ def from_csv(targets, metadata, *, sigma_n_mm=None, sigma_t_mm=None):
         if sigma_n is None or (sigma_t is None and constraint == 'FULL'):
             skipped.append((target.label, SIGMA_SKIP_REASON))
             continue
-        if normal is None:
-            normal = _derived_normal(record)
+        normal = derive_normal(normal, record.get('bone_xyz_mm'), record.get('target_xyz_mm'),
+                               record.get('tissue_depth_mm'))
         if normal is None and (constraint != 'FULL' or sigma_n != sigma_t):
             skipped.append((target.label, NORMAL_SKIP_REASON))
             continue

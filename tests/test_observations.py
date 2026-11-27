@@ -3,7 +3,7 @@ import pytest
 
 from cranio import workflow
 from cranio.io_csv import MarkerTarget, read_marker_csv, write_marker_csv_v4
-from cranio.observations import NORMAL_SKIP_REASON, SIGMA_SKIP_REASON, from_csv
+from cranio.observations import NORMAL_SKIP_REASON, SIGMA_SKIP_REASON, derive_normal, from_csv
 from cranio.solver import validate_observations
 
 
@@ -48,6 +48,19 @@ def test_normal_derived_from_bone_to_target(tmp_path):
     assert skipped == [('P1', NORMAL_SKIP_REASON)]
     assert observations[0].normal == (0., 0., 1.)
     assert observations[1].label == 'P2' and observations[1].normal is None
+
+
+def test_derive_normal_is_the_one_rule_for_cli_and_blender():
+    bone, target = (1., 2., 3.), (1., 6., 6.)
+    # A surface normal of length 0.5 or more is kept exactly as given.
+    assert derive_normal((0., 0., .5), bone, target, 5.) == (0., 0., .5)
+    # Missing or too short: the unit vector from the bone point to the target.
+    for normal in (None, (0., 0., 0.), (0., .3, .3)):
+        assert derive_normal(normal, bone, target, 5.) == (0., .8, .6)
+    # Without both points, or without a depth above 0, there is no normal.
+    for args in ((None, target, 5.), (bone, None, 5.), (bone, target, 0.), (bone, target, None),
+                 (bone, bone, 5.)):
+        assert derive_normal(None, *args) is None
 
 
 def v3_file(tmp_path, raw_v3_writer, metadata=None, **change):
