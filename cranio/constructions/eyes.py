@@ -1,6 +1,6 @@
 """Proportional eyeball placement of Guyomarc'h et al. 2012.
 
-Guyomarc'h P, Dutailly B, Charton J, Santos F, Desbarats P, Coqueugniot H.
+Guyomarc'h P, Dutailly B, Couture C, Coqueugniot H (2012).
 J Forensic Sci 57(5):1271-1275. The most anterior point of the eyeball (oa) is
 the intersection of three planes: 44.1 % of the orbital height (OBH) below sk,
 57.6 % of the orbital breadth (OBB) lateral from d, and 51.3 % of OBH anterior
