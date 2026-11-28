@@ -102,3 +102,27 @@ def test_no_sk_or_d_predicts_nothing_without_error():
     assert 'FH_rms_mm' in c.measures
     assert any('sagittal orientation' in n for n in c.notes)
     assert c.missing == ('d_L', 'd_R', 'sk_L', 'sk_R')
+
+
+def _relabel(points):
+    """Swap every left/right label, keeping the coordinates."""
+    swap = {'L': 'R', 'R': 'L'}
+    return {f'{k[:-1]}{swap[k[-1]]}': v for k, v in points.items()}
+
+
+@pytest.mark.parametrize('code, point', [('sk_L', (32, 76, -10)), ('sk_R', (-32, 76, -10))])
+def test_sk_below_or_on_one_orbit_raises(code, point):
+    """An inverted orbit is refused, not reduced to an out-of-range OBH note."""
+    side = code[-1]
+    with pytest.raises(ValueError, match=f'sk_{side} is not above or_{side}: left/right labels mirrored'):
+        guyomarch_2012(dict(P, **{code: point}))
+
+
+def test_mirrored_case_gives_mirrored_prediction():
+    asymmetric = dict(P, sk_L=(31, 75, 37), dlom_R=(-47, 63, 17), ec_L=(53, 68, 21))
+    m = np.diag([-1.0, 1.0, 1.0])
+    mirrored = _relabel({k: tuple(m @ np.asarray(v, float)) for k, v in asymmetric.items()})
+    base = guyomarch_2012(asymmetric)
+    out = guyomarch_2012(mirrored)
+    assert out.predicted['oa_R'] == approx(tuple(m @ np.asarray(base.predicted['oa_L'])), abs=1e-9)
+    assert out.predicted['oa_L'] == approx(tuple(m @ np.asarray(base.predicted['oa_R'])), abs=1e-9)

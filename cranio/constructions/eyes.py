@@ -61,6 +61,11 @@ def guyomarch_2012(points):
         if d is None or ec is None or sk is None or dlom is None:
             continue
         lat = left if s == 'L' else -left
+        # The superior sign must put sk above or on every computed orbit; an orbit
+        # that disagrees is refused, never absorbed into an out-of-range note.
+        if (sk - orb) @ superior <= 0:
+            raise ValueError(f'sk_{s} is not above or_{s}: left/right labels mirrored '
+                             'or sk/or misplaced')
         if (ec - d) @ lat <= 0:
             raise ValueError(f'ec_{s} is not lateral to d_{s}: left/right swapped or misplaced')
         obh = float((sk - orb) @ superior)

@@ -131,3 +131,10 @@ def test_construction_error_reported_not_raised():
     obs, rows = _run(_doc(points=points))
     assert obs == []
     assert all(r['reason'].startswith('construction failed') for r in rows)
+
+
+def test_inverted_orbit_is_a_construction_failure():
+    obs, rows = _run(_doc(points=dict(P, sk_L=(32, 76, -10))))
+    assert obs == []
+    assert all(r['reason'] == 'construction failed: sk_L is not above or_L: left/right labels '
+               'mirrored or sk/or misplaced' for r in rows)
