@@ -38,7 +38,7 @@ def finalize_snapshot(model, snap, settings, *, prior=None):
     if blocked:
         raise ValueError('Markers exceed their fit limit: ' + ', '.join(blocked)
                          + '; reposition or exclude with a reason')
-    acceptance = evaluate(model, solution, observations)
+    acceptance = evaluate(model, solution, observations + list(snap.get('feature_observations', ())))
     world = solution.vertices
     stored = np.ascontiguousarray(world, dtype=np.float32)
     rounding = np.linalg.norm(stored.astype(float) - world, axis=1)

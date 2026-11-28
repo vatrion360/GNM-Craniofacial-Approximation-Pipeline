@@ -48,9 +48,12 @@ def fit_preview(model, snapshot, settings, prior=None):
     """Solve a snapshot. Returns (Solution, skipped [(label, reason)]).
 
     `settings` carries identity_subspace, prior_strength and prior_weight; `prior` is the
-    load_prior dict or None. The Prior is built exactly as the CLI builds it.
+    load_prior dict or None. The Prior is built exactly as the CLI builds it. The optional
+    snapshot key `feature_observations` (solver Observations, e.g. the eyes) is appended to the
+    marker observations; absent means none.
     """
     observations, skipped = observations_from_snapshot(snapshot)
+    observations = observations + list(snapshot.get('feature_observations', ()))
     active = active_components(model, settings.get('identity_subspace', 'all'))
     prior_object = build_prior(prior, active, float(settings.get('prior_strength', 1.)),
                                float(settings.get('prior_weight', 1.)))

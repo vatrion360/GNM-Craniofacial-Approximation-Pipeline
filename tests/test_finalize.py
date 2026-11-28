@@ -3,6 +3,7 @@ import pytest
 
 from cranio.backend import GNMBackend
 from cranio.finalize import finalize_snapshot
+from cranio.solver import Observation
 
 
 @pytest.fixture
@@ -36,3 +37,18 @@ def test_repeat_refit_from_current_inputs_not_previous_output(case):
     changed = finalize_snapshot(model, snap, settings)[0]
     assert np.linalg.norm(initial-changed, axis=1).max() > .1
     np.testing.assert_array_equal(changed, finalize_snapshot(model, snap, settings)[0])
+
+
+def test_finalize_blocks_flagged_eye_observation(case):
+    model, snap, settings = case
+    for key in ('labels', 'verts', 'targets', 'weights', 'sigma_n', 'sigma_t', 'constraints', 'normals'):
+        snap[key] = snap[key][:8]
+    vertex = 10
+    base, _ = finalize_snapshot(model, snap, settings)
+    eye = Observation(label='EYE_TEST', vertex=vertex, target=tuple(base[vertex] + [40., 0., 0.]),
+                      sigma_n=.1, sigma_t=.1)
+    with pytest.raises(ValueError, match='exceed their fit limit'):
+        finalize_snapshot(model, dict(snap, feature_observations=[eye]), settings)
+    ok = Observation(label='EYE_TEST', vertex=vertex, target=tuple(base[vertex]), sigma_n=5., sigma_t=5.)
+    stored, diagnostics = finalize_snapshot(model, dict(snap, feature_observations=[ok]), settings)
+    assert 'EYE_TEST' in [m['label'] for m in diagnostics['solver']['markers']]

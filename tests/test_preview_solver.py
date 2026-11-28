@@ -152,3 +152,23 @@ def test_chords_resolve_against_the_fitted_markers_as_the_cli_does():
     snap['sigma_n'][1] = snap['sigma_t'][1] = 1.
     live = cm.resolve_chords(doc, *fitted_markers(snap), records, bones, 'a' * 64)
     assert live == cli_chords() == ([Chord('eu-eu', (0, 1), 130., 1.5)], [])
+
+
+def _free_vertex(snap, model):
+    return next(v for v in range(model.vertex_count) if v not in set(int(i) for i in snap['verts']))
+
+
+def test_preview_appends_feature_observations(model):
+    snap = snapshot_for(model, n=6)
+    vertex = _free_vertex(snap, model)
+    eye = Observation(label='EYE_TEST', vertex=vertex, target=tuple(float(c) for c in model.mu[vertex]),
+                      sigma_n=1., sigma_t=1.)
+    plain, _ = fit_preview(model, snap, SETTINGS)
+    assert 'EYE_TEST' not in [m.label for m in plain.markers]
+    absent, _ = fit_preview(model, dict(snap, feature_observations=[]), SETTINGS)
+    assert np.array_equal(plain.vertices, absent.vertices)
+    live, _ = fit_preview(model, dict(snap, feature_observations=[eye]), SETTINGS)
+    assert sorted(m.label for m in live.markers) == sorted([f'P{i}' for i in range(6)] + ['EYE_TEST'])
+    assert fitted_markers(dict(snap, feature_observations=[eye]))[0] == [f'P{i}' for i in range(6)]
+    direct = solve(model, observations_from_snapshot(snap)[0] + [eye], (), build_prior(None, active_components(model, 'all')))
+    assert np.array_equal(live.vertices, direct.vertices)
