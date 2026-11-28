@@ -2,7 +2,8 @@ import numpy as np
 import pytest
 from pytest import approx
 
-from cranio.constructions.nose import rynn_2010, tedeschi_oliveira_2016
+from cranio.constructions.nose import gerasimov, rynn_2010, tedeschi_oliveira_2016
+from cranio.geometry import gerasimov_pronasale
 
 RYNN = {'Nasion': (0, 90, 30), 'Inion': (0, -90, 20), 'Bregma': (0, 0, 110),
         'Prosthion': (0, 90, -40), 'Acanthion': (0, 102, -5), 'Rhinion': (0, 105, 0),
@@ -62,3 +63,62 @@ def test_missing_inputs():
     assert c.predicted == {} and 'Inion' in c.missing
     c = tedeschi_oliveira_2016({k: v for k, v in TEDESCHI.items() if k != 'Prosthion'})
     assert c.predicted == {} and 'Prosthion' in c.missing
+
+
+GERASIMOV = {'Nasion': (0.2, 100, 10), 'Rhinion': (0.0, 90, 20),
+             'Acanthion': (-0.1, 50, 15), 'PiriformAperture_Right': (-12, 40, 5),
+             'PiriformAperture_Left': (12, 40, 5)}
+GERASIMOV_PARALLEL = {'Nasion': (0, 100, 10), 'Rhinion': (0, 90, 20),
+                      'Acanthion': (0, 60, 10), 'PiriformAperture_Right': (-12, 70, 0),
+                      'PiriformAperture_Left': (12, 70, 0)}
+
+
+def _gerasimov_direct(points):
+    return gerasimov_pronasale(
+        points['Nasion'], points['Rhinion'], points['Acanthion'],
+        points['PiriformAperture_Right'], points['PiriformAperture_Left'])
+
+
+def test_gerasimov_identity_pose_is_bitwise():
+    direct = _gerasimov_direct(GERASIMOV)
+    assert direct['ok']
+    c = gerasimov(GERASIMOV, None, np.eye(3), np.zeros(3))
+    assert c.method == 'nose_gerasimov_ullrich_stephan_2011'
+    assert np.array_equal(c.predicted['pronasale'], direct['pronasale_xyz'])
+    assert c.measures['angle_deg'] == direct['angle_deg']
+    assert c.measures['dist_rhinion_mm'] == direct['dist_rhinion_mm']
+    assert c.axes['superior'] == (0.0, 1.0, 0.0)
+    assert c.axes['anterior'] == (0.0, 0.0, 1.0)
+    assert 'computed after the fit in the fitted pose frame; depends on the pose' in c.notes
+    names = {p.name for p in c.primitives}
+    assert {'upper_tangent', 'lower_tangent', 'pronasale'} <= names
+    tip = c.predicted['pronasale']
+    for p in c.primitives:
+        if p.name in ('upper_tangent', 'lower_tangent'):
+            assert p.coordinates[1] == approx(tip, abs=1e-12)
+
+
+def test_gerasimov_world_conversion():
+    r = _rot((1, 2, 3), 37)
+    t = np.array([5.0, -7.0, 11.0])
+    direct = _gerasimov_direct(GERASIMOV)['pronasale_xyz']
+    c = gerasimov(GERASIMOV, None, r, t)
+    assert c.predicted['pronasale'] == approx(direct @ r.T + t, abs=1e-9)
+    assert c.axes['superior'] == approx(r @ np.array([0, 1, 0.0]), abs=1e-12)
+    assert c.axes['anterior'] == approx(r @ np.array([0, 0, 1.0]), abs=1e-12)
+    for p in c.primitives:
+        if p.name == 'upper_tangent':
+            assert p.coordinates[1] == approx(c.predicted['pronasale'], abs=1e-9)
+
+
+def test_gerasimov_unavailable_reason():
+    c = gerasimov(GERASIMOV_PARALLEL, None, np.eye(3), np.zeros(3))
+    assert c.predicted == {}
+    assert any('near-parallel tangents' in n for n in c.notes)
+
+
+def test_gerasimov_missing_codes():
+    pts = {k: v for k, v in GERASIMOV.items() if k not in ('Rhinion', 'Acanthion')}
+    c = gerasimov(pts, None, np.eye(3), np.zeros(3))
+    assert c.predicted == {}
+    assert c.missing == ('Acanthion', 'Rhinion')

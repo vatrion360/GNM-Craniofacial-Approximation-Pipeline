@@ -2,20 +2,25 @@
 
 Rynn C, Wilkinson CM, Peters HL (2010), Forensic Sci Med Pathol 6:20-34: the
 pronasale lies at ``PA`` anterior and ``PV`` inferior of nasion in the
-nasion-prosthion plane (NPP), perpendicular to the inion-nasion-bregma plane
-(INB). Tedeschi-Oliveira SV et al. (2016): pronasale is the apex of a right
+PA mm along the normal of the nasion-prosthion plane (NPP) and PV mm along the
+inferior direction, perpendicular to the inion-nasion-bregma plane (INB). Tedeschi-Oliveira SV et al. (2016): pronasale is the apex of a right
 isosceles triangle on the rhinion-prosthion segment, in the midsagittal plane.
 All directions are derived from the points, never from world axes.
 """
 import numpy as np
 
+from ..geometry import gerasimov_pronasale
 from . import Construction, Primitive, line, segment, xyz
 from .frames import mean_plane, plane_through, unit
 
 RYNN_CODES = ('Nasion', 'Rhinion', 'Acanthion', 'Subspinale', 'Prosthion', 'Inion', 'Bregma')
 TEDESCHI_REQUIRED = ('Nasion', 'Rhinion', 'Prosthion')
+GERASIMOV_CODES = ('Nasion', 'Rhinion', 'Acanthion',
+                   'PiriformAperture_Right', 'PiriformAperture_Left')
 MIDLINE_CODES = ('Nasion', 'Rhinion', 'Acanthion', 'Subspinale', 'Prosthion')
 
+_GERASIMOV_POSE_NOTE = ('computed after the fit in the fitted pose frame; '
+                        'depends on the pose')
 _ISOSCELES_NOTE = ('isosceles apex: choice of the source folder; '
                    'the method requires only a right angle at pronasale')
 
@@ -94,3 +99,54 @@ def tedeschi_oliveira_2016(points):
         method, {'pronasale': xyz(pronasale)}, primitives,
         {'anterior': xyz(anterior), 'superior': xyz(superior), 'lateral': xyz(n_msp)},
         {'MSP_rms_mm': rms, 'RP_half_mm': r}, missing, (_ISOSCELES_NOTE,))
+
+
+def gerasimov(points_aligned, skull_points_aligned, rotation, translation):
+    """Predict ``pronasale`` at the Gerasimov tangent intersection, in world space.
+
+    The tangents are fitted in the pose-aligned frame (x lateral, y up, z
+    anterior) by ``geometry.gerasimov_pronasale``; results are mapped back with
+    ``world = aligned @ rotation.T + translation``.
+    """
+    pts, missing = _present(points_aligned, GERASIMOV_CODES)
+    method = 'nose_gerasimov_ullrich_stephan_2011'
+    if missing:
+        return Construction(method, {}, (), {}, {}, missing, ())
+
+    rot = np.asarray(rotation, dtype=float)
+    trans = np.asarray(translation, dtype=float)
+
+    def world(p):
+        return np.asarray(p, dtype=float) @ rot.T + trans
+
+    skull = None if skull_points_aligned is None else np.asarray(
+        skull_points_aligned, dtype=float)
+    res = gerasimov_pronasale(
+        pts['Nasion'], pts['Rhinion'], pts['Acanthion'],
+        pts['PiriformAperture_Right'], pts['PiriformAperture_Left'],
+        profile_pts=skull)
+    notes = [_GERASIMOV_POSE_NOTE]
+    if not res['ok']:
+        notes.append(res['reason'])
+        return Construction(method, {}, (), {}, {}, missing, tuple(notes))
+
+    tip_aligned = res['pronasale_xyz']
+    tip = world(tip_aligned)
+    x_med = float(tip_aligned[0])
+
+    def tangent(name, anchor_yz):
+        a = world((x_med, float(anchor_yz[0]), float(anchor_yz[1])))
+        return segment(name, 'axis', a, tip)
+
+    primitives = (
+        tangent('upper_tangent', res['upper']['point']),
+        tangent('lower_tangent', res['lower']['point']),
+        segment('rhinion_pronasale', 'measure', world(pts['Rhinion']), tip),
+        Primitive('pronasale', 'point', 'prediction', (xyz(tip),)),
+    )
+    axes = {'superior': xyz(rot @ np.array([0.0, 1.0, 0.0])),
+            'anterior': xyz(rot @ np.array([0.0, 0.0, 1.0]))}
+    measures = {'angle_deg': res['angle_deg'],
+                'dist_rhinion_mm': res['dist_rhinion_mm']}
+    return Construction(method, {'pronasale': xyz(tip)}, primitives, axes,
+                        measures, missing, tuple(notes))
