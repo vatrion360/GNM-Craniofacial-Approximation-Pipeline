@@ -137,3 +137,22 @@ def test_bundled_registry_authorizes_guyomarch_for_fit():
     result = engine.predict('eyes_guyomarch_2012', _eye_inputs(), use='fit')
     assert result.applicable is True
     assert 'source not verified' not in result.notes
+
+
+def test_guyomarch_age_notes_never_refuse():
+    """An unreviewed estimate, or an upper bound past the article sample, is noted, not refused."""
+    from cranio.rules.eyes import AGE_NOT_REVIEWED_NOTE, age_notes
+    above = 'declared age upper bound 100 years exceeds the article sample (18-95 years)'
+    reviewed = engine.predict('eyes_guyomarch_2012', dict(_eye_inputs(age=(30, 50)), age_reviewed=True))
+    assert reviewed.applicable is True
+    assert AGE_NOT_REVIEWED_NOTE not in reviewed.notes
+    assert not any(note.startswith('declared age upper bound') for note in reviewed.notes)
+    result = engine.predict('eyes_guyomarch_2012', dict(_eye_inputs(age=(60, 100)), age_reviewed=False))
+    assert result.applicable is True
+    assert np.array_equal(result.prediction.value, reviewed.prediction.value)
+    assert AGE_NOT_REVIEWED_NOTE in result.notes and above in result.notes
+    assert age_notes((60, 100), False) == (AGE_NOT_REVIEWED_NOTE, above)
+    assert age_notes((30, 95), True) == ()
+    # Without the reviewed flag (a caller that does not know it) only the bounds are judged.
+    assert age_notes((30, 95), None) == ()
+    assert engine.predict('eyes_guyomarch_2012', _eye_inputs(age=(30, 50))).applicable is True

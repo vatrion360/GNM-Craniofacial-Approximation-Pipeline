@@ -5,6 +5,23 @@ from .contracts import NotConfigured, Prediction, RuleResult
 
 PUBLISHED_SEE_NOTE = 'published SEE (reference only): SI 1.4, ML 1.3, AP 2.3 mm'
 ADULT_NOTE = 'the rule is validated for adults only (18-95 years)'
+SAMPLE_MAX_AGE_YEARS = 95
+AGE_NOT_REVIEWED_NOTE = 'declared age not reviewed: the adult-age gate rests on an unreviewed estimate'
+
+
+def age_notes(age_range_years, reviewed=None) -> tuple[str, ...]:
+    """Notes, never refusals, on a declared age that passed the adult gate.
+
+    ``reviewed`` is the estimate's own flag; None (unknown to the caller) adds no note.
+    The article sample is 18-95 years, so an upper bound past 95 is outside it.
+    """
+    notes = []
+    if reviewed is False:
+        notes.append(AGE_NOT_REVIEWED_NOTE)
+    if age_range_years is not None and age_range_years[1] > SAMPLE_MAX_AGE_YEARS:
+        notes.append(f'declared age upper bound {age_range_years[1]:g} years exceeds the article '
+                     f'sample (18-{SAMPLE_MAX_AGE_YEARS} years)')
+    return tuple(notes)
 
 
 def predict(observations: Mapping[str, object] | None, *, rule_id: str) -> RuleResult:
@@ -22,7 +39,9 @@ def predict_guyomarch_2012(observations: Mapping[str, object] | None, *, rule_id
     """Guyomarc'h 2012 eyeball apex for one side, with the adult-age gate.
 
     ``observations`` = {'points': craniometry codes, 'side': 'L' | 'R',
-    'age_range_years': (lo, hi) | None}. Missing points are judged per side.
+    'age_range_years': (lo, hi) | None, optional 'age_reviewed': bool}. Missing points are
+    judged per side. An unreviewed estimate or an upper bound past 95 years is noted
+    (``age_notes``), not refused.
     """
     if observations is None:
         return RuleResult(None, None, None, ('no case inputs',))
@@ -46,4 +65,5 @@ def predict_guyomarch_2012(observations: Mapping[str, object] | None, *, rule_id
     if apex is None:
         return RuleResult(None, None, None, construction.notes or ('prediction unavailable',))
     return RuleResult(Prediction(tuple(float(v) for v in apex), 'mm', 'world'), None, True,
-                      construction.notes + (PUBLISHED_SEE_NOTE,))
+                      construction.notes + age_notes(age, observations.get('age_reviewed'))
+                      + (PUBLISHED_SEE_NOTE,))

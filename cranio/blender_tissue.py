@@ -108,20 +108,32 @@ def scene_age_metadata(scene):
     return metadata
 
 
-def declared_age_range(scene):
-    """(lower, upper) years of the age declaration Apply/export last read, or None. Reads no file.
-
-    The declaration counts only while the scene still names the file it was read from.
-    """
+def _declared_estimate(scene):
     raw = scene.get(AGE_RECORD)
     path = scene.gnm_settings.age_context_path
     if not raw or not path.strip():
         return None
     import bpy
     record = json.loads(raw)
-    estimate = record.get('estimate') if record.get('path') == bpy.path.abspath(path) else None
+    return record.get('estimate') if record.get('path') == bpy.path.abspath(path) else None
+
+
+def declared_age_range(scene):
+    """(lower, upper) years of the age declaration Apply/export last read, or None. Reads no file.
+
+    The declaration counts only while the scene still names the file it was read from.
+    """
+    estimate = _declared_estimate(scene)
     bounds = None if estimate is None else estimate.get('range_years')
     return None if bounds is None else tuple(bounds)
+
+
+def declared_age_reviewed(scene):
+    """The `reviewed` flag of the declaration declared_age_range reads, or None. Reads no file."""
+    estimate = _declared_estimate(scene)
+    if estimate is None or estimate.get('range_years') is None:
+        return None
+    return estimate.get('reviewed')
 
 
 def latest_context_messages(scene):

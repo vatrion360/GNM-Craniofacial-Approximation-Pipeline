@@ -379,10 +379,10 @@ def snapshot_eyes(scene, doc=None):
         return eye_observations(None, None, vertex_count=None)
     # Without a loaded model no fit runs; the add-on's official GNM v3 topology is assumed.
     model = _live_model(scene)
-    age = _api._core_module('blender_tissue').declared_age_range(scene)
-    return eye_observations(live_document(scene) if doc is None else doc, age,
+    tissue = _api._core_module('blender_tissue')
+    return eye_observations(live_document(scene) if doc is None else doc, tissue.declared_age_range(scene),
                             vertex_count=GNM_V3_VERTEX_COUNT if model is None else model.vertex_count,
-                            registry=rule_registry())
+                            registry=rule_registry(), age_reviewed=tissue.declared_age_reviewed(scene))
 
 
 def fingerprint(scene):
@@ -398,9 +398,9 @@ def fingerprint(scene):
                b.sigma_mm, b.sigma_confirmed, b.influence, b.method, b.mapping_reviewed)
               for b in scene.gnm_cranial_bindings))
     if eyes:
-        settings = scene.gnm_eyes
-        key += ((settings.sigma_ap_mm, settings.sigma_frontal_mm,
-                 _api._core_module('blender_tissue').declared_age_range(scene)),)
+        settings, tissue = scene.gnm_eyes, _api._core_module('blender_tissue')
+        key += ((settings.sigma_ap_mm, settings.sigma_frontal_mm, tissue.declared_age_range(scene),
+                 tissue.declared_age_reviewed(scene)),)
     return key
 
 

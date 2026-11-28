@@ -390,8 +390,11 @@ def snapshot(scene, *, verify_placements=False, verify_donor=False, method=None)
         if addon._core_module('blender_craniometry').eyes_in_fit(scene):
             # The age the eye rule reads: the declaration tissue Apply or the marker export last
             # read (blender_tissue.declared_age_range), as the live preview uses it.
-            age = addon._core_module('blender_tissue').declared_age_range(scene)
+            tissue = addon._core_module('blender_tissue')
+            age = tissue.declared_age_range(scene)
             skull['eye_age_range_years'] = None if age is None else list(age)
+            # Notes only (an unreviewed estimate); never part of the eye observations.
+            skull['eye_age_reviewed'] = tissue.declared_age_reviewed(scene)
     if distances:
         skull['donor_distances'] = distances
     return dict(schema=1, method=workflow.SOLVER_METHOD, step=w.step, case=case, skull=skull,

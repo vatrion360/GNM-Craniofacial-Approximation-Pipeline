@@ -138,3 +138,15 @@ def test_inverted_orbit_is_a_construction_failure():
     assert obs == []
     assert all(r['reason'] == 'construction failed: sk_L is not above or_L: left/right labels '
                'mirrored or sk/or misplaced' for r in rows)
+
+
+def test_age_notes_reach_the_rows_without_refusing():
+    from cranio.rules.eyes import AGE_NOT_REVIEWED_NOTE
+    above = 'declared age upper bound 100 years exceeds the article sample (18-95 years)'
+    obs, rows = _run(_doc(), age=(60, 100), age_reviewed=False)
+    assert len(obs) == 2
+    assert all(AGE_NOT_REVIEWED_NOTE in r['notes'] and above in r['notes'] for r in rows)
+    obs, rows = _run(_doc(), age_reviewed=True)
+    assert len(obs) == 2 and not any(AGE_NOT_REVIEWED_NOTE in r['notes'] for r in rows)
+    # Notes only: the observations are the same with or without them.
+    assert _run(_doc(), age_reviewed=False)[0] == obs

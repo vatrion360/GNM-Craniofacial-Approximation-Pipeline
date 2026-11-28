@@ -53,7 +53,7 @@ def _world(points):
     return np.asarray(points, dtype=float) @ R0.T + T0
 
 
-def _write_case(directory, model_path, *, in_fit, left_shift_mm=0., manifest=True):
+def _write_case(directory, model_path, *, in_fit, left_shift_mm=0., manifest=True, age=AGE):
     """Template markers with 5 mm bone positions, a craniometry document and a declared adult age.
 
     `manifest` writes the current bone-source manifest into the CSV metadata; the document's own
@@ -100,15 +100,16 @@ def _write_case(directory, model_path, *, in_fit, left_shift_mm=0., manifest=Tru
     craniometry = directory / 'craniometry.json'
     craniometry.write_text(json.dumps(document), encoding='utf-8')
     case = directory / 'case.json'
-    case.write_text(json.dumps({'age_at_death_estimate': AGE}), encoding='utf-8')
+    case.write_text(json.dumps({'age_at_death_estimate': age}), encoding='utf-8')
     return markers, craniometry, case
 
 
-def _run(directory, model_path, *, in_fit=True, left_shift_mm=0., exclude_outliers=False, manifest=True):
+def _run(directory, model_path, *, in_fit=True, left_shift_mm=0., exclude_outliers=False, manifest=True,
+         age=AGE):
     from cranio.config import PipelineConfig
     from cranio.pipeline import run_pipeline
     markers, craniometry, case = _write_case(directory, model_path, in_fit=in_fit,
-                                             left_shift_mm=left_shift_mm, manifest=manifest)
+                                             left_shift_mm=left_shift_mm, manifest=manifest, age=age)
     cfg = PipelineConfig(input=str(markers), npz=model_path, output=str(directory / 'face.obj'),
                          output_stats=str(directory / 'report.txt'), sigma_n_mm=1., sigma_t_mm=1.,
                          craniometry=str(craniometry), case_metadata=str(case),
@@ -151,9 +152,22 @@ def test_eyes_enter_fit(eye_runs):
         assert set(axes) == {'superoinferior', 'mediolateral', 'anteroposterior'}
         assert axes['anteroposterior'] == approx(residual @ np.array(row['axes']['anterior']))
         assert np.linalg.norm(list(axes.values())) == approx(np.linalg.norm(residual))
+        assert not any(note.startswith('declared age') for note in row['notes'])
     assert [o['label'] for o in fitted.report['landmarks']].count(EYE_LABEL['L']) == 0
     assert 'Guyomarch2012_OculusAnterius_Left' in fitted.text
     assert 'eyes not enabled for the fit' in disabled.text
+
+
+@pytest.mark.integration
+def test_unreviewed_or_old_age_is_noted_not_refused(tmp_path):
+    from cranio.rules.eyes import AGE_NOT_REVIEWED_NOTE
+    above = 'declared age upper bound 100 years exceeds the article sample (18-95 years)'
+    run = _run(tmp_path / 'old', _model_path(), age=dict(AGE, range_years=[60, 100], reviewed=False))
+    eyes = run.report['feature_constructions']['eyes']
+    assert [row['status'] for row in eyes] == ['in_fit', 'in_fit']
+    for row in eyes:
+        assert AGE_NOT_REVIEWED_NOTE in row['notes'] and above in row['notes']
+    assert AGE_NOT_REVIEWED_NOTE in run.text and above in run.text
 
 
 @pytest.mark.integration

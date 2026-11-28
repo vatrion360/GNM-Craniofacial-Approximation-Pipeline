@@ -548,6 +548,12 @@ def test_state_eyes_are_the_eye_observations_of_its_document():
     state = dict(skull=dict(craniometry=eye_document('a' * 64, P), eye_age_range_years=[30, 50]))
     expected = eye_observations(state['skull']['craniometry'], (30, 50), vertex_count=17821)
     assert len(expected[0]) == 2 and guided_solver.eyes_from_state(state, 17821) == expected
+    # An unreviewed estimate the workflow recorded adds a note to the rows, the same observations.
+    state['skull']['eye_age_reviewed'] = False
+    observations, rows = guided_solver.eyes_from_state(state, 17821)
+    assert observations == expected[0]
+    assert all('declared age not reviewed' in note for row in rows for note in row['notes'][-1:])
+    del state['skull']['eye_age_reviewed']
     state['skull']['eye_age_range_years'] = None
     observations, rows = guided_solver.eyes_from_state(state, 17821)
     assert observations == [] and [row['reason'] for row in rows] == ['age not declared'] * 2

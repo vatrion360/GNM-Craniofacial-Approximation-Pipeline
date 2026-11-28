@@ -391,7 +391,8 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     age = age_context.resolve(_csv_meta)['estimate']
     age_range = None if age is None or age['range_years'] is None else tuple(age['range_years'])
     eye_document = None if document is None else dict(document, bone_sources=_csv_meta.get('bone_sources', []))
-    eye_obs, eye_rows = eye_observations(eye_document, age_range, vertex_count=model.vertex_count)
+    eye_obs, eye_rows = eye_observations(eye_document, age_range, vertex_count=model.vertex_count,
+                                         age_reviewed=None if age is None else age['reviewed'])
     sources = _source_labels()
     for row in eye_rows:
         row.update(source=sources[EYE_RULE_ID], fitted_mm=None, z=None, residual_axes_mm=None)

@@ -90,7 +90,8 @@ def eyes_from_state(state, vertex_count):
     if not eyes_in_fit(document):
         return [], None
     age = state['skull'].get('eye_age_range_years')
-    return eye_observations(document, None if age is None else tuple(age), vertex_count=vertex_count)
+    return eye_observations(document, None if age is None else tuple(age), vertex_count=vertex_count,
+                            age_reviewed=state['skull'].get('eye_age_reviewed'))
 
 
 def _number(value):

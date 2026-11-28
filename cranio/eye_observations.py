@@ -9,6 +9,7 @@ from .craniometry import FEATURE_RULES, accepted_points
 from .observations import SIGMA_SKIP_REASON
 from .rules import engine
 from .rules.contracts import NotAuthorized
+from .rules.eyes import age_notes
 from .solver import Observation
 
 RULE_ID = 'eyes_guyomarch_2012'
@@ -38,11 +39,13 @@ def _tuple(vector):
     return tuple(float(v) for v in vector)
 
 
-def eye_observations(document, age_range_years, *, vertex_count, registry=None):
+def eye_observations(document, age_range_years, *, vertex_count, registry=None, age_reviewed=None):
     """Return (observations, report rows) for the left and right eyeball, in that order.
 
     The topology is checked only when the eyes are enabled for the fit, so a disabled rule
-    never makes a run on a synthetic or custom model fail.
+    never makes a run on a synthetic or custom model fail. ``age_reviewed`` is the declared
+    estimate's own flag (None when the caller does not know it); an unreviewed estimate or an
+    upper bound past the article sample adds a note to the eye rows, never a refusal.
     """
     block = ((document or {}).get('feature_rules') or {}).get(RULE_ID)
     enabled = bool(block) and block.get('in_fit') is True
@@ -92,7 +95,7 @@ def eye_observations(document, age_range_years, *, vertex_count, registry=None):
         try:
             result = engine.predict(
                 RULE_ID, {'points': {c: tuple(v) for c, v in accepted.items()}, 'side': side,
-                          'age_range_years': age_range_years},
+                          'age_range_years': age_range_years, 'age_reviewed': age_reviewed},
                 registry=registry, use='fit')
         except NotAuthorized as exc:
             row['reason'] = 'rule not authorized for the fit: ' + '; '.join(exc.reasons)
@@ -107,4 +110,5 @@ def eye_observations(document, age_range_years, *, vertex_count, registry=None):
             normal=row['axes']['anterior'], weight=1.0))
         row['status'] = 'in_fit'
         row['predicted_mm'] = list(target)
+        row['notes'].extend(age_notes(age_range_years, age_reviewed))
     return observations, rows
