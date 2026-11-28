@@ -155,9 +155,10 @@ Ghosts**, which still controls only the marker ghosts. The eye layer is drawn on
 the eyes are in the fit. Scenes with their own collections (another case, a Full Copy)
 have their own layers; scenes that share collections (a Linked Copy) share one.
 
-The live preview stays within its 100 ms budget with the eyes and all layers on: the
-snapshot reuses a bone source's geometry digest until that source changes, so a large
-skull is hashed once rather than at every refit.
+The live preview stays within its 100 ms budget with the eyes and all layers on: its
+snapshot reuses a bone source's geometry digest until that source changes or the frame
+changes, so a large skull is hashed once rather than at every refit. Finalize, the
+offline fit, diagnostics and the exports always hash the current geometry.
 
 ## Limits
 

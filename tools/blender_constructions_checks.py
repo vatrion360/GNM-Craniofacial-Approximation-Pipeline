@@ -69,6 +69,93 @@ def _draw_eye_panel(module):
     return layout
 
 
+def _check_manifest_cache(addon, scene, bone, expected):
+    """Only the live timer's snapshot (cached=True) reuses a bone-source digest; it is dropped on a
+    geometry or transform update and on a frame change. Every other snapshot hashes each source,
+    so a digest the cache got wrong never reaches finalize or the offline fit."""
+    sources = addon._core_module('blender_sources')
+    real_geometry, hashed = sources.source_geometry, []
+
+    def counted(obj, *args, **kwargs):
+        hashed.append(obj.name)
+        return real_geometry(obj, *args, **kwargs)
+
+    def refused(snap):
+        return (snap['feature_observations'] == []
+                and all('missing or stale bone source' in row['reason'] for row in snap['feature_rows']))
+    sources.source_geometry = counted
+    try:
+        addon._build_snapshot(scene, cached=True)
+        addon._build_snapshot(scene, cached=True)
+        assert hashed.count(bone.name) <= 1, hashed
+        hashed.clear()
+        addon._build_snapshot(scene)  # the snapshot of finalize and the offline fit
+        addon._source_manifest(scene, bpy.context.evaluated_depsgraph_get())  # an export
+        assert hashed == [bone.name] * 2, hashed
+        hashed.clear()
+        # A moved source is re-hashed by the next live tick, which refuses the stale points.
+        bone.location.z += .5
+        bpy.context.view_layer.update()
+        assert refused(addon._build_snapshot(scene, cached=True)) and hashed == [bone.name], hashed
+        bone.location.z -= .5
+        bpy.context.view_layer.update()
+        _same_observations(addon._build_snapshot(scene, cached=True)['feature_observations'], expected)
+        assert hashed == [bone.name] * 2, hashed
+        # A change no handler reports leaves a wrong digest (poisoned here): the live tick trusts it,
+        # the snapshot of finalize uses the true current digest.
+        for key, (_, transform) in list(addon._MANIFEST_CACHE.items()):
+            addon._MANIFEST_CACHE[key] = ('0' * 64, transform)
+        assert refused(addon._build_snapshot(scene, cached=True))
+        _same_observations(addon._build_snapshot(scene)['feature_observations'], expected)
+        addon._reset_manifest_cache()
+
+        # A keyframed source moves on a frame change, which fires frame_change_post; the
+        # depsgraph handler is taken out here so that only the frame-change handler can drop it.
+        assert addon._reset_manifest_cache in bpy.app.handlers.frame_change_post
+        frame, start = scene.frame_current, tuple(bone.location)
+        bone.keyframe_insert('location', frame=1)
+        bone.location.z += .5
+        bone.keyframe_insert('location', frame=10)
+        scene.frame_set(1)
+        handlers = bpy.app.handlers.depsgraph_update_post
+        handlers.remove(addon._manifest_cache_on_depsgraph)
+        try:
+            _same_observations(addon._build_snapshot(scene, cached=True)['feature_observations'], expected)
+            hashed.clear()
+            assert addon._build_snapshot(scene, cached=True)['feature_observations'] and hashed == [], hashed
+            scene.frame_set(10)
+            assert refused(addon._build_snapshot(scene, cached=True)) and hashed == [bone.name], hashed
+            scene.frame_set(1)
+            _same_observations(addon._build_snapshot(scene, cached=True)['feature_observations'], expected)
+            assert hashed == [bone.name] * 2, hashed
+        finally:
+            handlers.append(addon._manifest_cache_on_depsgraph)
+            bone.animation_data_clear()
+            bone.location = start
+            scene.frame_set(frame)
+            bpy.context.view_layer.update()
+
+        # A non-mesh object picked as a bone source is refused as before, cached or not.
+        empty = bpy.data.objects.new('Synthetic empty bone source', None)
+        scene.collection.objects.link(empty)
+        row = scene.gnm_bone_sources.add()
+        row.uid, row.source_object = 'synthetic-empty-source', empty
+        try:
+            for cached in (False, True):
+                try:
+                    addon._source_manifest(scene, bpy.context.evaluated_depsgraph_get(), cached=cached)
+                except ValueError as exc:
+                    assert str(exc) == 'Use preserved bone meshes in Object Mode', exc
+                else:
+                    raise AssertionError('An Empty bone source was accepted')
+        finally:
+            scene.gnm_bone_sources.remove(len(scene.gnm_bone_sources) - 1)
+            bpy.data.objects.remove(empty)
+            addon._reset_manifest_cache()
+    finally:
+        sources.source_geometry = real_geometry
+
+
 def check_snapshot_eye_observations(addon, directory):
     """The live snapshot carries the eye observations of the exported craniometry document."""
     previous = bpy.context.window.scene
@@ -157,36 +244,7 @@ def check_snapshot_eye_observations(addon, directory):
         assert addon._fingerprint(scene) != before
         points['sk_L'].bone_empty.location.z -= 1.
         bpy.context.view_layer.update()
-        # The live snapshot hashes an unchanged source once (the manifest cache) and again only
-        # after a geometry or transform update of it; the manifest it uses is always the current one.
-        sources = addon._core_module('blender_sources')
-        real_geometry, hashed = sources.source_geometry, []
-
-        def counted(obj, *args, **kwargs):
-            hashed.append(obj.name)
-            return real_geometry(obj, *args, **kwargs)
-        sources.source_geometry = counted
-        try:
-            addon._build_snapshot(scene)
-            addon._build_snapshot(scene)
-            assert hashed.count(bone.name) <= 1, hashed
-            hashed.clear()
-            # Stale bone geometry is refused against the scene's current manifest.
-            bone.location.z += .5
-            bpy.context.view_layer.update()
-            snap = addon._build_snapshot(scene)
-            assert hashed == [bone.name], hashed
-            assert snap['feature_observations'] == []
-            assert all('missing or stale bone source' in row['reason'] for row in snap['feature_rows'])
-            bone.location.z -= .5
-            bpy.context.view_layer.update()
-            _same_observations(addon._build_snapshot(scene)['feature_observations'], expected)
-            assert hashed == [bone.name] * 2, hashed
-            # An explicit export always re-hashes, cache or not.
-            addon._source_manifest(scene, bpy.context.evaluated_depsgraph_get())
-            assert hashed == [bone.name] * 3, hashed
-        finally:
-            sources.source_geometry = real_geometry
+        _check_manifest_cache(addon, scene, bone, expected)
 
         # The panel: toggle, both sigmas, the fixed reference text, the rule state and each eye's
         # state from the last preview result, without geometry, snapshot or file reads.
@@ -874,11 +932,12 @@ def _live_eye_case(addon, scene, directory, path):
 
 def _check_live_budget(addon, scene, repeats=7):
     """Preview ticks within the live budget: the fit (solver and constructions) plus its application
-    (face and layer). The snapshot, which builds the craniometry document, is reported beside it."""
+    (face and layer). The snapshot, which builds the craniometry document, is reported beside it;
+    it is the live timer's (cached=True), as in _live_timer_tick."""
     stages = {name: [] for name in ('snapshot', 'fit', 'constructions', 'apply')}
     for _ in range(repeats):
         start = time.perf_counter()
-        snap = addon._build_snapshot(scene)
+        snap = addon._build_snapshot(scene, cached=True)
         built = time.perf_counter()
         res = addon._compute_fit(snap)
         fitted = time.perf_counter()
@@ -1112,9 +1171,18 @@ def check_c6_eyes(addon, directory):
         solution, _ = addon._core_module('preview').fit_preview(model, snap, addon._fit_settings(scene.gnm_live))
         face = solution.vertices
         assert face.dtype == np.float64 and eyes.EYE_LABELS <= {m.label for m in solution.markers}
+        # Finalize hashes the current geometry, never the live cache: with every cached digest
+        # wrong (as after a change no handler reports), the live tick drops the eyes but the
+        # finalized face is still the solver face with them.
+        assert addon._build_snapshot(scene, cached=True)['feature_observations']
+        assert addon._MANIFEST_CACHE
+        for key, (_, transform) in list(addon._MANIFEST_CACHE.items()):
+            addon._MANIFEST_CACHE[key] = ('0' * 64, transform)
+        assert addon._build_snapshot(scene, cached=True)['feature_observations'] == []
         # The stored local face is this solver face (in float32 storage).
         before = set(scene.objects)
         assert bpy.ops.gnm.finalize_local() == {'FINISHED'}, scene.gnm_live.status_text
+        addon._reset_manifest_cache()
         finalized, = [o for o in scene.objects if o not in before]
         meshes.append(finalized.data)
         assert np.array_equal(addon._core_module('blender_postfit').coordinates(finalized.data.vertices),

@@ -112,9 +112,11 @@ def run_performance_checks(addon):
         assert addon._LIVE.refit_requested_at is not None
         bpy.context.view_layer.update()
         calls, fits = [], []
-        def snapshot(current):
+        def snapshot(current, **kwargs):
+            # The live timer is the one caller of the bone-source digest cache.
+            assert kwargs == {'cached': True}, kwargs
             calls.append(current.name)
-            return original_snapshot(current)
+            return original_snapshot(current, **kwargs)
         def fit(snap):
             fits.append(snap)
             return dict(status='error', error='Synthetic solver refusal', skipped=[])
@@ -144,7 +146,7 @@ def run_performance_checks(addon):
         distance.enabled = False
         assert addon._LIVE.refit_requested_at is not None
         # A validation error is reported after settling and never reaches fit.
-        def invalid(current):
+        def invalid(current, **kwargs):
             raise ValueError('Synthetic stale source geometry')
         addon._build_snapshot = invalid
         addon._LIVE.refit_requested_at -= 3.

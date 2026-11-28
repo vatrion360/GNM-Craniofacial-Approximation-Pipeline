@@ -275,11 +275,13 @@ class GNM_OT_register_bone_sources(Operator):
             return {'CANCELLED'}
 
 
-# Geometry digests of the live path (the preview snapshot's manifest), so an unchanged skull is
-# hashed once and not on every refit. An entry is keyed by scene, source, object, mesh and normal
-# flip; it goes when the depsgraph reports a geometry or transform update of its object or mesh
-# (the rule of blender_placement's placement hashes), on any bone-source setting change, and on
-# load, undo and redo. Explicit actions (export, finalize records, diagnostics) always re-hash.
+# Geometry digests of the live timer's snapshot only, so an unchanged skull is hashed once and
+# not on every refit. An entry is keyed by scene, source, object, mesh and normal flip; it goes
+# when the depsgraph reports a geometry or transform update of its object or mesh (the rule of
+# blender_placement's placement hashes), on any frame change (keyframed or driven sources move
+# without such an update), on any bone-source setting change, and on load, undo and redo.
+# Every explicit action (finalize, diagnostics, export, the offline fit) builds its snapshot and
+# documents with a fresh manifest: only _live_timer_tick passes cached=True.
 _MANIFEST_CACHE = {}
 
 
@@ -304,7 +306,8 @@ def _manifest_cache_on_depsgraph(_scene, depsgraph):
     _invalidate_manifest_cache(depsgraph)
 
 
-_MANIFEST_HANDLERS = (('depsgraph_update_post', _manifest_cache_on_depsgraph), ('load_post', _reset_manifest_cache),
+_MANIFEST_HANDLERS = (('depsgraph_update_post', _manifest_cache_on_depsgraph),
+                      ('frame_change_post', _reset_manifest_cache), ('load_post', _reset_manifest_cache),
                       ('undo_post', _reset_manifest_cache), ('redo_post', _reset_manifest_cache))
 
 
@@ -319,13 +322,14 @@ def _remove_manifest_handlers():
 def _source_manifest(scene, depsgraph, *, cached=False):
     """One row per enabled registered bone source, with its evaluated geometry SHA-256.
 
-    `cached` (the live snapshot only) reuses a digest that no depsgraph update has invalidated;
-    the source checks of source_geometry still run on every call.
+    `cached` (the live timer's snapshot only) reuses a digest that nothing has invalidated; the
+    source checks of source_geometry run first on every call, cached or not.
     """
     sources = _core_module('blender_sources')
     rows = []
     for row in _bone_sources(scene):
         obj = row.source_object
+        sources.require_source(obj)  # before the key: a non-mesh source is a ValueError
         key = (scene.as_pointer(), row.uid, obj.as_pointer(), obj.data.as_pointer(), bool(row.flip_normals))
         entry = _MANIFEST_CACHE.get(key) if cached else None
         if entry is None:
@@ -333,7 +337,6 @@ def _source_manifest(scene, depsgraph, *, cached=False):
             if cached:
                 _MANIFEST_CACHE[key] = (digest, transform)
         else:
-            sources.require_source(obj)
             digest, transform = entry
             transform = [list(r) for r in transform]
         rows.append(dict(id=row.uid, name=obj.name, geometry_sha256=digest, evaluated_world_matrix=transform,
@@ -2144,11 +2147,15 @@ def _included_fit_markers(scene):
                 yield item, vertex
 
 
-def _build_snapshot(scene):
+def _build_snapshot(scene, *, cached=False):
     """The fit inputs of cranio.preview.fit_preview: one row per included marker
     (label, vertex, skin target, explicit weight w, sigma_n, sigma_t, constraint,
     surface normal), the bone chords and the feature observations (the Guyomarc'h eyes)
-    with their report rows. Ruleaza pe MAIN thread (citeste bpy)."""
+    with their report rows. Ruleaza pe MAIN thread (citeste bpy).
+
+    `cached` lets the case document reuse unchanged bone-source digests (_MANIFEST_CACHE);
+    only the live timer passes it. Finalize, the offline fit and every other caller hash the
+    current geometry of each source."""
     _core_module('blender_articulation').require_review(scene)
     if getattr(scene,'gnm_origin_policy',''):
         _core_module('blender_surface_origin').metadata(scene,None)
@@ -2178,7 +2185,7 @@ def _build_snapshot(scene):
     craniometry = _core_module('blender_craniometry')
     # One case document for the chords and the eyes, with the scene's current bone-source
     # manifest; it is built only when an enabled chord row or the eyes can reach the fit.
-    document = (craniometry.live_document(scene) if craniometry.chord_rows_enabled(scene)
+    document = (craniometry.live_document(scene, cached=cached) if craniometry.chord_rows_enabled(scene)
                 or craniometry.eyes_in_fit(scene) else None)
     # C6: chords resolve against the markers that become observations, as in the CLI and guided flow.
     chords, skipped_chords = craniometry.snapshot_chords(
@@ -2488,7 +2495,8 @@ def _live_timer_tick():
             return min(remaining, 1.0 / max(float(st.update_hz), 0.1))
         _LIVE.refit_requested_at = None
         try:
-            snap = _build_snapshot(scene)
+            # The one caller of the manifest cache: an unchanged skull is not re-hashed per refit.
+            snap = _build_snapshot(scene, cached=True)
         except (ValueError, TypeError) as exc:
             st.status_text = 'Cannot fit: ' + str(exc)
             scene.gnm_craniometry.status = st.status_text

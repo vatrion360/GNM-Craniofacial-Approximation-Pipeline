@@ -327,15 +327,16 @@ def _live_model(scene):
     return live.model if live.model is not None and live.case_token == _api._case_token(scene) else None
 
 
-def live_document(scene):
-    """The case document of a live snapshot, with the scene's current bone-source manifest.
+def live_document(scene, *, cached=False):
+    """The case document of a fit snapshot, with the scene's current bone-source manifest.
 
-    Uses the provenance of the loaded in-memory model, not a repeated 53 MB disk read, and the
-    add-on's cached source digests, which every geometry or transform update of a source drops,
-    so an unchanged skull is not re-hashed on each refit. Standalone snapshots/exports still hash
-    the current file and every source.
+    Uses the provenance of the loaded in-memory model, not a repeated 53 MB disk read.
+    `cached` (the live timer only) takes the add-on's cached source digests, which every
+    geometry or transform update and every frame change drops, so an unchanged skull is not
+    re-hashed on each refit; every other snapshot (finalize, the offline fit) hashes each source.
+    Standalone exports still hash the current model file too.
     """
-    manifest = _api._source_manifest(scene, bpy.context.evaluated_depsgraph_get(), cached=True)
+    manifest = _api._source_manifest(scene, bpy.context.evaluated_depsgraph_get(), cached=cached)
     return document(scene, manifest=manifest,
                     model_hash=_api._LIVE.model_hash if _live_model(scene) is not None else None)
 
