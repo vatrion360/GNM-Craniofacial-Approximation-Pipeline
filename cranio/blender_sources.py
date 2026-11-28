@@ -7,7 +7,7 @@ def generated_surface(obj):
     """Generated faces/pegs/patches cannot be registered as observed bone."""
     return ((obj.type == 'MESH' and obj.data.get('gnm_origin_kind') in ('mirrored','donor'))
             or any(obj.get(key) for key in ('gnm_generated', 'gnm_report', 'gnm_region_patch', 'gnm_reconstructed_via_mirroring'))
-            or obj.name.startswith(('GNM_HEAD', 'GNM_Offline_', 'GNM_BAT_', 'GNM_LM_', 'GNM_GERASIMOV')))
+            or obj.name.startswith(('GNM_HEAD', 'GNM_Offline_', 'GNM_BAT_', 'GNM_LM_', 'GNM_CONSTR_')))
 
 
 def source_geometry(obj, depsgraph, flip_normals=False):

@@ -6,6 +6,7 @@ import dataclasses
 import json
 import os
 from pathlib import Path
+import time
 from types import SimpleNamespace
 
 import bpy
@@ -26,6 +27,20 @@ RULE = 'eyes_guyomarch_2012'
 # document_sha256 of default_document() built with the add-on before the eye settings existed
 # (commit f4e54be): a case that never used the eyes keeps exactly its earlier document.
 BASE_DEFAULT_DOCUMENT_SHA256 = '08066b1c5f3dd3ec1b3b191c9186e99c79542628919421252f96b90fc6346119'
+# The construction layer: one collection per method, GNM_CONSTR_<method>.
+METHODS = ('eyes_guyomarch_2012', 'nose_gerasimov_ullrich_stephan_2011', 'nose_rynn_2010',
+           'nose_tedeschi_oliveira_2016')
+GERASIMOV = 'nose_gerasimov_ullrich_stephan_2011'
+# Synthetic bone points (world mm; x lateral, y anterior, z up): the Rynn fixture of
+# tests/test_constructions_nose.py plus the two piriform points of Gerasimov.
+NOSE = {'Nasion': (0, 90, 30), 'Inion': (0, -90, 20), 'Bregma': (0, 0, 110),
+        'Prosthion': (0, 90, -40), 'Acanthion': (0, 102, -5), 'Rhinion': (0, 105, 0),
+        'Subspinale': (0, 96, -40), 'PiriformAperture_Right': (-12, 98, -8),
+        'PiriformAperture_Left': (12, 98, -8)}
+# A fitted pose for NOSE: the aligned frame (x lateral, y up, z anterior) is world @ POSE.
+POSE = np.array([[-1., 0., 0.], [0., 0., 1.], [0., 1., 0.]])
+PRONASALE_VID = 12296
+LIVE_BUDGET_MS = 100.
 
 
 def _same_observations(actual, expected):
@@ -323,7 +338,489 @@ def check_guided_eyes(addon, directory):
                 bpy.data.meshes.remove(mesh)
 
 
+def _construction_rows(addon, shift=(0., 0., 0.)):
+    """Construction.as_dict() rows of the four methods on the synthetic points, moved by `shift` mm."""
+    nose = addon._core_module('constructions.nose')
+    eyes = addon._core_module('constructions.eyes')
+
+    def move(points):
+        return {code: tuple(np.add(xyz, shift)) for code, xyz in points.items()}
+    aligned = {code: np.asarray(xyz, dtype=float) @ POSE for code, xyz in move(NOSE).items()}
+    return [eyes.guyomarch_2012(move(P)).as_dict(),
+            nose.gerasimov(aligned, None, POSE, np.zeros(3)).as_dict(),
+            nose.rynn_2010(move(NOSE)).as_dict(),
+            nose.tedeschi_oliveira_2016(move(NOSE)).as_dict()]
+
+
+def _layer_names():
+    """(collections, objects, meshes) of the construction layer in the whole file, by name."""
+    return tuple(tuple(sorted(i.name for i in ids if i.name.startswith('GNM_CONSTR_')))
+                 for ids in (bpy.data.collections, bpy.data.objects, bpy.data.meshes))
+
+
+def _world_vertices(obj):
+    return np.array([tuple(obj.matrix_world @ v.co) for v in obj.data.vertices])
+
+
+def _assert_layer(scene, rows):
+    """Each row drawn in GNM_CONSTR_<method> as GNM_CONSTR_<method>_<primitive> objects, rendered by kind."""
+    for row in rows:
+        collection = bpy.data.collections['GNM_CONSTR_' + row['method']]
+        assert scene.collection.children.get(collection.name) == collection, collection.name
+        expected = {f"GNM_CONSTR_{row['method']}_{p['name']}": p for p in row['primitives']}
+        assert sorted(o.name for o in collection.objects) == sorted(expected), (
+            row['method'], sorted(o.name for o in collection.objects))
+        for name, primitive in expected.items():
+            obj = collection.objects[name]
+            coords = np.asarray(primitive['coordinates'], dtype=float)
+            assert obj.hide_render and obj.get('gnm_generated'), name
+            if primitive['kind'] == 'point':
+                # A sphere empty of 1 mm (1 Blender unit in the metric .001 scene).
+                assert obj.type == 'EMPTY' and obj.empty_display_type == 'SPHERE', name
+                assert obj.empty_display_size == 1., name
+                assert np.allclose(obj.matrix_world.translation, coords[0], atol=1e-4), name
+            elif primitive['kind'] == 'segment':
+                assert obj.type == 'MESH' and not obj.data.polygons, name
+                assert [tuple(e.vertices) for e in obj.data.edges] == [(0, 1)], name
+                assert np.allclose(_world_vertices(obj), coords, atol=1e-4), name
+            else:
+                # The 60 x 60 mm square centred at the origin, perpendicular to the normal; an
+                # outline without a face.
+                origin, normal = coords
+                corners = _world_vertices(obj)
+                assert obj.type == 'MESH' and len(corners) == 4 and not obj.data.polygons, name
+                assert sorted(sorted(e.vertices) for e in obj.data.edges) == [[0, 1], [0, 3], [1, 2], [2, 3]], name
+                sides = np.linalg.norm(corners - np.roll(corners, -1, axis=0), axis=1)
+                assert np.allclose(sides, 60., atol=1e-4), (name, sides)
+                assert np.isclose(np.linalg.norm(corners[2] - corners[0]), 60. * np.sqrt(2), atol=1e-4), name
+                assert np.allclose(corners.mean(axis=0), origin, atol=1e-4), name
+                assert np.allclose((corners - origin) @ normal, 0., atol=1e-4), name
+
+
+def check_layer_created_toggled_cleared(addon):
+    """One collection per method; a method switched off hides its collection; clear removes them all."""
+    previous = bpy.context.window.scene
+    scene = bpy.data.scenes.new('Construction layer checks')
+    bpy.context.window.scene = scene
+    layer = addon._core_module('blender_constructions')
+    nose = addon._core_module('constructions.nose')
+    eyes = addon._core_module('constructions.eyes')
+    try:
+        scene.unit_settings.system, scene.unit_settings.scale_length = 'METRIC', .001
+        assert layer.METHODS == METHODS
+        settings = scene.gnm_constructions
+        assert all(getattr(settings, method) for method in METHODS)  # shown by default
+        assert _layer_names() == ((), (), ()), _layer_names()
+        rows = _construction_rows(addon)
+        assert all(row['primitives'] for row in rows)
+        layer.draw(scene, rows)
+        _assert_layer(scene, rows)
+        assert _layer_names()[0] == tuple(sorted('GNM_CONSTR_' + method for method in METHODS))
+        assert not any(bpy.data.collections['GNM_CONSTR_' + method].hide_viewport for method in METHODS)
+
+        # The next preview result moves the same objects; nothing is created twice.
+        def pointers():
+            return {o.name: o.as_pointer() for o in bpy.data.objects if o.name.startswith('GNM_CONSTR_')}
+        before = pointers()
+        moved = _construction_rows(addon, shift=(2., -3., 5.))
+        layer.draw(scene, moved)
+        _assert_layer(scene, moved)
+        assert pointers() == before
+
+        # Switched off: hidden, objects kept and still redrawn; switched on: shown again.
+        settings.nose_rynn_2010 = False
+        rynn = bpy.data.collections['GNM_CONSTR_nose_rynn_2010']
+        assert rynn.hide_viewport and len(rynn.objects) == len(moved[2]['primitives'])
+        assert not any(bpy.data.collections['GNM_CONSTR_' + method].hide_viewport
+                       for method in METHODS if method != 'nose_rynn_2010')
+        layer.draw(scene, rows)
+        _assert_layer(scene, rows)
+        assert rynn.hide_viewport and pointers() == before
+        settings.nose_rynn_2010 = True
+        assert not rynn.hide_viewport
+
+        # Fewer primitives remove the others with their meshes; a row without primitives clears
+        # its method; methods without a row are left as they are.
+        fh_only = eyes.guyomarch_2012({code: P[code] for code in eyes.FH_CODES}).as_dict()
+        assert [p['name'] for p in fh_only['primitives']] == ['FH']
+        rynn_missing = nose.rynn_2010({k: v for k, v in NOSE.items() if k != 'Inion'}).as_dict()
+        assert not rynn_missing['primitives'] and rynn_missing['missing'] == ['Inion']
+        layer.draw(scene, [fh_only, rynn_missing])
+        _assert_layer(scene, [fh_only, rows[1], rows[3]])
+        assert 'GNM_CONSTR_nose_rynn_2010' not in bpy.data.collections
+        assert [m for m in _layer_names()[2] if m.startswith('GNM_CONSTR_eyes')] == ['GNM_CONSTR_eyes_guyomarch_2012_FH']
+        assert not [m for m in _layer_names()[2] if m.startswith('GNM_CONSTR_nose_rynn')]
+
+        # clear: one method, then every method with its objects, meshes and collections.
+        layer.draw(scene, rows)
+        layer.clear(scene, 'nose_tedeschi_oliveira_2016')
+        assert 'GNM_CONSTR_nose_tedeschi_oliveira_2016' not in bpy.data.collections
+        assert not [o for o in _layer_names()[1] if o.startswith('GNM_CONSTR_nose_tedeschi')]
+        _assert_layer(scene, rows[:3])
+        # An object of the user's linked into a layer collection stays in the scene.
+        user = bpy.data.objects.new('User empty in a construction collection', None)
+        bpy.data.collections['GNM_CONSTR_nose_rynn_2010'].objects.link(user)
+        layer.clear(scene)
+        assert _layer_names() == ((), (), ()), _layer_names()
+        assert scene.objects.get(user.name) == user
+        bpy.data.objects.remove(user)
+        print('BLENDER_CONSTRUCTION_LAYER_PASS: one collection per method, point/segment/plane objects, '
+              'redraw in place, toggle hides, clear removes objects, meshes and collections')
+    finally:
+        bpy.context.window.scene = previous
+        layer.clear(scene)
+        for obj in list(scene.objects):
+            bpy.data.objects.remove(obj, do_unlink=True)
+        bpy.data.scenes.remove(scene)
+
+
+def check_live_layer(addon):
+    """The preview worker returns Construction.as_dict() rows and each result draws them; no cyan ghost."""
+    for name in ('GNM_GERASIMOV_NAME', 'GNM_GERASIMOV_COLOR', '_GERASIMOV_LABELS',
+                 '_update_gerasimov_ghost', '_gerasimov_worker'):
+        assert not hasattr(addon, name), name
+    nose = addon._core_module('constructions.nose')
+    eyes = addon._core_module('constructions.eyes')
+    previous = bpy.context.window.scene
+    scene = bpy.data.scenes.new('Live construction layer checks')
+    bpy.context.window.scene = scene
+    skull = addon._LIVE.skull
+    try:
+        scene.unit_settings.system, scene.unit_settings.scale_length = 'METRIC', .001
+        addon._LIVE.skull = None
+        # The eye layer reads the accepted points of the snapshot's craniometry document.
+        _place_eye_points(addon, scene, P)
+        document = addon._core_module('blender_craniometry').document(scene)
+        accepted, _ = addon._core_module('craniometry').accepted_points(document, eyes.GUYOMARCH_CODES)
+        assert {code: tuple(xyz) for code, xyz in accepted.items()} == {k: tuple(map(float, v)) for k, v in P.items()}
+        # Bregma is placed but not in the fit: Rynn reads the markers in the fit, Gerasimov the placed ones.
+        labels = [code for code in NOSE if code != 'Bregma']
+        snap = dict(labels=labels, bone=dict(NOSE), eye_document=document)
+        v_model = np.zeros((17821, 3), dtype=np.float32)
+        v_model[PRONASALE_VID] = (1., 2., 3.)
+        rows, reasons, status = addon._constructions_worker(snap, POSE, np.zeros(3), v_model)
+        fitted = {code: xyz for code, xyz in NOSE.items() if code in labels}
+        aligned = {code: np.asarray(xyz, dtype=float) @ POSE for code, xyz in NOSE.items()}
+        gerasimov = nose.gerasimov(aligned, None, POSE, np.zeros(3)).as_dict()
+        assert rows == [eyes.guyomarch_2012(accepted).as_dict(), gerasimov, nose.rynn_2010(fitted).as_dict(),
+                        nose.tedeschi_oliveira_2016(fitted).as_dict()], [row['method'] for row in rows]
+        assert rows[0] == eyes.guyomarch_2012(P).as_dict()
+        assert rows[2]['missing'] == ['Bregma'] and not rows[2]['primitives'] and reasons == {}
+        # The status line comes from the construction: deviation from the fitted vertex 12296,
+        # distance to Rhinion and angle; without skull samples the Nasion->Rhinion direction.
+        tip = np.asarray(gerasimov['predicted']['pronasale'])
+        delta = np.linalg.norm(tip - np.array([1., 2., 3.]) @ POSE.T)
+        measures = gerasimov['measures']
+        assert status == (f"Gerasimov: delta fit {delta:.1f} mm | Rhinion {measures['dist_rhinion_mm']:.1f} mm, "
+                          f"{measures['angle_deg']:.0f} deg (no skull: N->R dir.)"), status
+        # Prepared skull samples reach Gerasimov in the fitted pose frame, as before.
+        profile = np.array([np.add(NOSE['Rhinion'], t * np.subtract(NOSE['Nasion'], NOSE['Rhinion']))
+                            + (x, 0., 0.) for t in np.linspace(0., .2, 12) for x in (-1., 0., 1.)])
+        addon._LIVE.skull = dict(points=profile)
+        with_skull = addon._constructions_worker(snap, POSE, np.zeros(3), v_model)[0][1]
+        assert with_skull == nose.gerasimov(aligned, profile @ POSE, POSE, np.zeros(3)).as_dict()
+        addon._LIVE.skull = None
+        # The eye layer only while the eyes are in the fit; Gerasimov needs the fitted pose.
+        no_eyes, no_eye_reasons, _ = addon._constructions_worker(dict(snap, eye_document=None), POSE,
+                                                                 np.zeros(3), v_model)
+        assert [row['method'] for row in no_eyes] == list(METHODS[1:])
+        assert no_eye_reasons == {'eyes_guyomarch_2012': 'eyes not enabled for the fit'}
+        refused, refused_reasons, refused_status = addon._constructions_worker(snap, None, None, None)
+        assert [row['method'] for row in refused] == ['eyes_guyomarch_2012', 'nose_rynn_2010',
+                                                      'nose_tedeschi_oliveira_2016']
+        assert refused_reasons == {GERASIMOV: 'no fitted pose'} and refused_status == ''
+        assert addon._constructions_worker(dict(labels=[], bone={}, eye_document=None), POSE, np.zeros(3),
+                                           v_model)[::2] == ([], '')
+        # A degenerate construction or a malformed document is reported, never raised into the fit result.
+        flat = dict(NOSE, Nasion=(0, 97.5, -20))  # on the Rhinion-Prosthion line
+        failed, failed_reasons, _ = addon._constructions_worker(
+            dict(snap, bone=flat, eye_document={'schema': 'synthetic malformed document'}),
+            POSE, np.zeros(3), v_model)
+        assert not {'eyes_guyomarch_2012', 'nose_tedeschi_oliveira_2016'} & {row['method'] for row in failed}
+        assert all(failed_reasons[method].startswith('construction failed: ')
+                   for method in ('eyes_guyomarch_2012', 'nose_tedeschi_oliveira_2016')), failed_reasons
+
+        res = dict(status='ok', n=4, rms=.5, max_res=1., max_label='Nasion', beta_norm=0., converged=True,
+                   iterations=3, constructions=rows, construction_reasons=reasons, gerasimov_status=status)
+        addon._apply_result(scene, res)
+        _assert_layer(scene, [row for row in rows if row['primitives']])
+        assert 'GNM_CONSTR_nose_rynn_2010' not in bpy.data.collections
+        assert scene.gnm_live.gerasimov_status == status
+        assert scene.gnm_constructions.status.splitlines() == [
+            "Eyes: Guyomarc'h 2012: drawn", 'Nose: Gerasimov (Ullrich & Stephan 2011): drawn',
+            'Nose: Rynn 2010: missing Bregma', 'Nose: Tedeschi-Oliveira 2016: drawn']
+        # The layer belongs to the right viewport with the fitted face.
+        drawn = {o.name for o in bpy.data.objects if o.name.startswith('GNM_CONSTR_')}
+        assert drawn and drawn <= {o.name for o in addon._gnm_live_objects()}
+        # The live panel: a toggle per method and the status lines, without geometry reads.
+        layout = HeadlessLayout()
+        addon._draw_live_section(layout, bpy.context)
+        assert all((scene.gnm_constructions, method) in layout.props for method in METHODS), layout.props
+        assert status in layout.labels and 'Nose: Rynn 2010: missing Bregma' in layout.labels, layout.labels
+
+        # Eyes out of the fit: the eye layer is cleared.
+        addon._apply_result(scene, dict(res, constructions=no_eyes, construction_reasons=no_eye_reasons))
+        assert 'GNM_CONSTR_eyes_guyomarch_2012' not in bpy.data.collections
+        assert ("Eyes: Guyomarc'h 2012: eyes not enabled for the fit"
+                in scene.gnm_constructions.status.splitlines())
+        # A refused fit has no pose: Gerasimov is cleared, the pose-free layers are drawn.
+        addon._apply_result(scene, dict(status='error', error='Synthetic solver refusal', constructions=refused,
+                                         construction_reasons=refused_reasons))
+        assert 'GNM_CONSTR_nose_gerasimov_ullrich_stephan_2011' not in bpy.data.collections
+        assert scene.gnm_live.gerasimov_status == ''
+        _assert_layer(scene, [row for row in refused if row['primitives']])
+        # A result without constructions (an exception in the fit) leaves no stale layer.
+        addon._apply_result(scene, dict(status='error', error='Synthetic exception'))
+        assert _layer_names() == ((), (), ()), _layer_names()
+        # Stopping the preview clears the layer.
+        addon._apply_result(scene, res)
+        assert _layer_names()[0]
+        addon._stop_live()
+        assert _layer_names() == ((), (), ()) and scene.gnm_constructions.status == ''
+        print('BLENDER_LIVE_CONSTRUCTION_LAYER_PASS: worker rows = Construction.as_dict(), Gerasimov status '
+              'from its construction, eyes only in the fit, refused fit, stop clears; no cyan ghost')
+    finally:
+        addon._LIVE.skull = skull
+        addon._stop_live()
+        bpy.context.window.scene = previous
+        meshes = {o.data for o in scene.objects if o.type == 'MESH'}
+        for obj in list(scene.objects):
+            bpy.data.objects.remove(obj, do_unlink=True)
+        bpy.data.scenes.remove(scene)
+        for mesh in meshes:
+            if not mesh.users:
+                bpy.data.meshes.remove(mesh)
+
+
+def _in_plane(direction):
+    """Two unit vectors perpendicular to `direction` and to each other."""
+    helper = np.eye(3)[int(np.argmin(np.abs(direction)))]
+    u = np.cross(direction, helper)
+    u /= np.linalg.norm(u)
+    return u, np.cross(direction, u)
+
+
+def _check_bone_picks(scene, objects, planes):
+    """A ray through each construction object hits the bone behind it: constructions never occlude a pick."""
+    for obj in objects:
+        if obj.name in planes:
+            centre, normal = planes[obj.name]
+            direction = -np.asarray(normal, dtype=float)
+        else:
+            centre, direction = np.array(obj.matrix_world.translation), np.array([.6, 0., -.8])
+        target = centre + 10. * direction
+        u, w = _in_plane(direction)
+        mesh = bpy.data.meshes.new('Synthetic pick bone')
+        mesh.from_pydata([tuple(target - 200 * u - 200 * w), tuple(target + 400 * u - 200 * w),
+                          tuple(target - 200 * u + 400 * w)], [], [(0, 1, 2)])
+        bone = bpy.data.objects.new('Synthetic pick bone', mesh)
+        scene.collection.objects.link(bone)
+        try:
+            bpy.context.view_layer.update()
+            hit, location, _, _, hit_object, _ = scene.ray_cast(
+                bpy.context.evaluated_depsgraph_get(), Vector(centre - 40. * direction), Vector(direction))
+            assert hit and getattr(hit_object, 'original', hit_object) == bone, (obj.name, hit_object)
+            assert np.allclose(location, target, atol=1e-3), (obj.name, location, target)
+        finally:
+            bpy.data.objects.remove(bone)
+            bpy.data.meshes.remove(mesh)
+
+
+def _local_view(scene, obj):
+    """Enter local view with `obj` alone in the window's 3D view; returns (space, toggle)."""
+    window = bpy.context.window
+    area = next(a for a in window.screen.areas if a.type == 'VIEW_3D')
+    region = next(r for r in area.regions if r.type == 'WINDOW')
+
+    def toggle():
+        with bpy.context.temp_override(window=window, screen=window.screen, area=area, region=region):
+            assert bpy.ops.view3d.localview(frame_selected=False) == {'FINISHED'}
+    for other in scene.objects:
+        other.select_set(other == obj)
+    toggle()
+    assert area.spaces.active.local_view and obj.local_view_get(area.spaces.active)
+    return area.spaces.active, toggle
+
+
+def _live_eye_case(addon, scene, directory, path):
+    """A live case on the official model: every catalogue marker with a declared sigma on the
+    template face, the twelve Guyomarc'h points with the eyes in the fit, prepared skull samples."""
+    scene.unit_settings.system, scene.unit_settings.scale_length = 'METRIC', .001
+    scene.gnm_settings.case_id = 'live-construction-check'
+    scene.gnm_settings.mandible_aligned = True
+    scene.gnm_live.npz_path = path
+    assert bpy.ops.gnm.load_live_model() == {'FINISHED'}
+    model = addon._LIVE.model
+    mu = model.mu.astype(float)
+    adapter = addon._core_module('blender_workflow')
+    eyes = addon._core_module('eye_observations')
+    rng = np.random.default_rng(94)
+    for label, vertex in addon._label_to_vertex_map().items():
+        row = scene.gnm_markers.add()
+        row.label, row.gnm_vertex_override, row.mapping_reviewed = label, vertex, True
+        row.bone_status, row.tissue_source = 'observed', 'Synthetic software test'
+        adapter.set_entered_depth(row, 5.)  # synthetic entered depth
+        row.wf_sigma_n = row.wf_sigma_t = 2.  # synthetic declared sigma; the noise is 1 mm per axis
+        target = mu[vertex] + rng.normal(size=3)
+        for attr, point in (('target_empty', target), ('bone_empty', target - [0., 0., row.tissue_depth_mm])):
+            obj = bpy.data.objects.new(f'{label} live {attr}', None)
+            scene.collection.objects.link(obj)
+            obj.location = point.tolist()
+            setattr(row, attr, obj)
+    bpy.context.view_layer.update()
+    # A similarity copy of P with each oa 3 mm anterior of the template cornea (check_guided_eyes).
+    to_model = np.array([[1., 0., 0.], [0., 0., 1.], [0., 1., 0.]])
+    left, right = mu[eyes.CORNEA_VERTEX['L']], mu[eyes.CORNEA_VERTEX['R']]
+    scale = np.linalg.norm(left - right) / 71.232
+    origin = (left + right) / 2 + [0., 0., 3.] - scale * to_model @ np.array([0., 80.468, 20.124])
+    _place_eye_points(addon, scene, {code: origin + scale * to_model @ np.asarray(xyz, dtype=float)
+                                     for code, xyz in P.items()})
+    settings = scene.gnm_eyes
+    settings.in_fit = True
+    settings.sigma_ap_mm, settings.sigma_frontal_mm = SIGMA_AP_MM, SIGMA_FRONTAL_MM
+    age_path = Path(directory) / 'live-construction-age.json'
+    age_path.write_text(json.dumps({'age_at_death_estimate': dict(
+        addon._core_module('age_context').empty_estimate(), range_years=list(AGE),
+        method='Synthetic age method', source='Synthetic age source', reviewed=True)}), encoding='utf-8')
+    scene.gnm_settings.age_context_path = str(age_path)
+    addon._core_module('blender_tissue').scene_age_metadata(scene)  # what Apply and export call
+    # Prepared bone samples for the Gerasimov profile: 60000 points 5 mm under the template face.
+    sampled, normals = addon._core_module('blender_sources').sample_surface(
+        mu - [0., 0., 5.], model.triangles, 60000, np.random.default_rng(42))
+    addon._LIVE.skull = dict(points=sampled, normals=normals, tree=None, seed=42, sources=[])
+    return model
+
+
+def _check_live_budget(addon, scene, repeats=7):
+    """Preview ticks within the live budget: the fit (solver and constructions) plus its application
+    (face and layer). The snapshot, which builds the craniometry document, is reported beside it."""
+    stages = {name: [] for name in ('snapshot', 'fit', 'constructions', 'apply')}
+    for _ in range(repeats):
+        start = time.perf_counter()
+        snap = addon._build_snapshot(scene)
+        built = time.perf_counter()
+        res = addon._compute_fit(snap)
+        fitted = time.perf_counter()
+        addon._apply_result(scene, res)
+        applied = time.perf_counter()
+        assert res['status'] == 'ok', res.get('error')
+        addon._constructions_worker(snap, res['rot'], res['trans'], res['v_model'])
+        stages['constructions'].append((time.perf_counter() - applied) * 1000.)
+        stages['snapshot'].append((built - start) * 1000.)
+        stages['fit'].append((fitted - built) * 1000.)
+        stages['apply'].append((applied - fitted) * 1000.)
+    assert [row['status'] for row in res['feature_rows']] == ['in_fit', 'in_fit'], res['feature_rows']
+    # The first tick creates the layer's objects; the median of the following ticks is checked.
+    median = {name: float(np.median(values[1:])) for name, values in stages.items()}
+    total = float(np.median(np.add(stages['fit'], stages['apply'])[1:]))
+    assert total <= LIVE_BUDGET_MS, (total, median)
+    print(f"BLENDER_PREVIEW_BUDGET_PASS: eyes in the fit, {res['n']} markers, layers "
+          f"{sorted(row['method'] for row in res['constructions'] if row['primitives'])}; median ms: "
+          f"fit {median['fit']:.1f} (constructions {median['constructions']:.1f}) + apply {median['apply']:.1f} "
+          f"= {total:.1f} <= {LIVE_BUDGET_MS:.0f}; snapshot {median['snapshot']:.1f}; first tick "
+          f"fit + apply {stages['fit'][0] + stages['apply'][0]:.1f}")
+    return res
+
+
+def check_constructions_not_exported(addon, directory):
+    """No construction is a bone source, occludes a bone pick, or reaches the face or marker export."""
+    previous = bpy.context.window.scene
+    scene = bpy.data.scenes.new('Construction export checks')
+    bpy.context.window.scene = scene
+    layer = addon._core_module('blender_constructions')
+    sources = addon._core_module('blender_sources')
+    meshes = []
+    leave_local_view = None
+    try:
+        scene.unit_settings.system, scene.unit_settings.scale_length = 'METRIC', .001
+        rows = _construction_rows(addon)
+        layer.draw(scene, rows)
+        objects = [o for o in scene.objects if o.name.startswith('GNM_CONSTR_')]
+        assert len(objects) == sum(len(row['primitives']) for row in rows)
+        for obj in objects:
+            assert obj.type == 'EMPTY' or sources.generated_surface(obj), obj.name
+            try:
+                addon._register_bone_source(scene, obj)
+            except ValueError:
+                pass
+            else:
+                raise AssertionError(f'{obj.name} was registered as observed bone')
+        assert not scene.gnm_bone_sources
+        # The prefix alone excludes a mesh, without the generated flag.
+        mesh = bpy.data.meshes.new('GNM_CONSTR_copy')
+        meshes.append(mesh)
+        mesh.from_pydata([(0, 0, 0), (1, 0, 0), (0, 1, 0)], [], [(0, 1, 2)])
+        copy = bpy.data.objects.new('GNM_CONSTR_copy', mesh)
+        scene.collection.objects.link(copy)
+        assert sources.generated_surface(copy)
+        bpy.data.objects.remove(copy)
+        planes = {f"GNM_CONSTR_{row['method']}_{p['name']}": p['coordinates']
+                  for row in rows for p in row['primitives'] if p['kind'] == 'plane'}
+        assert len(planes) == 4
+        _check_bone_picks(scene, objects, planes)
+        layer.clear(scene)
+        print('BLENDER_CONSTRUCTIONS_NOT_SOURCES_PASS: never registered as bone, prefix excluded, '
+              'no construction occludes a bone pick')
+
+        path = os.environ.get('GNM_MODEL_PATH')
+        if not path:
+            print('CONSTRUCTION FACE EXPORT AND LIVE BUDGET NOT TESTED: set GNM_MODEL_PATH')
+            return
+        model = _live_eye_case(addon, scene, directory, path)
+        # The right viewport's local view shows the fitted face: the new layer objects join it.
+        space, leave_local_view = _local_view(scene, scene.objects[addon._case_name(addon.GNM_MESH_NAME, scene)])
+        res = _check_live_budget(addon, scene)
+        drawn = sorted('GNM_CONSTR_' + row['method'] for row in res['constructions'] if row['primitives'])
+        assert {'GNM_CONSTR_eyes_guyomarch_2012', 'GNM_CONSTR_nose_rynn_2010',
+                'GNM_CONSTR_nose_tedeschi_oliveira_2016'} <= set(drawn), drawn
+        assert sorted(c.name for c in scene.collection.children if c.name.startswith('GNM_CONSTR_')) == drawn
+        assert scene.gnm_live.gerasimov_status.startswith('Gerasimov: '), scene.gnm_live.gerasimov_status
+        constructions = {o.name for o in scene.objects if o.name.startswith('GNM_CONSTR_')}
+        assert constructions
+        assert all(scene.objects[name].local_view_get(space) for name in constructions)
+        leave_local_view()
+        leave_local_view = None
+        # The local face: an independent mesh of the solver face alone.
+        before = set(scene.objects)
+        assert bpy.ops.gnm.finalize_local() == {'FINISHED'}, scene.gnm_live.status_text
+        finalized = [o for o in scene.objects if o not in before]
+        assert len(finalized) == 1 and finalized[0].type == 'MESH', finalized
+        face = finalized[0]
+        meshes.append(face.data)
+        assert not face.name.startswith('GNM_CONSTR_')
+        assert len(face.data.vertices) == model.vertex_count
+        assert np.array_equal(addon._core_module('blender_postfit').topology(face.data), model.triangles)
+        assert not any(c.name.startswith('GNM_CONSTR_') for c in face.users_collection)
+        assert 'GNM_CONSTR_' not in face['gnm_local_finalize_record']
+        # The marker export of the offline face fit names no construction.
+        csv = Path(directory) / 'live-construction-markers.csv'
+        addon._export_markers(scene, str(csv))
+        assert 'GNM_CONSTR_' not in csv.read_text(encoding='utf-8')
+        assert {o.name for o in scene.objects if o.name.startswith('GNM_CONSTR_')} == constructions
+        print('BLENDER_CONSTRUCTIONS_NOT_EXPORTED_PASS: live layers drawn; finalized face = solver face '
+              'topology and vertex count, record and marker CSV name no GNM_CONSTR_ object')
+    finally:
+        if leave_local_view is not None:
+            leave_local_view()
+        bpy.context.window.scene = previous
+        addon._stop_live()
+        addon._LIVE.__init__()
+        layer.clear(scene)
+        owned = {o.data for o in scene.objects if o.type == 'MESH'}
+        for obj in list(scene.objects):
+            bpy.data.objects.remove(obj, do_unlink=True)
+        for collection in list(scene.collection.children):
+            bpy.data.collections.remove(collection)
+        bpy.data.scenes.remove(scene)
+        for mesh in owned | set(meshes):
+            if mesh.name in bpy.data.meshes and not mesh.users:
+                bpy.data.meshes.remove(mesh)
+
+
 def run_constructions_checks(addon, directory):
     check_default_document_unchanged(addon)
     check_snapshot_eye_observations(addon, directory)
     check_guided_eyes(addon, directory)
+    check_layer_created_toggled_cleared(addon)
+    check_live_layer(addon)
+    check_constructions_not_exported(addon, directory)

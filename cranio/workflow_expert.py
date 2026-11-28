@@ -1,6 +1,7 @@
 """Existing specialist tools grouped by the workflow step that uses them."""
 import textwrap
 from bpy.types import UIList
+from . import blender_constructions
 from . import blender_workflow as adapter
 
 
@@ -178,6 +179,7 @@ def _draw_live_section(layout, context):
     db.label(text=st.skull_status)
     if st.gerasimov_status:
         db.label(text=st.gerasimov_status[:170])
+    blender_constructions.draw_panel(db, scene)
     sub = box.box()
     sub.label(text="Advanced:")
     sub.prop(st, "update_hz")

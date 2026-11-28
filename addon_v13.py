@@ -1581,13 +1581,11 @@ GNM_LIVE_COLLECTION = "GNM_Live"
 GNM_MESH_NAME = "GNM_HEAD_LIVE"
 GNM_GHOST_PREFIX = "GNM_LM_"
 
-# V13.6: ghost separat (cyan) pentru pronasale estimat prin constructia
-# Gerasimov/Ullrich-Stephan - diagnostic informativ, calculat in worker din
-# pozitiile PE OS ale markerilor nazali, nu influenteaza fitul.
-GNM_GERASIMOV_NAME = "GNM_PRONASALE_GERASIMOV"
-GNM_GERASIMOV_COLOR = (0.2, 0.9, 0.95, 0.7)   # cyan
-_GERASIMOV_LABELS = ("Nasion", "Rhinion", "Acanthion",
-                     "PiriformAperture_Right", "PiriformAperture_Left")
+# The nose and eye constructions (Gerasimov among them) are drawn by cranio.blender_constructions
+# from the preview worker's Construction.as_dict() rows; diagnostic only, never in the fit.
+_GERASIMOV = 'nose_gerasimov_ullrich_stephan_2011'
+# The cyan Gerasimov ghost of add-ons before the construction layer, removed on model load.
+_LEGACY_GERASIMOV_GHOST = 'GNM_PRONASALE_GERASIMOV'
 _PRONASALE_VID = 12296  # iBUG 30 = varful nasului (nu e in LABEL_TO_VERTEX)
 
 
@@ -1642,11 +1640,11 @@ def _ensure_cranio(npz_path):
     try:
         _core_module("solver")
         _core_module("preview")
-        geometry = _core_module("geometry")
+        _core_module("constructions.nose")
+        _core_module("constructions.eyes")
         backend = _core_module("backend")
         _CRANIO.update({
             "LABEL_TO_VERTEX": backend.GNMBackend().landmark_vertex_map,
-            "gerasimov_pronasale": geometry.gerasimov_pronasale,
         })
         return True, ""
     except ImportError as exc:
@@ -1758,15 +1756,11 @@ def _gnm_live_objects():
     obj = bpy.context.scene.objects.get(_case_name(GNM_MESH_NAME))
     if obj is not None:
         objs.add(obj)
+    # The construction layer belongs to the right viewport too, with the fitted face.
+    prefixes = (GNM_GHOST_PREFIX, _core_module('blender_constructions').PREFIX)
     for o in bpy.context.scene.objects:
-        if o.name.startswith(GNM_GHOST_PREFIX):
+        if o.name.startswith(prefixes):
             objs.add(o)
-    # V13.6 fix: ghost-ul cyan Gerasimov nu are prefixul GNM_LM_ (nu e
-    # landmark de fit), dar apartine tot viewport-ului drept - altfel nu
-    # intra in local-view la setup/sync/overlay si parea "inexistent" live.
-    ger = bpy.context.scene.objects.get(_case_name(GNM_GERASIMOV_NAME))
-    if ger is not None:
-        objs.add(ger)
     return objs
 
 
@@ -1876,18 +1870,10 @@ def _ensure_ghosts(context):
             obj.location = m_world[:3, :3] @ p + m_world[:3, 3]
         elif mesh_obj is not None:
             obj.location = mesh_obj.matrix_world.translation
-    # V13.6: ghost-ul cyan Gerasimov - separat de prefixul GNM_LM_ (nu e
-    # landmark de fit), ascuns pana exista o estimare valida din worker.
-    obj = bpy.context.scene.objects.get(_case_name(GNM_GERASIMOV_NAME))
-    if obj is None:
-        obj = bpy.data.objects.new(_case_name(GNM_GERASIMOV_NAME), None)
-        obj.empty_display_type = 'SPHERE'
-        obj.color = GNM_GERASIMOV_COLOR
-        coll.objects.link(obj)
-    obj.show_in_front = True
-    obj.hide_render = True
-    obj.empty_display_size = scene.gnm_settings.marker_size_mm * 1.6
-    obj.hide_set(True)
+    # The Gerasimov estimate is now drawn by the construction layer.
+    legacy = scene.objects.get(_case_name(_LEGACY_GERASIMOV_GHOST, scene))
+    if legacy is not None and legacy.type == 'EMPTY':
+        bpy.data.objects.remove(legacy, do_unlink=True)
     _refresh_ghosts(scene)
 
 
@@ -1910,18 +1896,16 @@ def _update_ghosts_from_fit(scene, v_model, scale, rot, trans):
             obj.location = vw[k]
 
 
-def _update_gerasimov_ghost(scene, ger):
-    """Pozitioneaza/ascunde ghost-ul cyan Gerasimov (V13.6). MAIN thread.
-
-    ger = res["gerasimov"] din worker (None = nicio informatie -> ascuns).
-    Respecta toggle-ul global show_ghosts."""
-    obj = bpy.context.scene.objects.get(_case_name(GNM_GERASIMOV_NAME))
-    if obj is None:
-        return
-    ok = bool(ger) and ger.get("ok") and ger.get("xyz") is not None
-    if ok:
-        obj.location = ger["xyz"]
-    obj.hide_set((not scene.gnm_live.show_ghosts) or not ok)
+def _show_constructions(scene, res):
+    """Draw a preview result's construction rows; clear every method it has none for. MAIN thread."""
+    layer = _core_module('blender_constructions')
+    rows = res.get('constructions') or []
+    layer.draw(scene, rows, local_view_of=scene.objects.get(_case_name(GNM_MESH_NAME, scene)))
+    drawn = {row['method'] for row in rows}
+    for method in layer.METHODS:
+        if method not in drawn:
+            layer.clear(scene, method)
+    scene.gnm_constructions.status = layer.status_text(rows, res.get('construction_reasons'))
 
 
 # -----------------------------------------------------------------------
@@ -2143,12 +2127,13 @@ def _build_snapshot(scene):
         scene, *_core_module('preview').fitted_markers(rows), doc=document)
     # The Guyomarc'h eyes through cranio.eye_observations, as the CLI builds them.
     feature_observations, feature_rows = craniometry.snapshot_eyes(scene, document)
-    # V13.6: pozitiile PE OS ale landmark-urilor nazale (Gerasimov lucreaza
-    # pe craniu, nu pe tintele de piele).
+    # The BONE positions of the placed nasal markers (the constructions work on the skull, never
+    # on the skin targets); _constructions_worker chooses which of them each method reads.
+    nose = _core_module('constructions.nose')
+    nose_codes = set(nose.GERASIMOV_CODES) | set(nose.RYNN_CODES) | set(nose.MIDLINE_CODES)
     bone = {}
     for item in scene.gnm_markers:
-        if (item.is_placed and item.bone_empty is not None
-                and item.label in _GERASIMOV_LABELS):
+        if item.is_placed and item.bone_empty is not None and item.label in nose_codes:
             p = item.bone_empty.matrix_world.translation
             bone[item.label] = (p.x, p.y, p.z)
     return {
@@ -2161,6 +2146,8 @@ def _build_snapshot(scene):
         "chords": chords, "chords_skipped": skipped_chords,
         "feature_observations": feature_observations, "feature_rows": feature_rows,
         "bone": bone,
+        # The Guyomarc'h construction layer reads this document, only while the eyes are in the fit.
+        "eye_document": document if craniometry.eyes_in_fit(scene) else None,
     }
 
 
@@ -2188,39 +2175,79 @@ def _fit_settings(st):
                 prior_weight=float(st.prior_weight))
 
 
-def _gerasimov_worker(snap, scale, rot, trans, v_model):
-    """Diagnosticul Gerasimov/Ullrich-Stephan (V13.6). WORKER-safe: numpy pur.
+def _gerasimov_status(row, rot, trans, v_model):
+    """The Gerasimov status line (V13.6 text) from its Construction.as_dict() row."""
+    if not row['predicted']:
+        reason = ('missing: ' + ', '.join(row['missing']) if row['missing']
+                  else row['notes'][-1] if row['notes'] else 'no prediction')
+        return f'Gerasimov: n/a - {reason[:90]}'
+    tip = np.asarray(row['predicted']['pronasale'], dtype=np.float64)
+    fitted = v_model[_PRONASALE_VID].astype(np.float64) @ rot.T + trans
+    segments = {p['name']: np.asarray(p['coordinates'], dtype=np.float64) for p in row['primitives']}
+    # The upper tangent starts at its anchor. Only the Nasion->Rhinion fallback (no skull samples,
+    # or no usable nasal profile) anchors it at Rhinion itself, which then differs from the anchor
+    # along the lateral axis alone.
+    offset = segments['upper_tangent'][0] - segments['rhinion_pronasale'][0]
+    fallback = all(abs(offset @ np.asarray(row['axes'][axis])) < 1e-6 for axis in ('superior', 'anterior'))
+    measures = row['measures']
+    return (f"Gerasimov: delta fit {np.linalg.norm(tip - fitted):.1f} mm | "
+            f"Rhinion {measures['dist_rhinion_mm']:.1f} mm, {measures['angle_deg']:.0f} deg"
+            + (" (no skull: N->R dir.)" if fallback else ""))
 
-    snap["bone"] = pozitiile PE OS ale markerilor nazali (colectate pe main
-    thread); constructia Gerasimov lucreaza pe craniu, nu pe tintele de
-    piele. Nu influenteaza fitul - pur informativ. Returneaza dict pentru
-    res["gerasimov"] sau None daca niciun landmark nazal nu e plasat."""
-    bone = snap.get("bone") or {}
-    if not any(lbl in bone for lbl in _GERASIMOV_LABELS):
-        return None
-    ger_fn = _CRANIO.get("gerasimov_pronasale")
-    if ger_fn is None:
-        return {"ok": False, "reason": "cranio.geometry too old"}
-    missing = [lbl for lbl in _GERASIMOV_LABELS if lbl not in bone]
-    if missing:
-        return {"ok": False, "reason": "missing: " + ", ".join(missing)}
-    skull_pts = (_LIVE.skull or {}).get("points")
-    # Rotate BONE positions into the pose-aligned anatomical axes, retaining mm.
-    bone = {label: (np.asarray(xyz) - trans) @ rot for label, xyz in bone.items()}
-    if skull_pts is not None:
-        skull_pts = (skull_pts - trans) @ rot
-    g = ger_fn(np.asarray(bone["Nasion"]), np.asarray(bone["Rhinion"]),
-               np.asarray(bone["Acanthion"]), np.asarray(bone["PiriformAperture_Right"]),
-               np.asarray(bone["PiriformAperture_Left"]), profile_pts=skull_pts)
-    if not g["ok"]:
-        return {"ok": False, "reason": g["reason"]}
-    g["pronasale_xyz"] = g["pronasale_xyz"] @ rot.T + trans
-    pr_fit = scale * (v_model[_PRONASALE_VID].astype(np.float64) @ rot.T) + trans
-    return {"ok": True, "xyz": g["pronasale_xyz"],
-            "err_vs_fit": float(np.linalg.norm(g["pronasale_xyz"] - pr_fit)),
-            "dist_rhinion": float(g["dist_rhinion_mm"]),
-            "angle": float(g["angle_deg"]),
-            "fallback": bool(g["upper"]["fallback"])}
+
+def _constructions_worker(snap, rot, trans, v_model):
+    """The nose and eye constructions of a preview snapshot, as Construction.as_dict() rows. Numpy only.
+
+    Diagnostic, never in the fit; blender_constructions.draw shows the rows on the main thread.
+    - Nose, whenever one of a method's input points exists: Rynn 2010 and Tedeschi-Oliveira 2016
+      from the bone positions of the markers in the fit, as the CLI; Gerasimov from the placed
+      nasal markers and the prepared skull samples in the fitted pose frame, as before. Gerasimov
+      needs the fitted pose: `rot` is None when the solver refused the snapshot.
+    - Eyes: Guyomarc'h 2012 on the accepted craniometry points of the snapshot's document, only
+      while the eyes are in the fit.
+    A construction that fails is reported in the reasons, never raised into the fit.
+    Returns (rows in the layer's method order, {method: reason} for a method with points but no
+    row, the Gerasimov status line).
+    """
+    nose = _core_module('constructions.nose')
+    eyes = _core_module('constructions.eyes')
+    bone = {label: np.asarray(xyz, dtype=np.float64) for label, xyz in (snap.get('bone') or {}).items()}
+    in_fit = set(snap.get('labels', ()))
+    fitted = {label: xyz for label, xyz in bone.items() if label in in_fit}
+    document = snap.get('eye_document')
+    builds, reasons = [], {}
+    if document is None:
+        reasons['eyes_guyomarch_2012'] = 'eyes not enabled for the fit'
+    else:
+        accepted_points = _core_module('craniometry').accepted_points
+        builds.append(('eyes_guyomarch_2012', lambda: eyes.guyomarch_2012(
+            accepted_points(document, eyes.GUYOMARCH_CODES)[0])))
+    if any(code in bone for code in nose.GERASIMOV_CODES):
+        if rot is None:
+            reasons[_GERASIMOV] = 'no fitted pose'
+        else:
+            skull = (_LIVE.skull or {}).get('points')
+            # The BONE positions and skull samples in the pose-aligned anatomical axes, in mm.
+            aligned = {label: (xyz - trans) @ rot for label, xyz in bone.items()}
+            builds.append((_GERASIMOV, lambda: nose.gerasimov(
+                aligned, None if skull is None else (skull - trans) @ rot, rot, trans)))
+    if any(code in fitted for code in nose.RYNN_CODES):
+        builds.append(('nose_rynn_2010', lambda: nose.rynn_2010(fitted)))
+    if any(code in fitted for code in nose.MIDLINE_CODES):
+        builds.append(('nose_tedeschi_oliveira_2016', lambda: nose.tedeschi_oliveira_2016(fitted)))
+    rows, status = [], ''
+    for method, build in builds:
+        try:
+            row = build().as_dict()
+        except (ValueError, TypeError, KeyError) as exc:  # degenerate geometry or a malformed document
+            reasons[method] = f'construction failed: {exc}'
+            if method == _GERASIMOV:
+                status = f'Gerasimov: n/a - construction failed: {str(exc)[:70]}'
+            continue
+        rows.append(row)
+        if method == _GERASIMOV:
+            status = _gerasimov_status(row, rot, trans, v_model)
+    return rows, reasons, status
 
 
 def _compute_fit(snap):
@@ -2239,7 +2266,10 @@ def _compute_fit(snap):
     try:
         solution, skipped = preview.fit_preview(model, snap, _LIVE.cfg, _LIVE.prior)
     except ValueError as exc:
-        return dict(status='error', error=str(exc), skipped=preview.observations_from_snapshot(snap)[1], **common)
+        # The constructions that need no fitted pose are still drawn.
+        rows, reasons, _ = _constructions_worker(snap, None, None, None)
+        return dict(status='error', error=str(exc), skipped=preview.observations_from_snapshot(snap)[1],
+                    constructions=rows, construction_reasons=reasons, **common)
     rot, trans = solution.rotation, solution.translation
     # The live mesh holds model coordinates; its object matrix carries the fitted pose (s = 1).
     v_model = np.ascontiguousarray((solution.vertices - trans) @ rot, dtype=np.float32)
@@ -2250,6 +2280,7 @@ def _compute_fit(snap):
     markers = [marker for marker in solution.markers if marker.label not in eye_labels] or list(solution.markers)
     residuals = np.array([marker.residual_mm for marker in markers])
     worst = int(residuals.argmax())
+    rows, reasons, gerasimov_status = _constructions_worker(snap, rot, trans, v_model)
     return dict(status='ok', n=len(markers), rot=rot, trans=trans, v_model=v_model,
         c=solution.coefficients, rms=_core_module('validation').rmse(residuals),
         max_res=float(residuals[worst]), max_label=markers[worst].label,
@@ -2257,7 +2288,8 @@ def _compute_fit(snap):
         iterations=solution.iterations, flagged=list(solution.flagged), skipped=skipped,
         chords=[dict(name=c.name, fitted_mm=c.fitted_mm, residual_mm=c.residual_mm, sigma_mm=c.sigma_mm)
                 for c in solution.chords],
-        solver=solution.to_dict(), gerasimov=_gerasimov_worker(snap, 1.0, rot, trans, v_model), **common)
+        solver=solution.to_dict(), constructions=rows, construction_reasons=reasons,
+        gerasimov_status=gerasimov_status, **common)
 
 
 def _grouped(rows):
@@ -2292,9 +2324,9 @@ def _apply_result(scene, res):
         res.get('feature_rows', ()), (res.get('solver') or {}).get('markers', ()))
     if status == "error":
         st.status_text = f"Fit failed: {res.get('error', '?')[:140]}"
-        # V13.6 fix: ascundem ghost-ul/statusul Gerasimov si pe calea de
-        # eroare (altfel ramanea afisata ultima estimare valida - stale).
-        _update_gerasimov_ghost(scene, None)
+        # No fitted pose: no Gerasimov layer or status (never a stale estimate); the
+        # constructions that need no pose are drawn.
+        _show_constructions(scene, res)
         st.gerasimov_status = ""
         return
     n = res.get("n", 0)
@@ -2329,20 +2361,10 @@ def _apply_result(scene, res):
         f"| |beta|={res.get('beta_norm', 0.0):.1f} | "
         + (f"converged in {res['iterations']} iterations" if res.get('converged')
            else f"not converged after {res.get('iterations')} iterations; review offline diagnostics"))
-    # V13.6: diagnosticul Gerasimov (ghost cyan + linie de status proprie).
-    # Pur informativ - nu atinge fitul.
-    ger = res.get("gerasimov")
-    _update_gerasimov_ghost(scene, ger)
-    if ger is not None:
-        if ger.get("ok"):
-            st.gerasimov_status = (
-                f"Gerasimov: delta fit {ger['err_vs_fit']:.1f} mm | "
-                f"Rhinion {ger['dist_rhinion']:.1f} mm, "
-                f"{ger['angle']:.0f} deg"
-                + (" (no skull: N->R dir.)" if ger.get("fallback") else ""))
-        else:
-            st.gerasimov_status = (
-                f"Gerasimov: n/a - {ger.get('reason', '')[:90]}")
+    # The construction layer and the Gerasimov status line, computed from its construction.
+    # Diagnostic only - never touches the fit.
+    _show_constructions(scene, res)
+    st.gerasimov_status = res.get('gerasimov_status', '')
     screen = bpy.context.screen
     if screen is not None:
         for a in screen.areas:
@@ -2500,9 +2522,15 @@ def _stop_live():
     if w is not None and w.is_alive():
         w.join(timeout=1.0)
     _LIVE.worker = None
+    # The construction layer is cleared on stop, as on unload.
+    layer = _core_module('blender_constructions')
     for scene in bpy.data.scenes:
         if hasattr(scene, "gnm_live"):
             scene.gnm_live.live_active = False
+        if hasattr(scene, 'gnm_constructions'):
+            scene.gnm_constructions.status = ''
+        if scene.library is None:
+            layer.clear(scene)
     _remove_live_handler()
     if bpy.app.timers.is_registered(_live_timer_tick):
         bpy.app.timers.unregister(_live_timer_tick)
@@ -3613,6 +3641,7 @@ def register():
     bpy.types.Scene.gnm_restoration_active_index = IntProperty(default=0)
     _core_module('blender_workflow').register(sys.modules[__name__])
     _core_module('blender_craniometry').register(sys.modules[__name__])
+    _core_module('blender_constructions').register()
     _core_module('blender_reference_frame').register(sys.modules[__name__])
     _core_module('blender_features').register(sys.modules[__name__])
     _core_module('blender_articulation').register(sys.modules[__name__])
@@ -3653,6 +3682,7 @@ def unregister():
     _core_module('blender_articulation').unregister()
     _core_module('blender_features').unregister()
     _core_module('blender_reference_frame').unregister()
+    _core_module('blender_constructions').unregister()
     _core_module('blender_craniometry').unregister()
     _core_module('blender_workflow').unregister()
     _core_module('blender_marker_normals').clear_preview()
