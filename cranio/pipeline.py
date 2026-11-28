@@ -26,7 +26,7 @@ from .backend import GNMBackend
 from .checks import check_landmark_consistency, check_side_swap
 from .config import PipelineConfig
 from .eye_observations import (CORNEA_VERTEX, EYE_LABELS, GNM_V3_VERTEX_COUNT, RULE_ID as EYE_RULE_ID,
-                               eye_observations)
+                               eye_observations, eyes_in_fit)
 from .export import export_heatmap_ply, export_obj
 from .geometry import gerasimov_pronasale, load_skull_samples
 from .io_csv import read_marker_csv
@@ -82,6 +82,7 @@ _GERASIMOV = 'nose_gerasimov_ullrich_stephan_2011'
 _NOT_VERIFIED = 'source not verified'
 EYE_REFINED_NOTE = ('fitted_mm and residual_axes_mm: the exported face after profile refinement; '
                     'z: the solver fit before refinement')
+EYES_LEFT_OUT = "Guyomarc'h eyes are enabled for the fit, but left out: "
 
 
 def _source_labels():
@@ -504,6 +505,11 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     for row in eye_rows:
         if row['status'] == 'in_fit':
             row['z'] = fitted_markers[row['label']].z  # C1 z of the solver fit (spec 5.4)
+    # An enabled eye that stays out of the fit (age, sigma, refused point, construction failure,
+    # exclusion) is named in the warnings too, not only in its report row.
+    left_out = [row for row in eye_rows if row['status'] != 'in_fit']
+    if eyes_in_fit(eye_document) and left_out:
+        warnings_list.append(EYES_LEFT_OUT + '; '.join(f"{row['label']} ({row['reason']})" for row in left_out))
     if excluded:
         warnings_list.append('Automatically excluded markers (--exclude-outliers), in order: ' + ', '.join(
             f"{row['label']} (z = {row['z']:.2f} > {row['limit']:g})" for row in excluded)

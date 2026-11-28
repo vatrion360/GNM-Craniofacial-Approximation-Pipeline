@@ -15,7 +15,7 @@ from pytest import approx
 
 from cranio import craniometry as cm
 from cranio.eye_observations import CORNEA_VERTEX, EYE_LABEL, EYE_LABELS, RULE_ID
-from cranio.pipeline import _marker_count
+from cranio.pipeline import EYES_LEFT_OUT, _marker_count
 from cranio.solver import Observation
 from test_constructions_eyes import P, _rot
 
@@ -234,6 +234,18 @@ def test_eye_points_need_the_current_csv_manifest(tmp_path):
         assert '(missing or stale bone source)' in row['reason']
     assert not EYE_LABELS & {m['label'] for m in run.report['solver']['markers']}
     assert 'bone point refused: ' in run.text
+    left, right = run.report['feature_constructions']['eyes']
+    assert _eye_warnings(run) == [EYES_LEFT_OUT + f"{EYE_LABEL['L']} ({left['reason']}); "
+                                  f"{EYE_LABEL['R']} ({right['reason']})"]
+
+
+def _eye_warnings(run):
+    return [w for w in run.report['warnings'] if w.startswith(EYES_LEFT_OUT)]
+
+
+@pytest.mark.integration
+def test_eye_warning_only_when_an_enabled_eye_stays_out(eye_runs):
+    assert _eye_warnings(eye_runs['in_fit']) == [] and _eye_warnings(eye_runs['disabled']) == []
 
 
 @pytest.mark.integration
@@ -248,6 +260,8 @@ def test_excluded_eye_is_reported(tmp_path):
     assert EYE_LABEL['L'] not in fitted and EYE_LABEL['R'] in fitted
     assert len(run.report['landmarks']) == 80
     assert 'excluded by --exclude-outliers' in run.text
+    assert _eye_warnings(run) == [EYES_LEFT_OUT + f"{EYE_LABEL['L']} ({left['reason']})"]
+    assert _eye_warnings(run)[0] in run.text
 
 
 @pytest.mark.integration
