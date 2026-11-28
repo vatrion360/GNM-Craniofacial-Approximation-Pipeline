@@ -341,6 +341,11 @@ def validate_exchange(meta, csv_rows, records):
                 raise ValueError('Craniometry document differs from the one the workflow fitted')
             if own is None and has_chord_rows(document):
                 raise ValueError('Craniometry chords were not part of the reviewed workflow fit')
+            from .eye_observations import eyes_in_fit
+            if own is None and eyes_in_fit(document):
+                raise ValueError('Eyes in the fit were not part of the reviewed workflow fit')
+            if own is not None and eyes_in_fit(own):
+                _check_eye_exchange(meta, state, own)
         if distances:
             points = {point['code']: point for point in document['points']}
             for control in distances:
@@ -390,6 +395,19 @@ def validate_exchange(meta, csv_rows, records):
                     raise ValueError(f'{label}: workflow sigma, constraint or normal differs from CSV')
     except (AttributeError, TypeError, KeyError, IndexError) as exc:
         raise ValueError('Malformed guided workflow metadata') from exc
+
+
+def _check_eye_exchange(meta, state, document):
+    """The CLI rebuilds the eye observations from the CSV: same age, same bone-source hashes as the guided fit."""
+    from .age_context import resolve
+    estimate = resolve(meta)['estimate']
+    declared = None if estimate is None or estimate['range_years'] is None else list(estimate['range_years'])
+    if state['skull'].get('eye_age_range_years') != declared:
+        raise ValueError('Age declaration differs from the one the workflow fitted the eyes with; '
+                         'run diagnostics again')
+    geometry = state['diagnostic']['geometry']
+    if any(geometry.get(row['id']) != row['geometry_sha256'] for row in document.get('bone_sources', [])):
+        raise ValueError('Eye bone sources differ from the reviewed source geometry')
 
 
 def _without_frame(document):

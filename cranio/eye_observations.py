@@ -19,6 +19,12 @@ EYE_LABELS = frozenset(EYE_LABEL.values())
 GNM_V3_VERTEX_COUNT = 17821
 
 
+def eyes_in_fit(document):
+    """True when a craniometry document's feature_rules put the Guyomarc'h eyes in the fit."""
+    block = ((document or {}).get('feature_rules') or {}).get(RULE_ID)
+    return isinstance(block, dict) and block.get('in_fit') is True
+
+
 def _side_codes(side):
     return tuple(FH_CODES) + tuple(c for c in GUYOMARCH_CODES
                                    if c.endswith(f'_{side}') and c not in FH_CODES)

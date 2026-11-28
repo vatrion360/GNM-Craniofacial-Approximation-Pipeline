@@ -11,6 +11,7 @@ import numpy as np
 
 from . import craniometry, donor_fit, workflow
 from .acceptance import evaluate
+from .eye_observations import eye_observations, eyes_in_fit
 from .landmarks import pair_label
 from .observations import NORMAL_SKIP_REASON, SIGMA_SKIP_REASON, derive_normal
 from .solver import Observation, Prior, SOLVER_REVISION, posed_mean, solve
@@ -77,6 +78,21 @@ def chords_from_state(state, observations):
                                       [o.target for o in observations], records, bones, state['case']['donor_hash'])
 
 
+def eyes_from_state(state, vertex_count):
+    """The Guyomarc'h eye observations of a solver state. Returns (observations, rows), or ([], None).
+
+    Built by eye_observations, as the CLI builds them from the exported CSV v4: the state's
+    craniometry document (the bone sources the reviewed workflow checked) and its declared age.
+    A state whose document does not put the eyes in the fit gives no observation and no rows,
+    so its fit and report stay as before.
+    """
+    document = state['skull'].get('craniometry')
+    if not eyes_in_fit(document):
+        return [], None
+    age = state['skull'].get('eye_age_range_years')
+    return eye_observations(document, None if age is None else tuple(age), vertex_count=vertex_count)
+
+
 def _number(value):
     return None if math.isnan(value) else value
 
@@ -93,13 +109,17 @@ def deform(model, state, *, diagnostic=False):
     keeps the keys the workflow and its UI read (markers with residual_mm and sigma_units = z,
     pairs, protected_markers = {}, findings) and adds method, solver_revision, acceptance and chords.
     A marker over its z limit is a blocking finding; acceptance flags are findings to accept.
+    With the eyes in the fit (eyes_from_state), their observations join the solve and the
+    acceptance as in the CLI, the report gains `eyes` (one row per eye) and an eye kept out of
+    the fit is a finding to accept; the marker minimum and the pair rule count markers only.
     """
     observations, skipped = observations_from_state(state)
     if len(observations) < MINIMUM_MARKERS:
         raise ValueError('Enter values for four placed markers to preview')
     chords, chords_skipped = chords_from_state(state, observations)
-    solution = solve(model, observations, chords, Prior())
-    acceptance = evaluate(model, solution, observations)
+    eyes, eye_rows = eyes_from_state(state, model.vertex_count)
+    solution = solve(model, observations + eyes, chords, Prior())
+    acceptance = evaluate(model, solution, observations + eyes)
     vertices = solution.vertices
     posed = posed_mean(model, solution)
     findings = []
@@ -117,6 +137,10 @@ def deform(model, state, *, diagnostic=False):
     findings.extend(dict(message=flag) for flag in acceptance['flags'])
     findings.extend(dict(label=label, message=f'Not fitted: {reason}') for label, reason in skipped)
     findings.extend(dict(message=f'{name}: chord skipped ({reason})') for name, reason in chords_skipped)
+    if eye_rows is not None:
+        report['eyes'] = eye_rows
+        findings.extend(dict(label=row['label'], message=f"Eye not fitted: {row['reason']}")
+                        for row in eye_rows if row['status'] != 'in_fit')
     # The donor's pair rule, on the mean face under the fitted pose.
     by_label = {obs.label: obs for obs in observations}
     labels = sorted(by_label)

@@ -184,8 +184,15 @@ def eyes_in_fit(scene):
 
 
 def feature_rules(scene):
-    """The document's feature_rules block; a sigma of 0 is not entered and is written as null."""
+    """The document's feature_rules block, or None while the eye settings are the defaults.
+
+    A sigma of 0 is not entered and is written as null. With the defaults (eyes out of the fit,
+    no sigma) the document omits the block, so a case that never used the eyes keeps exactly its
+    earlier document and SHA-256.
+    """
     settings = scene.gnm_eyes
+    if not settings.in_fit and settings.sigma_ap_mm <= 0 and settings.sigma_frontal_mm <= 0:
+        return None
     return {EYE_RULE_ID: dict(in_fit=bool(settings.in_fit),
                               sigma_ap_mm=float(settings.sigma_ap_mm) if settings.sigma_ap_mm > 0 else None,
                               sigma_frontal_mm=float(settings.sigma_frontal_mm) if settings.sigma_frontal_mm > 0 else None)}
@@ -298,7 +305,9 @@ def document(scene, manifest=None, model_hash=None, *, include_frame=True):
     distances = distance_rows(scene, {r['id']: r['geometry_sha256'] for r in doc['bone_sources']})
     if distances:
         doc['donor_distances'] = distances
-    doc['feature_rules'] = feature_rules(scene)
+    rules = feature_rules(scene)
+    if rules is not None:
+        doc['feature_rules'] = rules
     core.measure(doc)
     if include_frame and hasattr(scene, "gnm_reference_frame"):
         _api._core_module("blender_reference_frame").attach_snapshot(scene, doc)

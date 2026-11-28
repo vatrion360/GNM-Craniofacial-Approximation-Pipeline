@@ -46,10 +46,14 @@ def invalidate(graph):
 
 
 def needed_sources(scene):
-    """Source IDs the workflow checks: those of placed markers and of enabled donor distance endpoints."""
+    """Source IDs the workflow checks: those of placed markers, of enabled donor distance endpoints
+    and, while the eyes are in the fit, of the Guyomarc'h bone points."""
     needed = {m.bone_empty.get('gnm_bone_source_id') for m in scene.gnm_markers if m.is_placed}
     if hasattr(scene, 'gnm_donor_distances'):
         codes = {code for row in scene.gnm_donor_distances if row.enabled for code in (row.point_a, row.point_b)}
+        if getattr(scene, 'gnm_eyes', None) is not None and scene.gnm_eyes.in_fit:
+            from .constructions.eyes import GUYOMARCH_CODES
+            codes.update(GUYOMARCH_CODES)
         needed.update(point.source_id for point in scene.gnm_cranial_points if point.code in codes)
     return needed
 

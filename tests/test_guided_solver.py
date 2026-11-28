@@ -510,3 +510,142 @@ def test_cli_on_a_signed_v3_manual_donor_csv_warns_and_names_the_donor_replay(tm
     notice, = [warning for warning in report['warnings'] if replay in warning]
     assert notice in console[0] and notice in output.with_name('face_statistici.txt').read_text(encoding='utf-8')
     assert report['solver']['revision'] == SOLVER_REVISION
+
+
+EYE_RULE = 'eyes_guyomarch_2012'
+EYE_AGE = dict(schema_version=1, range_years=[30, 50], method='Synthetic age method',
+               source='Synthetic age source', reviewed=True)
+
+
+def eye_document(model_sha256, points, in_fit=True):
+    """A craniometry document with the twelve Guyomarc'h points on the 'vault' source."""
+    document = cm.empty_document('c1')
+    document.update(observer_id='o1', protocol_id='p1', model_sha256=model_sha256,
+                    bone_sources=[dict(id='vault', geometry_sha256=GEOMETRY)])
+    document['points'] = [dict(code=code, xyz_mm=[float(v) for v in xyz], status='observed',
+                               definition_reviewed=True, notes='', source_id='vault',
+                               source_geometry_sha256=GEOMETRY,
+                               definition_text='Synthetic definition, not anatomical evidence',
+                               definition_source='Synthetic software test') for code, xyz in points.items()]
+    document['feature_rules'] = {EYE_RULE: dict(in_fit=in_fit, sigma_ap_mm=2.3, sigma_frontal_mm=1.4)}
+    return document
+
+
+def eye_case(model, model_sha256, points, age=(30, 50)):
+    """A ready solver state whose document puts the eyes in the fit, with the declared age it fitted."""
+    state = solver_state(model)
+    state['case'].update(case_id='c1', observer_id='o1', protocol_id='p1', donor_hash=model_sha256)
+    state['skull'].update(craniometry=eye_document(model_sha256, points),
+                          eye_age_range_years=None if age is None else list(age))
+    state['diagnostic'] = dict(geometry={'vault': GEOMETRY}, findings=[])
+    state['diagnostic']['inputs'] = workflow.input_digest(state)
+    return state
+
+
+def test_state_eyes_are_the_eye_observations_of_its_document():
+    from cranio.eye_observations import eye_observations
+    from test_constructions_eyes import P
+    state = dict(skull=dict(craniometry=eye_document('a' * 64, P), eye_age_range_years=[30, 50]))
+    expected = eye_observations(state['skull']['craniometry'], (30, 50), vertex_count=17821)
+    assert len(expected[0]) == 2 and guided_solver.eyes_from_state(state, 17821) == expected
+    state['skull']['eye_age_range_years'] = None
+    observations, rows = guided_solver.eyes_from_state(state, 17821)
+    assert observations == [] and [row['reason'] for row in rows] == ['age not declared'] * 2
+    # Eyes out of the fit, or no document: no observation and no rows.
+    state['skull']['craniometry']['feature_rules'][EYE_RULE]['in_fit'] = False
+    assert guided_solver.eyes_from_state(state, 17821) == ([], None)
+    assert guided_solver.eyes_from_state(dict(skull={}), 17821) == ([], None)
+
+
+def test_eyes_out_of_the_fit_leave_the_guided_fit_unchanged(mm_model):
+    model = GNMBackend(str(mm_model)).load()
+    state = chord_case(model, sha256_file(mm_model))
+    vertices, magnitudes, report = guided_solver.deform(model, state)
+    assert 'eyes' not in report
+    disabled = copy.deepcopy(state)
+    disabled['skull']['craniometry']['feature_rules'] = {
+        EYE_RULE: dict(in_fit=False, sigma_ap_mm=2.3, sigma_frontal_mm=1.4)}
+    again, again_magnitudes, again_report = guided_solver.deform(model, disabled)
+    np.testing.assert_array_equal(again, vertices)
+    np.testing.assert_array_equal(again_magnitudes, magnitudes)
+    assert again_report == report
+
+
+def test_exchange_carries_the_eyes_of_the_reviewed_fit(tmp_path, mm_model):
+    from test_constructions_eyes import P
+    model = GNMBackend(str(mm_model)).load()
+    digest = sha256_file(mm_model)
+    state = eye_case(model, digest, P)
+    rows, meta = exported_rows(state)
+    meta['age_at_death_estimate'] = EYE_AGE
+    write_marker_csv_v4(tmp_path / 'eyes.csv', rows, meta)
+    # The CLI reads the age from the CSV: it must be the age the guided fit used.
+    other = dict(meta, age_at_death_estimate=dict(EYE_AGE, range_years=[40, 60]))
+    with pytest.raises(ValueError, match='Age declaration'):
+        write_marker_csv_v4(tmp_path / 'other-age.csv', rows, other)
+    undeclared = {key: value for key, value in meta.items() if key != 'age_at_death_estimate'}
+    with pytest.raises(ValueError, match='Age declaration'):
+        write_marker_csv_v4(tmp_path / 'no-age.csv', rows, undeclared)
+    # The state's eye bone sources must be the reviewed source geometry.
+    stale = copy.deepcopy(state)
+    stale['skull']['craniometry']['bone_sources'][0]['geometry_sha256'] = 'c' * 64
+    stale['diagnostic']['inputs'] = workflow.input_digest(stale)
+    rows, meta = exported_rows(stale)
+    meta['age_at_death_estimate'] = EYE_AGE
+    with pytest.raises(ValueError, match='Eye bone sources'):
+        write_marker_csv_v4(tmp_path / 'stale.csv', rows, meta)
+    # A state without its own document: the CSV document must not bring the eyes into the fit.
+    plain = solver_state(model)
+    plain['case'].update(case_id='c1', observer_id='o1', protocol_id='p1', donor_hash=digest)
+    plain['diagnostic'] = dict(geometry={'vault': GEOMETRY}, findings=[])
+    plain['diagnostic']['inputs'] = workflow.input_digest(plain)
+    rows, meta = exported_rows(plain)
+    meta.update(craniometry=eye_document(digest, P), age_at_death_estimate=EYE_AGE)
+    with pytest.raises(ValueError, match='Eyes in the fit'):
+        write_marker_csv_v4(tmp_path / 'eyes-outside.csv', rows, meta)
+
+
+@pytest.mark.integration
+def test_guided_eyes_equal_cli_on_exported_csv(tmp_path, monkeypatch):
+    """C6 with the eyes in the fit: the guided face and the CLI on the exported CSV v4 are bit-identical."""
+    import gnm_reconstruct
+    from cranio import pipeline
+    from cranio.eye_observations import CORNEA_VERTEX, EYE_LABELS
+    from test_constructions_eyes import P
+    path = _official_model()
+    model = GNMBackend(path).load()
+    mu = model.mu.astype(float)
+    # The hand fixture P is (left, anterior, superior); the model frame is (left, up, anterior).
+    # A similarity copy puts each oa 3 mm anterior of the template cornea.
+    to_model = np.array([[1., 0., 0.], [0., 0., 1.], [0., 1., 0.]])
+    scale = np.linalg.norm(mu[CORNEA_VERTEX['L']] - mu[CORNEA_VERTEX['R']]) / 71.232
+    origin = ((mu[CORNEA_VERTEX['L']] + mu[CORNEA_VERTEX['R']]) / 2 + [0., 0., 3.]
+              - scale * to_model @ np.array([0., 80.468, 20.124]))
+    points = {code: origin + scale * to_model @ np.asarray(xyz, dtype=float) for code, xyz in P.items()}
+    digest = sha256_file(path)
+    state = eye_case(model, digest, points)
+    # On the official donor a reviewed correspondence carries its receipt.
+    from cranio.mapping import correspondence_key
+    for label, row in state['markers'].items():
+        row['mapping_receipt'] = correspondence_key(label, row['vertex'], digest)
+    state['diagnostic']['inputs'] = workflow.input_digest(state)
+    rows, meta = exported_rows(state)
+    meta['age_at_death_estimate'] = EYE_AGE
+    csv = tmp_path / 'markers.csv'
+    write_marker_csv_v4(csv, rows, meta)
+    guided, _, report = guided_solver.deform(model, state)
+    assert set(EYE_LABELS) <= set(report['markers'])
+    assert [row['status'] for row in report['eyes']] == ['in_fit', 'in_fit']
+    faces = []
+    real = pipeline.export_obj
+
+    def capture(output, vertices, triangles, **kwargs):
+        faces.append(np.array(vertices, copy=True))
+        return real(output, vertices, triangles, **kwargs)
+    monkeypatch.setattr(pipeline, 'export_obj', capture)
+    output = tmp_path / 'cli' / 'face.obj'
+    assert gnm_reconstruct.main(['--input', str(csv), '--npz', path, '--output', str(output)]) == 0
+    assert faces and all(np.array_equal(face, guided) for face in faces)
+    cli = json.loads(output.with_name('face_report.json').read_text(encoding='utf-8'))
+    assert [row['status'] for row in cli['feature_constructions']['eyes']] == ['in_fit', 'in_fit']
+    assert set(EYE_LABELS) <= {marker['label'] for marker in cli['solver']['markers']}

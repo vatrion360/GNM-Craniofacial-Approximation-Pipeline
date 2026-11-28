@@ -301,16 +301,17 @@ def marker_state(scene, item, hashes=None):
 
 
 def _craniometry_document(scene, hashes, model_hash):
-    """The craniometry document of a solver state, or None when no chord row is enabled.
+    """The craniometry document of a solver state, or None when neither a chord row nor the eyes are in the fit.
 
-    Only an enabled binding or donor distance brings chords to the fit, as in the live preview.
-    Its bone sources are the cached placement hashes of the enabled sources the case uses
-    (blender_placement), so a panel redraw never reads source geometry or the model file.
+    Only an enabled binding or donor distance brings chords to the fit, and only `gnm_eyes.in_fit`
+    the Guyomarc'h eyes, as in the live preview. Its bone sources are the cached placement hashes of
+    the enabled sources the case uses (blender_placement), so a panel redraw never reads source
+    geometry or the model file.
     """
     if not hasattr(scene, 'gnm_cranial_bindings') or not scene.gnm_settings.case_id or not addon._is_mm_scene(scene):
         return None
     module = addon._core_module('blender_craniometry')
-    if not module.chord_rows_enabled(scene):
+    if not module.chord_rows_enabled(scene) and not module.eyes_in_fit(scene):
         return None
     used = blender_placement.needed_sources(scene) & {row.uid for row in scene.gnm_bone_sources if row.enabled}
     manifest = [dict(id=uid, geometry_sha256=hashes[uid]) for uid in sorted(used) if hashes.get(uid)]
@@ -322,7 +323,8 @@ def snapshot(scene, *, verify_placements=False, verify_donor=False, method=None)
 
     method None: a signed manual donor case (workflow.is_signed_donor_case) keeps its donor state,
     built exactly as before add-on 22.0, so donor_fit replays it; every other case is a unified
-    solver state (solver settings, explicit weights, the craniometry document of its chords).
+    solver state (solver settings, explicit weights, the craniometry document of its chords and
+    eyes, and the age the eye rule reads while the eyes are in the fit).
     workflow.DONOR_METHOD or workflow.SOLVER_METHOD builds that state; the catalog migration
     rewrites a stored digest with the state it was computed for.
     """
@@ -385,6 +387,11 @@ def snapshot(scene, *, verify_placements=False, verify_donor=False, method=None)
         skull['craniometry'] = document
         # The chord rows of the fit; equal to the document's, as validate_exchange requires.
         distances = document.get('donor_distances', [])
+        if addon._core_module('blender_craniometry').eyes_in_fit(scene):
+            # The age the eye rule reads: the declaration tissue Apply or the marker export last
+            # read (blender_tissue.declared_age_range), as the live preview uses it.
+            age = addon._core_module('blender_tissue').declared_age_range(scene)
+            skull['eye_age_range_years'] = None if age is None else list(age)
     if distances:
         skull['donor_distances'] = distances
     return dict(schema=1, method=workflow.SOLVER_METHOD, step=w.step, case=case, skull=skull,
