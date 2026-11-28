@@ -1,2552 +1,2330 @@
 {
   "addon_v13.py": {
-    "mtime": 1795811514.1071792,
-    "seen": 1795812254.8850832,
-    "ast_hash": "3cb8e7dcab90588c27b350d96f794985",
+    "mtime": 1795901807.928576,
+    "seen": 1795902230.7686522,
+    "ast_hash": "0799d9a234f36e7d6940a9ec756c93c0",
     "semantic_hash": ""
   },
   "baseline/5.0.0rc10/snapshot.json": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827229,
+    "mtime": 1795844353.23969,
+    "seen": 1795902230.7686582,
     "ast_hash": "aaadba47a508371d1a50843e2bca797f",
     "semantic_hash": "aaadba47a508371d1a50843e2bca797f"
   },
   "cranio/__init__.py": {
-    "mtime": 1795808766.1656408,
-    "seen": 1795809482.8159478,
+    "mtime": 1795844353.23969,
+    "seen": 1795902230.7686636,
     "ast_hash": "af7a5d049de07ad1feaf57c03e77176c",
     "semantic_hash": ""
   },
   "cranio/__main__.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827264,
+    "mtime": 1795844353.23969,
+    "seen": 1795902230.7686646,
     "ast_hash": "64aff51ae0609de4b3dbecfa10d6a094",
     "semantic_hash": "64aff51ae0609de4b3dbecfa10d6a094"
   },
   "cranio/age_context.py": {
-    "mtime": 1795498115.1474175,
-    "seen": 1795498801.5429075,
-    "ast_hash": "b3b396107795c2b2863965628c20f81e",
+    "mtime": 1795899367.944132,
+    "seen": 1795902230.7686663,
+    "ast_hash": "d012db65cc7e85d6bcf4299390e1a058",
     "semantic_hash": ""
   },
   "cranio/anomaly.py": {
-    "mtime": 1795551792.635109,
-    "seen": 1795809482.815954,
+    "mtime": 1795844353.2406905,
+    "seen": 1795902230.7686672,
     "ast_hash": "677346b0fd77a7ed7aa1daf6bc362f75",
     "semantic_hash": ""
   },
   "cranio/articulation.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827283,
+    "mtime": 1795844353.2406905,
+    "seen": 1795902230.7686682,
     "ast_hash": "97847c0adfde13354755e093051be6c3",
     "semantic_hash": "97847c0adfde13354755e093051be6c3"
   },
   "cranio/backend/__init__.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827293,
+    "mtime": 1795844353.2406905,
+    "seen": 1795902230.768669,
     "ast_hash": "1f800bc4fceb1e0f8b1a4ca8d1923fe1",
     "semantic_hash": "1f800bc4fceb1e0f8b1a4ca8d1923fe1"
   },
   "cranio/backend/base.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827298,
+    "mtime": 1795844353.2416904,
+    "seen": 1795902230.7686696,
     "ast_hash": "a1f9d1e1e660bd957953d4c315a12e19",
     "semantic_hash": "a1f9d1e1e660bd957953d4c315a12e19"
   },
   "cranio/backend/gnm_backend.py": {
-    "mtime": 1795498115.1474175,
-    "seen": 1795498801.5429149,
+    "mtime": 1795844353.2416904,
+    "seen": 1795902230.7686706,
     "ast_hash": "d360f44d1f6b3a482c48f3f19603d8af",
     "semantic_hash": ""
   },
   "cranio/blender_acquisition.py": {
-    "mtime": 1795273823.4090955,
-    "seen": 1795416817.382731,
+    "mtime": 1795844353.2416904,
+    "seen": 1795902230.7686715,
     "ast_hash": "968ebbfd0754bdb4653fae9b67f4eef1",
     "semantic_hash": "968ebbfd0754bdb4653fae9b67f4eef1"
   },
   "cranio/blender_articulation.py": {
-    "mtime": 1795273684.8845892,
-    "seen": 1795416817.3827317,
+    "mtime": 1795844353.2416904,
+    "seen": 1795902230.7686722,
     "ast_hash": "5eda81626386cd45bf01acc21f488b8c",
     "semantic_hash": "5eda81626386cd45bf01acc21f488b8c"
   },
   "cranio/blender_atlas.py": {
-    "mtime": 1795498115.1474175,
-    "seen": 1795498801.5429184,
+    "mtime": 1795844353.2416904,
+    "seen": 1795902230.768673,
     "ast_hash": "440bec88b7279c150d50bda7e54713ea",
     "semantic_hash": ""
   },
   "cranio/blender_craniometry.py": {
-    "mtime": 1795554073.903857,
-    "seen": 1795809482.8159657,
-    "ast_hash": "f6a5d3fceac85bda48194becd0a3abd1",
+    "mtime": 1795901814.4936445,
+    "seen": 1795902230.7686763,
+    "ast_hash": "2a3d80ebf3f92838b7df99f16dbcb292",
     "semantic_hash": ""
   },
   "cranio/blender_dental.py": {
-    "mtime": 1795273952.8546743,
-    "seen": 1795416817.3827336,
+    "mtime": 1795844353.2426906,
+    "seen": 1795902230.7686772,
     "ast_hash": "ae4aa711f1931d1f6c4b6ff4c0ed85a7",
     "semantic_hash": "ae4aa711f1931d1f6c4b6ff4c0ed85a7"
   },
   "cranio/blender_export_paths.py": {
-    "mtime": 1795369485.9436395,
-    "seen": 1795416817.3827343,
+    "mtime": 1795844353.2426906,
+    "seen": 1795902230.768678,
     "ast_hash": "000fadf47c680161ba27cb9f73ea4123",
     "semantic_hash": "000fadf47c680161ba27cb9f73ea4123"
   },
   "cranio/blender_features.py": {
-    "mtime": 1795273684.8901055,
-    "seen": 1795416817.3827348,
+    "mtime": 1795844353.2426906,
+    "seen": 1795902230.768679,
     "ast_hash": "3363a433470a9652ee96860082e8a0cf",
     "semantic_hash": "3363a433470a9652ee96860082e8a0cf"
   },
   "cranio/blender_finalize.py": {
-    "mtime": 1795553687.1087964,
-    "seen": 1795809482.8159707,
+    "mtime": 1795844353.2426906,
+    "seen": 1795902230.7686794,
     "ast_hash": "3af838f369e313ea6fb5d0a478ff3384",
     "semantic_hash": ""
   },
   "cranio/blender_mapping.py": {
-    "mtime": 1795323450.710796,
-    "seen": 1795416817.3827362,
+    "mtime": 1795844353.2426906,
+    "seen": 1795902230.76868,
     "ast_hash": "02aaa94f389a5d1d56e5a821e61699f6",
     "semantic_hash": "02aaa94f389a5d1d56e5a821e61699f6"
   },
   "cranio/blender_marker_depths.py": {
-    "mtime": 1795498115.1484182,
-    "seen": 1795498801.5429287,
+    "mtime": 1795844353.24369,
+    "seen": 1795902230.768681,
     "ast_hash": "1bb972c6436fc3a46a5b6565f4c1dadc",
     "semantic_hash": ""
   },
   "cranio/blender_marker_normals.py": {
-    "mtime": 1795288790.9674604,
-    "seen": 1795416817.3827372,
+    "mtime": 1795844353.24369,
+    "seen": 1795902230.7686818,
     "ast_hash": "fedc7046752e7a724a5f0a1e3ce05af0",
     "semantic_hash": "fedc7046752e7a724a5f0a1e3ce05af0"
   },
   "cranio/blender_occlusion.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827379,
+    "mtime": 1795844353.24369,
+    "seen": 1795902230.7686825,
     "ast_hash": "aaa2607df44f4a96502246d1030414e5",
     "semantic_hash": "aaa2607df44f4a96502246d1030414e5"
   },
   "cranio/blender_placement.py": {
-    "mtime": 1795773357.1153228,
-    "seen": 1795809482.815976,
-    "ast_hash": "2e0503853166cc25823b023feef23941",
+    "mtime": 1795864367.7888398,
+    "seen": 1795902230.7686832,
+    "ast_hash": "002e0090acbb44d27e9cf94c400fc9b0",
     "semantic_hash": ""
   },
   "cranio/blender_postfit.py": {
-    "mtime": 1795273684.9030068,
-    "seen": 1795416817.3827393,
+    "mtime": 1795844353.24369,
+    "seen": 1795902230.7686841,
     "ast_hash": "42f27ef7a728cfbebe6b8a04117a7dbc",
     "semantic_hash": "42f27ef7a728cfbebe6b8a04117a7dbc"
   },
   "cranio/blender_prior_audit.py": {
-    "mtime": 1795286756.9613767,
-    "seen": 1795416817.3827398,
+    "mtime": 1795844353.24369,
+    "seen": 1795902230.7686846,
     "ast_hash": "900bbb5a90db674055fe1603e679ca27",
     "semantic_hash": "900bbb5a90db674055fe1603e679ca27"
   },
   "cranio/blender_proposal_review.py": {
-    "mtime": 1795498115.1484182,
-    "seen": 1795498801.5429354,
+    "mtime": 1795844353.2446904,
+    "seen": 1795902230.7686853,
     "ast_hash": "2c7c3c59a99a6c3c3cf89b14f3fe859d",
     "semantic_hash": ""
   },
   "cranio/blender_proposals.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382741,
+    "mtime": 1795844353.2446904,
+    "seen": 1795902230.768686,
     "ast_hash": "6de3436248cb15291e75ed52a04cba85",
     "semantic_hash": "6de3436248cb15291e75ed52a04cba85"
   },
   "cranio/blender_record.py": {
-    "mtime": 1795369393.338335,
-    "seen": 1795416817.3827415,
+    "mtime": 1795844353.2446904,
+    "seen": 1795902230.7686865,
     "ast_hash": "c3fc884a02b9831daf14e7d823f03e8c",
     "semantic_hash": "c3fc884a02b9831daf14e7d823f03e8c"
   },
   "cranio/blender_reference_frame.py": {
-    "mtime": 1795273684.8946116,
-    "seen": 1795416817.382742,
+    "mtime": 1795844353.2446904,
+    "seen": 1795902230.7686872,
     "ast_hash": "8b6eaff1dd4312a294d501ebbd420e7e",
     "semantic_hash": "8b6eaff1dd4312a294d501ebbd420e7e"
   },
   "cranio/blender_repeatability.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382743,
+    "mtime": 1795844353.2446904,
+    "seen": 1795902230.7686882,
     "ast_hash": "941ec86b62f328fa96ed01845fc4ef52",
     "semantic_hash": "941ec86b62f328fa96ed01845fc4ef52"
   },
   "cranio/blender_restoration.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827434,
+    "mtime": 1795844353.2446904,
+    "seen": 1795902230.7686892,
     "ast_hash": "b7de9576e647a173810e2db87f246ab4",
     "semantic_hash": "b7de9576e647a173810e2db87f246ab4"
   },
   "cranio/blender_rules.py": {
-    "mtime": 1795273684.89661,
-    "seen": 1795416817.3827438,
+    "mtime": 1795844353.2446904,
+    "seen": 1795902230.7686896,
     "ast_hash": "844349d34195dbdc5fb129ee3d1c23c0",
     "semantic_hash": "844349d34195dbdc5fb129ee3d1c23c0"
   },
   "cranio/blender_scenarios.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827443,
+    "mtime": 1795844353.24569,
+    "seen": 1795902230.76869,
     "ast_hash": "0e2a954c7cd28aaef85c7ef5a48a76ae",
     "semantic_hash": "0e2a954c7cd28aaef85c7ef5a48a76ae"
   },
   "cranio/blender_sensitivity.py": {
-    "mtime": 1795273684.8976123,
-    "seen": 1795416817.3827448,
+    "mtime": 1795844353.24569,
+    "seen": 1795902230.768691,
     "ast_hash": "e2de82685b51e3b9a9fd6e7edc954423",
     "semantic_hash": "e2de82685b51e3b9a9fd6e7edc954423"
   },
   "cranio/blender_sources.py": {
-    "mtime": 1795288423.3539748,
-    "seen": 1795416817.3827453,
-    "ast_hash": "3b24f6f78561e23c5bead4f7d13d5c25",
-    "semantic_hash": "3b24f6f78561e23c5bead4f7d13d5c25"
+    "mtime": 1795899148.697801,
+    "seen": 1795902230.7686918,
+    "ast_hash": "90f12d71563258c3633fc6c4743cb085",
+    "semantic_hash": ""
   },
   "cranio/blender_surface_origin.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827457,
+    "mtime": 1795844353.24569,
+    "seen": 1795902230.7686923,
     "ast_hash": "2d1f87dcbfabbe2227bb8d41528c337f",
     "semantic_hash": "2d1f87dcbfabbe2227bb8d41528c337f"
   },
   "cranio/blender_tissue.py": {
-    "mtime": 1795792421.455574,
-    "seen": 1795809482.815992,
-    "ast_hash": "05044f7ca9e7e65fe3bdb42f7934aa6e",
+    "mtime": 1795884059.797641,
+    "seen": 1795902230.768693,
+    "ast_hash": "c417acbe238ca0a30fe6e46811111ebc",
     "semantic_hash": ""
   },
   "cranio/blender_workflow.py": {
-    "mtime": 1795773402.2960782,
-    "seen": 1795809482.8159928,
-    "ast_hash": "2f16b28c7b0d2803591cbcc921f5f120",
+    "mtime": 1795884545.7593317,
+    "seen": 1795902230.768694,
+    "ast_hash": "3f5646cc5e50db9c9a0e1fb8a56eba4f",
     "semantic_hash": ""
   },
   "cranio/bone_coverage.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827474,
+    "mtime": 1795844353.2466905,
+    "seen": 1795902230.7686949,
     "ast_hash": "e45fc4071100130976cb681c1f2c2a32",
     "semantic_hash": "e45fc4071100130976cb681c1f2c2a32"
   },
   "cranio/calibration.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382748,
+    "mtime": 1795844353.2466905,
+    "seen": 1795902230.7686954,
     "ast_hash": "7e62f9f510f0feb9f2ed99c116729db3",
     "semantic_hash": "7e62f9f510f0feb9f2ed99c116729db3"
   },
   "cranio/capture_job.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827484,
+    "mtime": 1795844353.2466905,
+    "seen": 1795902230.768696,
     "ast_hash": "df42233fa56793a881722c4ad2cb77c1",
     "semantic_hash": "df42233fa56793a881722c4ad2cb77c1"
   },
   "cranio/capture_plan.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382749,
+    "mtime": 1795844353.2466905,
+    "seen": 1795902230.7686965,
     "ast_hash": "e5736b0962db54eb27cd5f03ae9189f2",
     "semantic_hash": "e5736b0962db54eb27cd5f03ae9189f2"
   },
   "cranio/capture_render.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.38275,
+    "mtime": 1795844353.2466905,
+    "seen": 1795902230.7686973,
     "ast_hash": "b2dba4d0a8df123084cbb82758b80f86",
     "semantic_hash": "b2dba4d0a8df123084cbb82758b80f86"
   },
   "cranio/check_policy.py": {
-    "mtime": 1795286868.7242332,
-    "seen": 1795416817.3827505,
+    "mtime": 1795844353.2476902,
+    "seen": 1795902230.7686987,
     "ast_hash": "dc02c63984c4829732ea5e3193d28890",
     "semantic_hash": "dc02c63984c4829732ea5e3193d28890"
   },
   "cranio/checks.py": {
-    "mtime": 1795541962.4920497,
-    "seen": 1795809482.8160021,
+    "mtime": 1795844353.2476902,
+    "seen": 1795902230.7686994,
     "ast_hash": "3f9e32d9bf3b188b79d50f2342281a68",
     "semantic_hash": ""
   },
   "cranio/coherence.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827515,
+    "mtime": 1795844353.2476902,
+    "seen": 1795902230.7687,
     "ast_hash": "2aec70035ac885b5035cb634ca9ccbd1",
     "semantic_hash": "2aec70035ac885b5035cb634ca9ccbd1"
   },
   "cranio/config.py": {
-    "mtime": 1795811305.5629468,
-    "seen": 1795812254.8851326,
+    "mtime": 1795844353.2476902,
+    "seen": 1795902230.7687006,
     "ast_hash": "f58663972fe88ed113bfa8beb8d2113f",
     "semantic_hash": ""
   },
   "cranio/consistency.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827527,
+    "mtime": 1795844353.2476902,
+    "seen": 1795902230.768701,
     "ast_hash": "79b6409cc8839c88a5cf8aa96dbfb064",
     "semantic_hash": "79b6409cc8839c88a5cf8aa96dbfb064"
   },
   "cranio/craniometry.py": {
-    "mtime": 1795773168.42504,
-    "seen": 1795809482.8160067,
-    "ast_hash": "4b9faf6a95de4465eca56c08813d94aa",
+    "mtime": 1795845454.3085284,
+    "seen": 1795902230.7687047,
+    "ast_hash": "8d6bcbeeba71970fcef51dcfdfa24c72",
     "semantic_hash": ""
   },
   "cranio/data/scenarios.json": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382754,
+    "mtime": 1795844353.24869,
+    "seen": 1795902230.7687066,
     "ast_hash": "38177f42a7233e95a4a1bd8ad11a3028",
     "semantic_hash": "38177f42a7233e95a4a1bd8ad11a3028"
   },
   "cranio/data/tissue/schema.json": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382755,
+    "mtime": 1795844353.24869,
+    "seen": 1795902230.7687073,
     "ast_hash": "ecb57b38290491342b89961ad6701c13",
     "semantic_hash": "ecb57b38290491342b89961ad6701c13"
   },
   "cranio/dental_consistency.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827562,
+    "mtime": 1795844353.24869,
+    "seen": 1795902230.7687078,
     "ast_hash": "cb2d86623c4e66ded1d504352cc524c7",
     "semantic_hash": "cb2d86623c4e66ded1d504352cc524c7"
   },
   "cranio/directional_thickness.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827574,
+    "mtime": 1795844353.24869,
+    "seen": 1795902230.7687087,
     "ast_hash": "f008ba025877d65add7888d7fc2490be",
     "semantic_hash": "f008ba025877d65add7888d7fc2490be"
   },
   "cranio/doctor.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382758,
+    "mtime": 1795844353.24969,
+    "seen": 1795902230.7687094,
     "ast_hash": "dcea2359e5d105499336600e173838cd",
     "semantic_hash": "dcea2359e5d105499336600e173838cd"
   },
   "cranio/donor_distances.py": {
-    "mtime": 1795343454.4521465,
-    "seen": 1795416817.3827586,
+    "mtime": 1795844353.24969,
+    "seen": 1795902230.76871,
     "ast_hash": "f6fb3690964938987a64f8bf58f4660b",
     "semantic_hash": "f6fb3690964938987a64f8bf58f4660b"
   },
   "cranio/donor_fit.py": {
-    "mtime": 1795773186.0757647,
-    "seen": 1795809482.816017,
+    "mtime": 1795844353.24969,
+    "seen": 1795902230.7687106,
     "ast_hash": "039ccbe1bea250beb2436cb45f9c643f",
     "semantic_hash": ""
   },
   "cranio/donor_pose.py": {
-    "mtime": 1795281042.6615894,
-    "seen": 1795416817.38276,
+    "mtime": 1795844353.24969,
+    "seen": 1795902230.7687113,
     "ast_hash": "608009d185db683bacfa42d749b55ff6",
     "semantic_hash": "608009d185db683bacfa42d749b55ff6"
   },
   "cranio/evaluation.py": {
-    "mtime": 1795791699.6740744,
-    "seen": 1795809482.816019,
+    "mtime": 1795844353.24969,
+    "seen": 1795902230.7687123,
     "ast_hash": "2e6aa1c02bb2b32eabebb72b63a80f0f",
     "semantic_hash": ""
   },
   "cranio/export.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827612,
+    "mtime": 1795844353.24969,
+    "seen": 1795902230.7687128,
     "ast_hash": "1349908058cdd9cc071e02057d54c6f0",
     "semantic_hash": "1349908058cdd9cc071e02057d54c6f0"
   },
   "cranio/external_python.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827615,
+    "mtime": 1795844353.24969,
+    "seen": 1795902230.7687135,
     "ast_hash": "96f96c4bba9c39262fa53186c3efc5c4",
     "semantic_hash": "96f96c4bba9c39262fa53186c3efc5c4"
   },
   "cranio/features.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382762,
+    "mtime": 1795844353.2506902,
+    "seen": 1795902230.768715,
     "ast_hash": "487bd4e4b2e704acc6ac708a3af68909",
     "semantic_hash": "487bd4e4b2e704acc6ac708a3af68909"
   },
   "cranio/finalize.py": {
-    "mtime": 1795552075.0696528,
-    "seen": 1795809482.8160233,
-    "ast_hash": "2df0802a9975dc495514e8b71cdcec9f",
+    "mtime": 1795884480.223151,
+    "seen": 1795902230.7687156,
+    "ast_hash": "39c3d152ad604138bdd1eae3242de80e",
     "semantic_hash": ""
   },
   "cranio/geometry.py": {
-    "mtime": 1795808168.49498,
-    "seen": 1795809482.8160243,
+    "mtime": 1795844353.2506902,
+    "seen": 1795902230.7687163,
     "ast_hash": "429bbe584a6f2dc2ae753eed3d07ff29",
     "semantic_hash": ""
   },
   "cranio/identity.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827646,
+    "mtime": 1795844353.2506902,
+    "seen": 1795902230.7687175,
     "ast_hash": "6942801267e34a5d89b4d8a2d6518c8f",
     "semantic_hash": "6942801267e34a5d89b4d8a2d6518c8f"
   },
   "cranio/io_csv.py": {
-    "mtime": 1795811211.4808235,
-    "seen": 1795812254.8851485,
+    "mtime": 1795844353.2506902,
+    "seen": 1795902230.7687182,
     "ast_hash": "e938fa517304863cff8200d4765ac2d3",
     "semantic_hash": ""
   },
   "cranio/landmark_atlas.py": {
-    "mtime": 1795498115.1518202,
-    "seen": 1795498801.5429845,
+    "mtime": 1795844353.2506902,
+    "seen": 1795902230.7687192,
     "ast_hash": "f3b27dff690f04e552aab5b28a786fda",
     "semantic_hash": ""
   },
   "cranio/landmark_proposals.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382766,
+    "mtime": 1795844353.2516901,
+    "seen": 1795902230.76872,
     "ast_hash": "a5a5df6f37a2f3979c04b4eebb588b02",
     "semantic_hash": "a5a5df6f37a2f3979c04b4eebb588b02"
   },
   "cranio/landmarks.py": {
-    "mtime": 1795808168.49498,
-    "seen": 1795809482.8160312,
-    "ast_hash": "baa3ce19473c5a23a5e5c6c14b305a56",
+    "mtime": 1795845454.3015192,
+    "seen": 1795902230.7687209,
+    "ast_hash": "574a875dfa6d27e35081451d8d165b64",
     "semantic_hash": ""
   },
   "cranio/linear_uncertainty.py": {
-    "mtime": 1795498502.876683,
-    "seen": 1795498801.5429876,
+    "mtime": 1795844353.2516901,
+    "seen": 1795902230.7687213,
     "ast_hash": "09cdb1f773b871c264591284a8e91bba",
     "semantic_hash": ""
   },
   "cranio/mapping.py": {
-    "mtime": 1795498115.1518202,
-    "seen": 1795498801.5429897,
+    "mtime": 1795844353.2516901,
+    "seen": 1795902230.768722,
     "ast_hash": "de4c20d6e8ef4faf26a39fd70fdd08b7",
     "semantic_hash": ""
   },
   "cranio/marker_audit.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382769,
+    "mtime": 1795844353.2516901,
+    "seen": 1795902230.7687228,
     "ast_hash": "2b2e2b870216dc092fb3824a2cf4c665",
     "semantic_hash": "2b2e2b870216dc092fb3824a2cf4c665"
   },
   "cranio/optimize.py": {
-    "mtime": 1795792380.442518,
-    "seen": 1795809482.8160372,
+    "mtime": 1795844353.2516901,
+    "seen": 1795902230.7687242,
     "ast_hash": "adfe5199ac13024a09631f51d0f0f9b3",
     "semantic_hash": ""
   },
   "cranio/paper_reference.py": {
-    "mtime": 1795498115.152423,
-    "seen": 1795498801.542994,
+    "mtime": 1795844353.2526903,
+    "seen": 1795902230.768725,
     "ast_hash": "43e0802e4b4d1083b4cc7f0d7c534479",
     "semantic_hash": ""
   },
   "cranio/pipeline.py": {
-    "mtime": 1795811458.3883216,
-    "seen": 1795812254.8851566,
-    "ast_hash": "b6a14d52d60285c4f85ace1ef677a842",
+    "mtime": 1795884707.534909,
+    "seen": 1795902230.7687259,
+    "ast_hash": "67f2124a68c2fe7c2fedd8184065af82",
     "semantic_hash": ""
   },
   "cranio/postfit.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382772,
+    "mtime": 1795844353.2526903,
+    "seen": 1795902230.7687263,
     "ast_hash": "8515d1a9f24925df1629e1af6578d361",
     "semantic_hash": "8515d1a9f24925df1629e1af6578d361"
   },
   "cranio/preview.py": {
-    "mtime": 1795811096.6529286,
-    "seen": 1795812254.8851583,
-    "ast_hash": "c2641b05faf871d91c48b6de9c8d2719",
+    "mtime": 1795862655.290708,
+    "seen": 1795902230.768727,
+    "ast_hash": "07e03d7965dd23d4c0bd7e0625b673c9",
     "semantic_hash": ""
   },
   "cranio/prior.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827732,
+    "mtime": 1795844353.2526903,
+    "seen": 1795902230.7687275,
     "ast_hash": "d7692d124d551e6d94bd8b803f864b69",
     "semantic_hash": "d7692d124d551e6d94bd8b803f864b69"
   },
   "cranio/prior_compare.py": {
-    "mtime": 1795811458.37932,
-    "seen": 1795812254.88516,
+    "mtime": 1795844353.2526903,
+    "seen": 1795902230.7687283,
     "ast_hash": "d5b61db266c1e60313f738ce85ae3808",
     "semantic_hash": ""
   },
   "cranio/profile.py": {
-    "mtime": 1795811547.995102,
-    "seen": 1795812254.8851607,
+    "mtime": 1795844353.2536902,
+    "seen": 1795902230.7687287,
     "ast_hash": "176386e68954541626ad2d30383d2fa6",
     "semantic_hash": ""
   },
   "cranio/profile_error.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827755,
+    "mtime": 1795844353.2536902,
+    "seen": 1795902230.7687297,
     "ast_hash": "6414be7bcb875b190cc1e7774fbc108e",
     "semantic_hash": "6414be7bcb875b190cc1e7774fbc108e"
   },
   "cranio/protocol.py": {
-    "mtime": 1795541962.4920497,
-    "seen": 1795809482.816049,
+    "mtime": 1795844353.2536902,
+    "seen": 1795902230.7687302,
     "ast_hash": "38e064b6854f5c31528be390a99f9fed",
     "semantic_hash": ""
   },
   "cranio/provenance.py": {
-    "mtime": 1795808153.3527048,
-    "seen": 1795809482.8160505,
+    "mtime": 1795844353.2536902,
+    "seen": 1795902230.7687309,
     "ast_hash": "9eff8ee78664307927ba08ede502859d",
     "semantic_hash": ""
   },
   "cranio/quality.py": {
-    "mtime": 1795289379.1971931,
-    "seen": 1795416817.382777,
+    "mtime": 1795844353.2536902,
+    "seen": 1795902230.7687314,
     "ast_hash": "47c0a730593a1a6372d530637e5ccfa2",
     "semantic_hash": "47c0a730593a1a6372d530637e5ccfa2"
   },
   "cranio/record.py": {
-    "mtime": 1795286615.825491,
-    "seen": 1795416817.3827777,
+    "mtime": 1795844353.2536902,
+    "seen": 1795902230.768732,
     "ast_hash": "79dde166e343ebccb4feb3bf6593b609",
     "semantic_hash": "79dde166e343ebccb4feb3bf6593b609"
   },
   "cranio/record_job.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827782,
+    "mtime": 1795844353.2536902,
+    "seen": 1795902230.768733,
     "ast_hash": "17fd5ae2a3ab6a74601b38a1e351ea71",
     "semantic_hash": "17fd5ae2a3ab6a74601b38a1e351ea71"
   },
   "cranio/record_uncertainty.py": {
-    "mtime": 1795791699.674985,
-    "seen": 1795809482.816056,
+    "mtime": 1795844353.2546902,
+    "seen": 1795902230.7687337,
     "ast_hash": "91a9eb4d14ace9da2766bccce7f22e04",
     "semantic_hash": ""
   },
   "cranio/reference_frame.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827794,
-    "ast_hash": "1dacf55471dbb780cffcc5ec16fbd358",
-    "semantic_hash": "1dacf55471dbb780cffcc5ec16fbd358"
+    "mtime": 1795845457.5944307,
+    "seen": 1795902230.7687345,
+    "ast_hash": "caae2192882115ebb14972c945e23630",
+    "semantic_hash": ""
   },
   "cranio/repeatability.py": {
-    "mtime": 1795791699.674985,
-    "seen": 1795809482.8160589,
+    "mtime": 1795844353.2546902,
+    "seen": 1795902230.768735,
     "ast_hash": "7cbcda584253e49859679f3dec4d17c8",
     "semantic_hash": ""
   },
   "cranio/report.py": {
-    "mtime": 1795541941.0475743,
-    "seen": 1795809482.8160598,
-    "ast_hash": "c8fd2060634747881691bb14b575792c",
+    "mtime": 1795846945.7321784,
+    "seen": 1795902230.7687356,
+    "ast_hash": "e1c0724d1340068641d12706f3e2bd35",
     "semantic_hash": ""
   },
   "cranio/restoration.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827815,
+    "mtime": 1795844353.2546902,
+    "seen": 1795902230.7687366,
     "ast_hash": "15f1317a353dac1419ed60549e25abc9",
     "semantic_hash": "15f1317a353dac1419ed60549e25abc9"
   },
   "cranio/review_export.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382782,
+    "mtime": 1795844353.2546902,
+    "seen": 1795902230.7687373,
     "ast_hash": "dbc28efae20e32d2b35f81f53111dab0",
     "semantic_hash": "dbc28efae20e32d2b35f81f53111dab0"
   },
   "cranio/rules/__init__.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827825,
-    "ast_hash": "e413f59aa588cb6c057e9504b8ea17e1",
-    "semantic_hash": "e413f59aa588cb6c057e9504b8ea17e1"
+    "mtime": 1795899298.048394,
+    "seen": 1795902230.768738,
+    "ast_hash": "f750cf1917fabd09c888d05c32d5fbef",
+    "semantic_hash": ""
   },
   "cranio/rules/__main__.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382783,
+    "mtime": 1795844353.25569,
+    "seen": 1795902230.7687387,
     "ast_hash": "79c78a577bb2bdfc6b1a60ed794b03c4",
     "semantic_hash": "79c78a577bb2bdfc6b1a60ed794b03c4"
   },
   "cranio/rules/comparison.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827837,
+    "mtime": 1795844353.25569,
+    "seen": 1795902230.7687392,
     "ast_hash": "6d0ebf95370e9a1d0afbbdb125e54d61",
     "semantic_hash": "6d0ebf95370e9a1d0afbbdb125e54d61"
   },
   "cranio/rules/contracts.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827844,
-    "ast_hash": "aaa07fa6f0f7dbc7cb5636eaade39cf9",
-    "semantic_hash": "aaa07fa6f0f7dbc7cb5636eaade39cf9"
+    "mtime": 1795845746.6609628,
+    "seen": 1795902230.7687402,
+    "ast_hash": "3599584e9f725e66ae7c3a2e2460ea33",
+    "semantic_hash": ""
   },
   "cranio/rules/ears.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827848,
+    "mtime": 1795844353.25569,
+    "seen": 1795902230.768741,
     "ast_hash": "58725c2b14c9075a8d2bbc32f1e50086",
     "semantic_hash": "58725c2b14c9075a8d2bbc32f1e50086"
   },
   "cranio/rules/engine.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827853,
-    "ast_hash": "6191cc7e98d4fc3554d5a2f6ee4c1f23",
-    "semantic_hash": "6191cc7e98d4fc3554d5a2f6ee4c1f23"
+    "mtime": 1795899305.5272467,
+    "seen": 1795902230.7687416,
+    "ast_hash": "c869fb18e90929a5275ec7e5668e3f95",
+    "semantic_hash": ""
   },
   "cranio/rules/eyes.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827858,
-    "ast_hash": "8842124e75ef24fc383fa5f993c6fb7f",
-    "semantic_hash": "8842124e75ef24fc383fa5f993c6fb7f"
+    "mtime": 1795899311.6650546,
+    "seen": 1795902230.7687423,
+    "ast_hash": "00cdb53d105747b0861a13857da3f2ba",
+    "semantic_hash": ""
   },
   "cranio/rules/mouth.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827863,
+    "mtime": 1795844353.2566903,
+    "seen": 1795902230.7687428,
     "ast_hash": "9c1ece7b1a84181e6a33b7284d680766",
     "semantic_hash": "9c1ece7b1a84181e6a33b7284d680766"
   },
   "cranio/rules/nose.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382787,
-    "ast_hash": "30e3d4d6974ae32921d6040dbbe56b94",
-    "semantic_hash": "30e3d4d6974ae32921d6040dbbe56b94"
+    "mtime": 1795899316.8539133,
+    "seen": 1795902230.7687438,
+    "ast_hash": "64a692e350584066574332b6c48c0373",
+    "semantic_hash": ""
   },
   "cranio/rules/registry.json": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827875,
-    "ast_hash": "9a90cf3cc1dd48b2ef78dfeeef93f8b3",
-    "semantic_hash": "9a90cf3cc1dd48b2ef78dfeeef93f8b3"
+    "mtime": 1795845854.8899977,
+    "seen": 1795902230.7687445,
+    "ast_hash": "002b9d65508fd5de9cb25711f2d46741",
+    "semantic_hash": ""
   },
   "cranio/rules/schema.json": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827882,
-    "ast_hash": "7bcb40f9628897e06a55014d3ec58135",
-    "semantic_hash": "7bcb40f9628897e06a55014d3ec58135"
+    "mtime": 1795845807.1686175,
+    "seen": 1795902230.7687452,
+    "ast_hash": "2aca0a8dcd20ae764bc713e79b2b85a5",
+    "semantic_hash": ""
   },
   "cranio/scenarios.py": {
-    "mtime": 1795498115.1537461,
-    "seen": 1795498801.5430272,
+    "mtime": 1795844353.2566903,
+    "seen": 1795902230.7687457,
     "ast_hash": "68a0f52b3323de2d367068b01c8b1048",
     "semantic_hash": ""
   },
   "cranio/sensitivity.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827894,
+    "mtime": 1795844353.2566903,
+    "seen": 1795902230.7687466,
     "ast_hash": "c077a13739a3775723207267f491304f",
     "semantic_hash": "c077a13739a3775723207267f491304f"
   },
   "cranio/surface_normals.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827899,
+    "mtime": 1795844353.2576902,
+    "seen": 1795902230.768748,
     "ast_hash": "d54206701f4a678f25fc761ed80a6cd0",
     "semantic_hash": "d54206701f4a678f25fc761ed80a6cd0"
   },
   "cranio/surface_origin.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827906,
+    "mtime": 1795844353.2576902,
+    "seen": 1795902230.7687488,
     "ast_hash": "cffbdb80312ade7134ab30ca4a420bbb",
     "semantic_hash": "cffbdb80312ade7134ab30ca4a420bbb"
   },
   "cranio/tissue.py": {
-    "mtime": 1795498115.1537461,
-    "seen": 1795498801.5430312,
+    "mtime": 1795844353.2576902,
+    "seen": 1795902230.7687495,
     "ast_hash": "f20e86c27682853d1968bf567889ff1e",
     "semantic_hash": ""
   },
   "cranio/tissue_application.py": {
-    "mtime": 1795541675.5434215,
-    "seen": 1795809482.8160858,
+    "mtime": 1795844353.2576902,
+    "seen": 1795902230.7687502,
     "ast_hash": "e95160b545e32cf998088a16b7150b42",
     "semantic_hash": ""
   },
   "cranio/tissue_compare.py": {
-    "mtime": 1795541968.4045646,
-    "seen": 1795809482.816087,
+    "mtime": 1795844353.2576902,
+    "seen": 1795902230.768751,
     "ast_hash": "073cf73163249239266ebcc30ea94e84",
     "semantic_hash": ""
   },
   "cranio/tissue_context.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827927,
+    "mtime": 1795844353.2576902,
+    "seen": 1795902230.7687516,
     "ast_hash": "5545599184d82069361633b7cfb20acc",
     "semantic_hash": "5545599184d82069361633b7cfb20acc"
   },
   "cranio/tissue_directions.py": {
-    "mtime": 1795541675.542421,
-    "seen": 1795809482.8160896,
+    "mtime": 1795844353.2576902,
+    "seen": 1795902230.768752,
     "ast_hash": "1c43409ac31a2e4c761ec303fac97b80",
     "semantic_hash": ""
   },
   "cranio/tps.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827937,
+    "mtime": 1795844353.2586899,
+    "seen": 1795902230.7687528,
     "ast_hash": "0b6076ec8b0e61a37d95fbaccc391845",
     "semantic_hash": "0b6076ec8b0e61a37d95fbaccc391845"
   },
   "cranio/uncertainty.py": {
-    "mtime": 1795792170.6120408,
-    "seen": 1795809482.8160923,
+    "mtime": 1795844353.2586899,
+    "seen": 1795902230.7687538,
     "ast_hash": "d91bf9f38106a91c12e2cb23d02d8ca8",
     "semantic_hash": ""
   },
   "cranio/uncertainty_export.py": {
-    "mtime": 1795791699.675979,
-    "seen": 1795809482.8160932,
+    "mtime": 1795844353.2586899,
+    "seen": 1795902230.7687542,
     "ast_hash": "31969eb8c06f188c7eb0289e56abc8ca",
     "semantic_hash": ""
   },
   "cranio/validation.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827956,
+    "mtime": 1795844353.2586899,
+    "seen": 1795902230.768755,
     "ast_hash": "a0a5975936b63908ef29777f4e3b67e7",
     "semantic_hash": "a0a5975936b63908ef29777f4e3b67e7"
   },
   "cranio/validation_cases.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382796,
+    "mtime": 1795844353.2596903,
+    "seen": 1795902230.7687557,
     "ast_hash": "d1b9fe91523bab668b94a5a9dae2f55c",
     "semantic_hash": "d1b9fe91523bab668b94a5a9dae2f55c"
   },
   "cranio/validity_domain.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827965,
+    "mtime": 1795844353.2596903,
+    "seen": 1795902230.7687564,
     "ast_hash": "b9c8405a294cc8dd67e68b5cd846fab8",
     "semantic_hash": "b9c8405a294cc8dd67e68b5cd846fab8"
   },
   "cranio/workflow.py": {
-    "mtime": 1795791129.332253,
-    "seen": 1795809482.816099,
-    "ast_hash": "57df7e56eb970786e37ee8feac19e2e1",
+    "mtime": 1795864942.1897821,
+    "seen": 1795902230.7687573,
+    "ast_hash": "235b2ab9125ff13a39699bd3a457d648",
     "semantic_hash": ""
   },
   "cranio/workflow_expert.py": {
-    "mtime": 1795553708.3280632,
-    "seen": 1795809482.8161,
-    "ast_hash": "c7d5e8e87f2503df1be9f1f3bf5bd732",
+    "mtime": 1795866969.0745091,
+    "seen": 1795902230.768758,
+    "ast_hash": "2e5079c28821eff59fe610df24c2aed2",
     "semantic_hash": ""
   },
   "cranio/workflow_ro.py": {
-    "mtime": 1795773477.1510625,
-    "seen": 1795809482.816101,
+    "mtime": 1795844353.2596903,
+    "seen": 1795902230.7687585,
     "ast_hash": "a44a041a94db62fa90e9e738520a650f",
     "semantic_hash": ""
   },
   "cranio/workflow_ui.py": {
-    "mtime": 1795773466.288336,
-    "seen": 1795809482.816102,
+    "mtime": 1795844353.2596903,
+    "seen": 1795902230.7687593,
     "ast_hash": "bc34bce92214996979b4e86d55bc7eaf",
     "semantic_hash": ""
   },
   "docs/HEAD_IDENTITY_BENCHMARK.json": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3827996,
+    "mtime": 1795844353.2626946,
+    "seen": 1795902230.7687597,
     "ast_hash": "09c5667e453f554d89f79bb61ef0b5da",
     "semantic_hash": "09c5667e453f554d89f79bb61ef0b5da"
   },
   "docs/PROFILE_DEFAULT_BENCHMARK.json": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828,
+    "mtime": 1795844353.2666936,
+    "seen": 1795902230.7687607,
     "ast_hash": "9924778ba5606b2ebb5155bde389a002",
     "semantic_hash": "9924778ba5606b2ebb5155bde389a002"
   },
   "docs/TISSUE_MIGRATION_BENCHMARK.json": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828006,
+    "mtime": 1795844353.273695,
+    "seen": 1795902230.7687614,
     "ast_hash": "866b8c4aee839ce462d7b00968fe147d",
     "semantic_hash": "866b8c4aee839ce462d7b00968fe147d"
   },
   "docs/TISSUE_SELECTION_BENCHMARK.json": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382801,
+    "mtime": 1795844353.273695,
+    "seen": 1795902230.768762,
     "ast_hash": "dcc8417ff3145f7303a98fe3ee979aed",
     "semantic_hash": "dcc8417ff3145f7303a98fe3ee979aed"
   },
   "docs/anomaly_policy_template.json": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828018,
+    "mtime": 1795844353.274695,
+    "seen": 1795902230.7687626,
     "ast_hash": "3f25fb8e6a13709bf9def886f6d4ed7e",
     "semantic_hash": "3f25fb8e6a13709bf9def886f6d4ed7e"
   },
   "docs/benchmark_numpy_spline.json": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828022,
+    "mtime": 1795844353.274695,
+    "seen": 1795902230.7687633,
     "ast_hash": "ddaf6bf864e270643ea161c879c3d743",
     "semantic_hash": "ddaf6bf864e270643ea161c879c3d743"
   },
   "docs/landmark_audit.json": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828027,
+    "mtime": 1795844353.274695,
+    "seen": 1795902230.7687643,
     "ast_hash": "877423d67d7f3e4d392c892aa66513d5",
     "semantic_hash": "877423d67d7f3e4d392c892aa66513d5"
   },
   "docs/performance_v18.json": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828034,
+    "mtime": 1795844353.2756948,
+    "seen": 1795902230.768765,
     "ast_hash": "1ab18f3344ee4438bbc5dbbf9d18ec00",
     "semantic_hash": "1ab18f3344ee4438bbc5dbbf9d18ec00"
   },
   "docs/upstream_parity.json": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382804,
+    "mtime": 1795844353.2772048,
+    "seen": 1795902230.7687664,
     "ast_hash": "fb985816f6fc6258f8aa3690690a3a37",
     "semantic_hash": "fb985816f6fc6258f8aa3690690a3a37"
   },
   "examples/calibration_synthetic/manifest.json": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828044,
+    "mtime": 1795844353.278205,
+    "seen": 1795902230.768767,
     "ast_hash": "3c02860480340012ff596be607b01c05",
     "semantic_hash": "3c02860480340012ff596be607b01c05"
   },
   "examples/regression/suite.json": {
-    "mtime": 1795550793.9292555,
-    "seen": 1795809482.8161187,
+    "mtime": 1795844353.278205,
+    "seen": 1795902230.7687683,
     "ast_hash": "c4c090e9e470a81b9168b3aeb7e21d32",
     "semantic_hash": ""
   },
   "gnm_reconstruct.py": {
-    "mtime": 1795811584.0602088,
-    "seen": 1795812254.8852043,
+    "mtime": 1795844353.2792046,
+    "seen": 1795902230.768769,
     "ast_hash": "fa8f51a248695926306c5beff8946a27",
     "semantic_hash": ""
   },
   "make_demographic_prior.py": {
-    "mtime": 1795808766.1776347,
-    "seen": 1795809482.8161213,
+    "mtime": 1795844353.29522,
+    "seen": 1795902230.7687697,
     "ast_hash": "bdc5435dcd888b4eba843b3896e786c6",
     "semantic_hash": ""
   },
   "pyproject.toml": {
-    "mtime": 1795808153.3527048,
-    "seen": 1795809482.8161225,
+    "mtime": 1795844353.29522,
+    "seen": 1795902230.7687705,
     "ast_hash": "f9bb68a5a47bf920b2898968c67cefce",
     "semantic_hash": ""
   },
   "scripts/calibrate_uncertainty.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828077,
+    "mtime": 1795844353.2962143,
+    "seen": 1795902230.7687714,
     "ast_hash": "6503246131e16c66e81414ad5f542409",
     "semantic_hash": "6503246131e16c66e81414ad5f542409"
   },
   "scripts/run_baseline.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828082,
+    "mtime": 1795844353.2962143,
+    "seen": 1795902230.768772,
     "ast_hash": "a0004b42b68cda6b4b7406d190f6e734",
     "semantic_hash": "a0004b42b68cda6b4b7406d190f6e734"
   },
   "scripts/validate_cases.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382809,
+    "mtime": 1795844353.2962143,
+    "seen": 1795902230.7687726,
     "ast_hash": "902e3ba38cfb2c0eb55199f016c00717",
     "semantic_hash": "902e3ba38cfb2c0eb55199f016c00717"
   },
   "tests/conftest.py": {
-    "mtime": 1795498115.1759787,
-    "seen": 1795498801.5430694,
+    "mtime": 1795844353.2962143,
+    "seen": 1795902230.768773,
     "ast_hash": "a186a890ac29c7ae5b727e39cecbe7e6",
     "semantic_hash": ""
   },
   "tests/test_age_context.py": {
-    "mtime": 1795550741.8193567,
-    "seen": 1795809482.8161297,
+    "mtime": 1795844353.2962143,
+    "seen": 1795902230.768775,
     "ast_hash": "19cf46de258fbdb7d57a47eb1d575d61",
     "semantic_hash": ""
   },
   "tests/test_anomaly.py": {
-    "mtime": 1795551779.8712068,
-    "seen": 1795809482.8161309,
+    "mtime": 1795844353.2972143,
+    "seen": 1795902230.7687755,
     "ast_hash": "5ffb0fb04b6d3f98a1624b21ab6f4495",
     "semantic_hash": ""
   },
   "tests/test_articulation.py": {
-    "mtime": 1795550593.896103,
-    "seen": 1795809482.816132,
+    "mtime": 1795844353.2972143,
+    "seen": 1795902230.7687762,
     "ast_hash": "46c7e95f159036167199bd9a34ec2a30",
     "semantic_hash": ""
   },
   "tests/test_atomic_marker_export.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828125,
+    "mtime": 1795844353.2982144,
+    "seen": 1795902230.7687767,
     "ast_hash": "463040c02f4b88bfb6a793f76704e753",
     "semantic_hash": "463040c02f4b88bfb6a793f76704e753"
   },
   "tests/test_baseline_runner.py": {
-    "mtime": 1795550793.9292555,
-    "seen": 1795809482.8161361,
+    "mtime": 1795844353.2982144,
+    "seen": 1795902230.7687783,
     "ast_hash": "d1b24c9e5d4ce5c10ee9b997031e5f01",
     "semantic_hash": ""
   },
   "tests/test_blender_prior_audit.py": {
-    "mtime": 1795550593.896103,
-    "seen": 1795809482.8161378,
+    "mtime": 1795844353.2982144,
+    "seen": 1795902230.7687788,
     "ast_hash": "fd8caaea17f8852d972e5e7630269cf6",
     "semantic_hash": ""
   },
   "tests/test_bone_coverage.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828142,
+    "mtime": 1795844353.2982144,
+    "seen": 1795902230.7687795,
     "ast_hash": "a64f31d58414b41e831d7bdd7c36d59c",
     "semantic_hash": "a64f31d58414b41e831d7bdd7c36d59c"
   },
   "tests/test_calibration.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828146,
+    "mtime": 1795844353.2982144,
+    "seen": 1795902230.76878,
     "ast_hash": "1338afe1235e530c9b1d9c1b22776eee",
     "semantic_hash": "1338afe1235e530c9b1d9c1b22776eee"
   },
   "tests/test_capture_plan.py": {
-    "mtime": 1795550593.897102,
-    "seen": 1795809482.8161411,
+    "mtime": 1795844353.2982144,
+    "seen": 1795902230.7687807,
     "ast_hash": "dd84728112c1a63eb58aba471ee61bac",
     "semantic_hash": ""
   },
   "tests/test_check_policy.py": {
-    "mtime": 1795550593.897102,
-    "seen": 1795809482.8161435,
+    "mtime": 1795844353.299216,
+    "seen": 1795902230.7687824,
     "ast_hash": "e172ded26abe830b67b24f808cb71642",
     "semantic_hash": ""
   },
   "tests/test_coherence.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828166,
+    "mtime": 1795844353.299216,
+    "seen": 1795902230.7687838,
     "ast_hash": "cbed26e07d86fb30a48ec59f54d6d9b8",
     "semantic_hash": "cbed26e07d86fb30a48ec59f54d6d9b8"
   },
   "tests/test_consistency.py": {
-    "mtime": 1795550593.897102,
-    "seen": 1795809482.8161466,
+    "mtime": 1795844353.299216,
+    "seen": 1795902230.7687845,
     "ast_hash": "e6447630919ca9e777402f9b5978007e",
     "semantic_hash": ""
   },
   "tests/test_craniometry.py": {
-    "mtime": 1795808134.9785001,
-    "seen": 1795809482.816148,
-    "ast_hash": "94643cd8fa94d0bea888acb38ce6dd78",
+    "mtime": 1795845426.0709965,
+    "seen": 1795902230.7687871,
+    "ast_hash": "8a42b6286da2412f3828f757bf3fc5b2",
     "semantic_hash": ""
   },
   "tests/test_dental_consistency.py": {
-    "mtime": 1795550593.897102,
-    "seen": 1795809482.8161502,
+    "mtime": 1795844353.300216,
+    "seen": 1795902230.7687888,
     "ast_hash": "5bc5b92bb38db017b58e8923ce5b1a2e",
     "semantic_hash": ""
   },
   "tests/test_directional_thickness.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828206,
+    "mtime": 1795844353.300216,
+    "seen": 1795902230.7687893,
     "ast_hash": "6b783237087455d2b4112607c85b38c4",
     "semantic_hash": "6b783237087455d2b4112607c85b38c4"
   },
   "tests/test_evaluation.py": {
-    "mtime": 1795791699.675979,
-    "seen": 1795809482.8161526,
+    "mtime": 1795844353.300216,
+    "seen": 1795902230.7687902,
     "ast_hash": "3654aea7b4a8cb429b0f124decaf8a97",
     "semantic_hash": ""
   },
   "tests/test_extended_references.py": {
-    "mtime": 1795550593.897102,
-    "seen": 1795809482.8161535,
-    "ast_hash": "407baf844794e16eb2a02da8a6aeea6b",
+    "mtime": 1795845426.0769963,
+    "seen": 1795902230.7687907,
+    "ast_hash": "81e9118a116ad86edb2b816b5dcb22af",
     "semantic_hash": ""
   },
   "tests/test_external_python.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828225,
+    "mtime": 1795844353.300216,
+    "seen": 1795902230.7687912,
     "ast_hash": "aafbcb99fe53e45dd2a619532af2097d",
     "semantic_hash": "aafbcb99fe53e45dd2a619532af2097d"
   },
   "tests/test_features.py": {
-    "mtime": 1795550593.897102,
-    "seen": 1795809482.8161561,
-    "ast_hash": "60e94668df98a0c0a8281e0e1495c199",
+    "mtime": 1795845426.0779912,
+    "seen": 1795902230.768793,
+    "ast_hash": "efa61136e81808c41babab2dfad20e46",
     "semantic_hash": ""
   },
   "tests/test_finalize.py": {
-    "mtime": 1795808210.1023114,
-    "seen": 1795809482.816157,
-    "ast_hash": "db528f6ecf6e91bdfff8704a74752513",
+    "mtime": 1795884440.811176,
+    "seen": 1795902230.7687936,
+    "ast_hash": "5ad5cca7eda5d9fb98344483f31c7fd7",
     "semantic_hash": ""
   },
   "tests/test_geometry_fit.py": {
-    "mtime": 1795808235.0875013,
-    "seen": 1795809482.8161583,
+    "mtime": 1795844353.301216,
+    "seen": 1795902230.7687943,
     "ast_hash": "4804f9a8eb26d4721bb843e7bd47b308",
     "semantic_hash": ""
   },
   "tests/test_guided_scenarios.py": {
-    "mtime": 1795498115.1779776,
-    "seen": 1795498801.5430973,
+    "mtime": 1795844353.301216,
+    "seen": 1795902230.7687948,
     "ast_hash": "b3f18185b23c418660dca503e8c643f5",
     "semantic_hash": ""
   },
   "tests/test_identity_subspace.py": {
-    "mtime": 1795808201.0875995,
-    "seen": 1795809482.8161619,
+    "mtime": 1795844353.301216,
+    "seen": 1795902230.7687964,
     "ast_hash": "486e162f442902f7847bf0208af743d2",
     "semantic_hash": ""
   },
   "tests/test_io_model.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828268,
+    "mtime": 1795844353.301216,
+    "seen": 1795902230.768797,
     "ast_hash": "4e3479b6417aaa012c46605abfde0ad9",
     "semantic_hash": "4e3479b6417aaa012c46605abfde0ad9"
   },
   "tests/test_landmark_atlas.py": {
-    "mtime": 1795498115.1779776,
-    "seen": 1795498801.5431015,
+    "mtime": 1795844353.3022153,
+    "seen": 1795902230.7687984,
     "ast_hash": "1755e53e079b8d42efa24422e728819a",
     "semantic_hash": ""
   },
   "tests/test_landmark_proposals.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828278,
+    "mtime": 1795844353.3022153,
+    "seen": 1795902230.768799,
     "ast_hash": "484ed05261bfe153329d6c037c82a9d5",
     "semantic_hash": "484ed05261bfe153329d6c037c82a9d5"
   },
   "tests/test_linear_uncertainty.py": {
-    "mtime": 1795808235.117223,
-    "seen": 1795809482.8161702,
+    "mtime": 1795844353.3022153,
+    "seen": 1795902230.7688012,
     "ast_hash": "19afbc1e3d79ed677e88b9781cd82c7f",
     "semantic_hash": ""
   },
   "tests/test_local_spline.py": {
-    "mtime": 1795792402.3526132,
-    "seen": 1795809482.8161714,
+    "mtime": 1795844353.3022153,
+    "seen": 1795902230.7688022,
     "ast_hash": "bd9ca35ed900240c422aff4cbcd44a94",
     "semantic_hash": ""
   },
   "tests/test_manual_workflow.py": {
-    "mtime": 1795773108.4823284,
-    "seen": 1795809482.8161726,
+    "mtime": 1795844353.3022153,
+    "seen": 1795902230.768803,
     "ast_hash": "2d763b92fdb13b16c1475386ed011995",
     "semantic_hash": ""
   },
   "tests/test_marker_depths.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828301,
+    "mtime": 1795844353.3022153,
+    "seen": 1795902230.7688034,
     "ast_hash": "b57301c6c236605e80b43c15ed17518b",
     "semantic_hash": "b57301c6c236605e80b43c15ed17518b"
   },
   "tests/test_marker_restoration.py": {
-    "mtime": 1795808216.300838,
-    "seen": 1795809482.8161747,
+    "mtime": 1795844353.3022153,
+    "seen": 1795902230.768804,
     "ast_hash": "bb78a5ed550b7e2fba8eee7aedee7df7",
     "semantic_hash": ""
   },
   "tests/test_official_model.py": {
-    "mtime": 1795550881.7875,
-    "seen": 1795809482.816177,
+    "mtime": 1795844353.3022153,
+    "seen": 1795902230.7688053,
     "ast_hash": "2211a790ab566047a5f1e8c47f87004d",
     "semantic_hash": ""
   },
   "tests/test_packaging.py": {
-    "mtime": 1795808240.2636294,
-    "seen": 1795809482.8161778,
+    "mtime": 1795844353.3037195,
+    "seen": 1795902230.7688062,
     "ast_hash": "0b74e4e13cc9f19a1d679d520cf772f5",
     "semantic_hash": ""
   },
   "tests/test_paper_protocol.py": {
-    "mtime": 1795550593.8981018,
-    "seen": 1795809482.8161793,
+    "mtime": 1795844353.3037195,
+    "seen": 1795902230.768807,
     "ast_hash": "59c345cb6a45a309609042784ec2726a",
     "semantic_hash": ""
   },
   "tests/test_pipeline.py": {
-    "mtime": 1795808224.0888088,
-    "seen": 1795809482.8161802,
-    "ast_hash": "c825f5c6e0432664879993d507b17a05",
+    "mtime": 1795846899.835858,
+    "seen": 1795902230.7688074,
+    "ast_hash": "db5791956d47548a0c213e1525e67ad0",
     "semantic_hash": ""
   },
   "tests/test_postfit.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828335,
+    "mtime": 1795844353.3037195,
+    "seen": 1795902230.7688096,
     "ast_hash": "4701d256673f7de0b9bff34afb76047e",
     "semantic_hash": "4701d256673f7de0b9bff34afb76047e"
   },
   "tests/test_prior_compare.py": {
-    "mtime": 1795811438.0268672,
-    "seen": 1795812254.8852468,
+    "mtime": 1795844353.3037195,
+    "seen": 1795902230.768811,
     "ast_hash": "9e89d547524a54279b36d4f33a419e7f",
     "semantic_hash": ""
   },
   "tests/test_profile.py": {
-    "mtime": 1795811541.2940204,
-    "seen": 1795812254.8852472,
+    "mtime": 1795844353.3047245,
+    "seen": 1795902230.7688117,
     "ast_hash": "6a3b036d3185e23911c842038fb33c98",
     "semantic_hash": ""
   },
   "tests/test_profile_error.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828354,
+    "mtime": 1795844353.3047245,
+    "seen": 1795902230.7688127,
     "ast_hash": "e413528da0509a04c4062e8fd478f23b",
     "semantic_hash": "e413528da0509a04c4062e8fd478f23b"
   },
   "tests/test_provenance.py": {
-    "mtime": 1795808229.224046,
-    "seen": 1795809482.8161876,
+    "mtime": 1795844353.3047245,
+    "seen": 1795902230.7688134,
     "ast_hash": "b126ce29d7e99d112d43d81d9f1d51a0",
     "semantic_hash": ""
   },
   "tests/test_quality.py": {
-    "mtime": 1795289456.495515,
-    "seen": 1795416817.3828366,
+    "mtime": 1795844353.3047245,
+    "seen": 1795902230.7688138,
     "ast_hash": "13ed31044181e412b7c188e4967a6313",
     "semantic_hash": "13ed31044181e412b7c188e4967a6313"
   },
   "tests/test_record.py": {
-    "mtime": 1795550593.899102,
-    "seen": 1795809482.8161898,
+    "mtime": 1795844353.3047245,
+    "seen": 1795902230.7688146,
     "ast_hash": "cfb99145a66342044171235d77eb5e0f",
     "semantic_hash": ""
   },
   "tests/test_record_job.py": {
-    "mtime": 1795550593.899102,
-    "seen": 1795809482.8161907,
+    "mtime": 1795844353.3047245,
+    "seen": 1795902230.7688153,
     "ast_hash": "1f42067257c39e2fd11a8e539a93b42c",
     "semantic_hash": ""
   },
   "tests/test_record_uncertainty.py": {
-    "mtime": 1795791699.676983,
-    "seen": 1795809482.8161917,
+    "mtime": 1795844353.3057246,
+    "seen": 1795902230.7688162,
     "ast_hash": "589a14d9c4b4deb68dac291811e5838d",
     "semantic_hash": ""
   },
   "tests/test_reference_frame.py": {
-    "mtime": 1795550593.899102,
-    "seen": 1795809482.8161929,
+    "mtime": 1795844353.3057246,
+    "seen": 1795902230.7688167,
     "ast_hash": "3d8b72bb35f4419dd8502dbffaadd8fd",
     "semantic_hash": ""
   },
   "tests/test_repeatability.py": {
-    "mtime": 1795792160.280092,
-    "seen": 1795809482.816194,
+    "mtime": 1795844353.3057246,
+    "seen": 1795902230.7688174,
     "ast_hash": "67594ee8b0c8263644922b51144fee9e",
     "semantic_hash": ""
   },
   "tests/test_review_export.py": {
-    "mtime": 1795550593.899102,
-    "seen": 1795809482.816195,
+    "mtime": 1795844353.3057246,
+    "seen": 1795902230.768818,
     "ast_hash": "d28c98d7046666c15928c5dbf57ccb85",
     "semantic_hash": ""
   },
   "tests/test_rule_comparison.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828402,
+    "mtime": 1795844353.3057246,
+    "seen": 1795902230.7688184,
     "ast_hash": "ad54bfc9188543aa929146490d9928dd",
     "semantic_hash": "ad54bfc9188543aa929146490d9928dd"
   },
   "tests/test_rule_contracts.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828406,
-    "ast_hash": "f18d691effd75f84f7b814b16f55301e",
-    "semantic_hash": "f18d691effd75f84f7b814b16f55301e"
+    "mtime": 1795845836.7134676,
+    "seen": 1795902230.7688196,
+    "ast_hash": "91b6552ff529fba254ae1099437fc94a",
+    "semantic_hash": ""
   },
   "tests/test_rule_registry.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382841,
-    "ast_hash": "3205bc16f1c60da00f11b6b2734b3ee5",
-    "semantic_hash": "3205bc16f1c60da00f11b6b2734b3ee5"
+    "mtime": 1795899356.0387537,
+    "seen": 1795902230.7688208,
+    "ast_hash": "1ce84517947b5496028b865e16b4aedc",
+    "semantic_hash": ""
   },
   "tests/test_sensitivity.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828416,
+    "mtime": 1795844353.3067248,
+    "seen": 1795902230.7688222,
     "ast_hash": "b13fdcd5879f8852b7d0ef0d4432dd4d",
     "semantic_hash": "b13fdcd5879f8852b7d0ef0d4432dd4d"
   },
   "tests/test_surface_normals.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382842,
+    "mtime": 1795844353.3067248,
+    "seen": 1795902230.7688246,
     "ast_hash": "02e4bc075217026423c4768a5e796391",
     "semantic_hash": "02e4bc075217026423c4768a5e796391"
   },
   "tests/test_surface_origin.py": {
-    "mtime": 1795791699.676983,
-    "seen": 1795809482.816205,
+    "mtime": 1795844353.3067248,
+    "seen": 1795902230.7688253,
     "ast_hash": "53d87d6078cdc1caeed3a43a9a4afde7",
     "semantic_hash": ""
   },
   "tests/test_tissue.py": {
-    "mtime": 1795498115.1799774,
-    "seen": 1795498801.5431387,
+    "mtime": 1795844353.3067248,
+    "seen": 1795902230.7688258,
     "ast_hash": "87824cf1a04ee2841775af30e7e1b5a5",
     "semantic_hash": ""
   },
   "tests/test_tissue_context.py": {
-    "mtime": 1795550920.029305,
-    "seen": 1795809482.8162074,
+    "mtime": 1795844353.307725,
+    "seen": 1795902230.7688267,
     "ast_hash": "769b76598d610a1d51906d5cedf6d557",
     "semantic_hash": ""
   },
   "tests/test_tissue_directions.py": {
-    "mtime": 1795550924.4134216,
-    "seen": 1795809482.8162084,
+    "mtime": 1795844353.307725,
+    "seen": 1795902230.7688272,
     "ast_hash": "6d32976dcf5d887716313bd3014c352d",
     "semantic_hash": ""
   },
   "tests/test_tissue_selection.py": {
-    "mtime": 1795550593.9001026,
-    "seen": 1795809482.816209,
+    "mtime": 1795844353.307725,
+    "seen": 1795902230.7688282,
     "ast_hash": "be6e3db60c77791264115272b6c9f6be",
     "semantic_hash": ""
   },
   "tests/test_uncertainty.py": {
-    "mtime": 1795792149.4334593,
-    "seen": 1795809482.8162103,
+    "mtime": 1795844353.307725,
+    "seen": 1795902230.7688289,
     "ast_hash": "886a60bdaa9aa17cfd3352a95aaf7ff0",
     "semantic_hash": ""
   },
   "tests/test_uncertainty_export.py": {
-    "mtime": 1795791699.6779828,
-    "seen": 1795809482.8162112,
+    "mtime": 1795844353.307725,
+    "seen": 1795902230.7688293,
     "ast_hash": "dd1921869be1db57c74a03c10045e96d",
     "semantic_hash": ""
   },
   "tests/test_validation_cases.py": {
-    "mtime": 1795550593.9001026,
-    "seen": 1795809482.8162131,
+    "mtime": 1795844353.307725,
+    "seen": 1795902230.768831,
     "ast_hash": "68532675e6b3596675550175a9ee573a",
     "semantic_hash": ""
   },
   "tests/test_validity_domain.py": {
-    "mtime": 1795550593.9001026,
-    "seen": 1795809482.8162143,
+    "mtime": 1795844353.3087249,
+    "seen": 1795902230.7688315,
     "ast_hash": "730c0f894e3ab6197cd0259449454659",
     "semantic_hash": ""
   },
   "tools/audit_landmarks.py": {
-    "mtime": 1795498115.1799774,
-    "seen": 1795498801.5431492,
+    "mtime": 1795844353.3087249,
+    "seen": 1795902230.768833,
     "ast_hash": "e28056d27368724e24a816fcf0e68efb",
     "semantic_hash": ""
   },
   "tools/benchmark_uncertainty.py": {
-    "mtime": 1795791707.410723,
-    "seen": 1795809482.8162186,
+    "mtime": 1795844353.3087249,
+    "seen": 1795902230.7688344,
     "ast_hash": "be99d73ce1ed7ae46e26e3a65d7e7ba5",
     "semantic_hash": ""
   },
   "tools/blender_articulation_checks.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828492,
+    "mtime": 1795844353.3087249,
+    "seen": 1795902230.768835,
     "ast_hash": "34c18124816dd49bc767540a7dae632a",
     "semantic_hash": "34c18124816dd49bc767540a7dae632a"
   },
   "tools/blender_atlas_checks.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828497,
+    "mtime": 1795844353.3097246,
+    "seen": 1795902230.7688355,
     "ast_hash": "129834e2e17f1469b5a49ab98599e486",
     "semantic_hash": "129834e2e17f1469b5a49ab98599e486"
   },
   "tools/blender_benchmark.py": {
-    "mtime": 1795553898.9636421,
-    "seen": 1795809482.8162222,
+    "mtime": 1795844353.3097246,
+    "seen": 1795902230.7688363,
     "ast_hash": "b842bfc5bafc4ba3186cff61aa858199",
     "semantic_hash": ""
   },
   "tools/blender_capture_checks.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382851,
+    "mtime": 1795844353.3097246,
+    "seen": 1795902230.7688372,
     "ast_hash": "a11b9abd9276fa94df1b09f3ba2e485d",
     "semantic_hash": "a11b9abd9276fa94df1b09f3ba2e485d"
   },
   "tools/blender_context_checks.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828514,
+    "mtime": 1795844353.3097246,
+    "seen": 1795902230.7688394,
     "ast_hash": "e46017128cb954f4eb42dfe80142671f",
     "semantic_hash": "e46017128cb954f4eb42dfe80142671f"
   },
   "tools/blender_craniometry_checks.py": {
-    "mtime": 1795811149.693264,
-    "seen": 1795812254.8852758,
+    "mtime": 1795844353.3107247,
+    "seen": 1795902230.76884,
     "ast_hash": "c0b6ea68fcde202ff742704bbfbd43d7",
     "semantic_hash": ""
   },
   "tools/blender_dental_checks.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828523,
+    "mtime": 1795844353.3107247,
+    "seen": 1795902230.7688408,
     "ast_hash": "6e570a127c484a326075eb9221aaeb68",
     "semantic_hash": "6e570a127c484a326075eb9221aaeb68"
   },
   "tools/blender_depth_checks.py": {
-    "mtime": 1795498115.1809773,
-    "seen": 1795498801.5431612,
+    "mtime": 1795844353.3107247,
+    "seen": 1795902230.7688415,
     "ast_hash": "33f867bccd864bf9e8978870a76ad573",
     "semantic_hash": ""
   },
   "tools/blender_direction_checks.py": {
-    "mtime": 1795498115.1809773,
-    "seen": 1795498801.543162,
+    "mtime": 1795844353.3107247,
+    "seen": 1795902230.768842,
     "ast_hash": "7876146ae4bfba75d14fb2a3ab34b651",
     "semantic_hash": ""
   },
   "tools/blender_extended_reference_checks.py": {
-    "mtime": 1795498115.1809773,
-    "seen": 1795498801.5431633,
-    "ast_hash": "8cd1712b1aafa3217120d79b307d3110",
+    "mtime": 1795863645.6355693,
+    "seen": 1795902230.7688427,
+    "ast_hash": "f6e4796c079dd085cd9cb1723d7e9c05",
     "semantic_hash": ""
   },
   "tools/blender_feature_checks.py": {
-    "mtime": 1795498115.1809773,
-    "seen": 1795498801.5431645,
-    "ast_hash": "061bbeae776569564a174e1f01a58300",
+    "mtime": 1795863809.9992523,
+    "seen": 1795902230.7688434,
+    "ast_hash": "00cbd40311363cbdc4a18c40e9cb26ac",
     "semantic_hash": ""
   },
   "tools/blender_finalize_checks.py": {
-    "mtime": 1795553794.1209333,
-    "seen": 1795809482.8162346,
+    "mtime": 1795844353.3107247,
+    "seen": 1795902230.7688444,
     "ast_hash": "b27099f4e1992a73b953261367545d13",
     "semantic_hash": ""
   },
   "tools/blender_fragment_checks.py": {
-    "mtime": 1795553926.2013266,
-    "seen": 1795809482.8162355,
+    "mtime": 1795844353.3107247,
+    "seen": 1795902230.7688448,
     "ast_hash": "386516b83f139df4bb1e28c02f580e94",
     "semantic_hash": ""
   },
   "tools/blender_hardening_checks.py": {
-    "mtime": 1795553937.7712917,
-    "seen": 1795809482.8162365,
+    "mtime": 1795844353.3117247,
+    "seen": 1795902230.7688456,
     "ast_hash": "39aabff5683cb83a16cd5210cc5c2723",
     "semantic_hash": ""
   },
   "tools/blender_normal_checks.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828564,
+    "mtime": 1795844353.3117247,
+    "seen": 1795902230.7688468,
     "ast_hash": "154b2fbd5415b61a7ac5fbafdf1482b8",
     "semantic_hash": "154b2fbd5415b61a7ac5fbafdf1482b8"
   },
   "tools/blender_performance_checks.py": {
-    "mtime": 1795554003.7380226,
-    "seen": 1795809482.81624,
-    "ast_hash": "49e127567396491f1390b27dac327751",
+    "mtime": 1795901946.920947,
+    "seen": 1795902230.7688477,
+    "ast_hash": "8ca6a912ff1faa11eedf182b0fbb17e1",
     "semantic_hash": ""
   },
   "tools/blender_postfit_checks.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828576,
+    "mtime": 1795844353.3117247,
+    "seen": 1795902230.7688482,
     "ast_hash": "56552a343bfdc1c0e8df67efbbbb4f20",
     "semantic_hash": "56552a343bfdc1c0e8df67efbbbb4f20"
   },
   "tools/blender_prior_audit_checks.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828688,
+    "mtime": 1795844353.3117247,
+    "seen": 1795902230.768849,
     "ast_hash": "e17072e7b547ab72c04684e52f3cba94",
     "semantic_hash": "e17072e7b547ab72c04684e52f3cba94"
   },
   "tools/blender_profile_checks.py": {
-    "mtime": 1795553853.8865278,
-    "seen": 1795809482.8162434,
+    "mtime": 1795844353.3117247,
+    "seen": 1795902230.7688496,
     "ast_hash": "dd72f3cfeb7d6a42e060081f81f6bd16",
     "semantic_hash": ""
   },
   "tools/blender_proposal_checks.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828704,
+    "mtime": 1795844353.3117247,
+    "seen": 1795902230.76885,
     "ast_hash": "497cc32e336c454e489edd283e242678",
     "semantic_hash": "497cc32e336c454e489edd283e242678"
   },
   "tools/blender_queue_checks.py": {
-    "mtime": 1795770707.8257658,
-    "seen": 1795809482.8162458,
+    "mtime": 1795844353.3117247,
+    "seen": 1795902230.768851,
     "ast_hash": "8e08f2dced6b40fe5b0456608988e3b5",
     "semantic_hash": ""
   },
   "tools/blender_record_checks.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828719,
+    "mtime": 1795844353.3117247,
+    "seen": 1795902230.7688518,
     "ast_hash": "fdb9d2420dbb09cfe9ebc99ce3bf44cc",
     "semantic_hash": "fdb9d2420dbb09cfe9ebc99ce3bf44cc"
   },
   "tools/blender_reference_frame_checks.py": {
-    "mtime": 1795369557.79793,
-    "seen": 1795416817.3828723,
+    "mtime": 1795844353.313229,
+    "seen": 1795902230.7688525,
     "ast_hash": "08a29f06242104c3396d7b4a9f03715f",
     "semantic_hash": "08a29f06242104c3396d7b4a9f03715f"
   },
   "tools/blender_repeatability_checks.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828728,
+    "mtime": 1795844353.313229,
+    "seen": 1795902230.7688534,
     "ast_hash": "1d1403780d27a612b4ff009f8bebda55",
     "semantic_hash": "1d1403780d27a612b4ff009f8bebda55"
   },
   "tools/blender_rule_checks.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828733,
-    "ast_hash": "b78e2d47217ae1f58221db2ca9eab3ce",
-    "semantic_hash": "b78e2d47217ae1f58221db2ca9eab3ce"
+    "mtime": 1795863809.4291363,
+    "seen": 1795902230.768854,
+    "ast_hash": "f5acab3d9c279cea0a5c091bc798977c",
+    "semantic_hash": ""
   },
   "tools/blender_scenario_checks.py": {
-    "mtime": 1795498115.181986,
-    "seen": 1795498801.5431814,
+    "mtime": 1795844353.313229,
+    "seen": 1795902230.7688549,
     "ast_hash": "d964c0bf6cf8a56b25e5f6f9c837156f",
     "semantic_hash": ""
   },
   "tools/blender_sensitivity_checks.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828743,
+    "mtime": 1795844353.313229,
+    "seen": 1795902230.7688556,
     "ast_hash": "efff2a0fa27efbc19e51ab0e7e2c2118",
     "semantic_hash": "efff2a0fa27efbc19e51ab0e7e2c2118"
   },
   "tools/blender_smoke.py": {
-    "mtime": 1795792417.5175257,
-    "seen": 1795809482.816254,
-    "ast_hash": "e9b20d9414a96e49a4d301d719c3fd5f",
+    "mtime": 1795899345.9851508,
+    "seen": 1795902230.7688563,
+    "ast_hash": "4c51b8c29ac7d75a1e61ebbc64afbe3c",
     "semantic_hash": ""
   },
   "tools/blender_surface_origin_checks.py": {
-    "mtime": 1795498115.182987,
-    "seen": 1795498801.5431857,
+    "mtime": 1795844353.3142347,
+    "seen": 1795902230.7688577,
     "ast_hash": "fa11d34acd02272e426227da52659bb3",
     "semantic_hash": ""
   },
   "tools/blender_tissue_checks.py": {
-    "mtime": 1795568543.4113767,
-    "seen": 1795809482.8162575,
+    "mtime": 1795844353.3142347,
+    "seen": 1795902230.7688582,
     "ast_hash": "1f98755f81e3d8de09302520671ad0d5",
     "semantic_hash": ""
   },
   "tools/blender_uncertainty_checks.py": {
-    "mtime": 1795791707.410723,
-    "seen": 1795809482.8162587,
+    "mtime": 1795844353.3142347,
+    "seen": 1795902230.768859,
     "ast_hash": "e26450a7a268c18e10aa9b9e7ecdb4ba",
     "semantic_hash": ""
   },
   "tools/blender_workflow_checks.py": {
-    "mtime": 1795791161.6846251,
-    "seen": 1795809482.8162596,
+    "mtime": 1795844353.3142347,
+    "seen": 1795902230.7688594,
     "ast_hash": "4fcedd5f607e55bfac2f004c346e222d",
     "semantic_hash": ""
   },
   "tools/build_addon.py": {
-    "mtime": 1795808153.3527048,
-    "seen": 1795809482.8162606,
+    "mtime": 1795844353.315235,
+    "seen": 1795902230.76886,
     "ast_hash": "a990e6e7bfbf7f0e3b0f923e72d9cacf",
     "semantic_hash": ""
   },
   "tools/check_postfit_upstream.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828938,
+    "mtime": 1795844353.315235,
+    "seen": 1795902230.7688606,
     "ast_hash": "1563e8c455b5fd155e5d155a015225a5",
     "semantic_hash": "1563e8c455b5fd155e5d155a015225a5"
   },
   "tools/check_upstream_parity.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828955,
+    "mtime": 1795844353.315235,
+    "seen": 1795902230.7688615,
     "ast_hash": "79d75da54162c08fe9b4aef78d4b6dab",
     "semantic_hash": "79d75da54162c08fe9b4aef78d4b6dab"
   },
   "tools/lock_runtime.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828964,
+    "mtime": 1795844353.315235,
+    "seen": 1795902230.7688622,
     "ast_hash": "198eaaccb479ca561468b9e0f2998b99",
     "semantic_hash": "198eaaccb479ca561468b9e0f2998b99"
   },
   "tools/make_demo.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828971,
+    "mtime": 1795844353.315235,
+    "seen": 1795902230.768863,
     "ast_hash": "de08e0fcd9b63f4c93a725001de4a5a5",
     "semantic_hash": "de08e0fcd9b63f4c93a725001de4a5a5"
   },
   "tools/prepare_model.py": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3828979,
+    "mtime": 1795844353.315235,
+    "seen": 1795902230.7688644,
     "ast_hash": "94a268cd8de823aa1b29477dc5e48ec1",
     "semantic_hash": "94a268cd8de823aa1b29477dc5e48ec1"
   },
   "CHANGELOG.md": {
-    "mtime": 1795811569.332346,
-    "seen": 1795812254.885303,
+    "mtime": 1795844353.2366908,
+    "seen": 1795902230.7688658,
     "ast_hash": "2bb75e417a9a14fbaec7d76d64aec5ff",
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1795811569.288829,
-    "seen": 1795812254.885337,
-    "ast_hash": "a8406cb3bea31209005241aec08a171e",
+    "mtime": 1795899433.4023328,
+    "seen": 1795902230.7688663,
+    "ast_hash": "aa96a3287d1a12d4b072f2768028e7c5",
     "semantic_hash": ""
   },
   "docs/AGE_CONTEXT.md": {
-    "mtime": 1795498115.155437,
-    "seen": 1795498801.5432005,
+    "mtime": 1795844353.2606947,
+    "seen": 1795902230.768867,
     "ast_hash": "f0eed6708dd5ead2e999954eee769e39",
     "semantic_hash": ""
   },
   "docs/ANATOMICAL_RULES.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829014,
-    "ast_hash": "2b30ec6667d9473a45bc45cb6c4f13c2",
-    "semantic_hash": "2b30ec6667d9473a45bc45cb6c4f13c2"
+    "mtime": 1795899416.9632804,
+    "seen": 1795902230.7688677,
+    "ast_hash": "379605718c7335e86e00c902b78fe458",
+    "semantic_hash": ""
   },
   "docs/ANOMALY_SCREEN.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382902,
+    "mtime": 1795844353.2606947,
+    "seen": 1795902230.7688687,
     "ast_hash": "2095287173e26ed1630ddfd67c8bdd42",
     "semantic_hash": "2095287173e26ed1630ddfd67c8bdd42"
   },
   "docs/APPROXIMATION_RECORD.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829029,
+    "mtime": 1795844353.2606947,
+    "seen": 1795902230.7688692,
     "ast_hash": "a19cc2ec823eb344a25b2c92251642bc",
     "semantic_hash": "a19cc2ec823eb344a25b2c92251642bc"
   },
   "docs/AUDIT.md": {
-    "mtime": 1795498115.155437,
-    "seen": 1795498801.5432048,
-    "ast_hash": "06f251c09b62c5b5e118acec91c726b9",
+    "mtime": 1795899482.0362527,
+    "seen": 1795902230.7688699,
+    "ast_hash": "9ff2b1645c9ac1ab62fb092aad75becb",
     "semantic_hash": ""
   },
   "docs/BLENDER_APPROXIMATION_RECORD.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829038,
+    "mtime": 1795844353.2606947,
+    "seen": 1795902230.7688704,
     "ast_hash": "fc74a72fcbc78e3516e9ee6388e4ed29",
     "semantic_hash": "fc74a72fcbc78e3516e9ee6388e4ed29"
   },
   "docs/BLENDER_LOCAL_FINALIZE.md": {
-    "mtime": 1795808843.6520722,
-    "seen": 1795809482.8163178,
+    "mtime": 1795844353.2616944,
+    "seen": 1795902230.768871,
     "ast_hash": "d43740161d12fbf376ab213d4eee024a",
     "semantic_hash": ""
   },
   "docs/BLENDER_RULE_PANEL.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382905,
+    "mtime": 1795844353.2616944,
+    "seen": 1795902230.768872,
     "ast_hash": "fa7304d0addae8e55da7d4acc9e02ed6",
     "semantic_hash": "fa7304d0addae8e55da7d4acc9e02ed6"
   },
   "docs/CHECK_POLICY.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829055,
+    "mtime": 1795844353.2616944,
+    "seen": 1795902230.7688727,
     "ast_hash": "494929f2ce23b2b86c81b07690d7ddb6",
     "semantic_hash": "494929f2ce23b2b86c81b07690d7ddb6"
   },
   "docs/CRANIAL_FEATURES.md": {
-    "mtime": 1795498115.155437,
-    "seen": 1795498801.5432105,
-    "ast_hash": "98504f69a204ccf56544e849c63b08c8",
+    "mtime": 1795899466.3962533,
+    "seen": 1795902230.7688732,
+    "ast_hash": "a9611f628e0c32252ea28ee68bf8498f",
     "semantic_hash": ""
   },
   "docs/CRANIOMETRY.md": {
-    "mtime": 1795809423.586973,
-    "seen": 1795809482.8163223,
+    "mtime": 1795844353.2616944,
+    "seen": 1795902230.768874,
     "ast_hash": "4c5ea7adc6626cea865cdda0dcc434fe",
     "semantic_hash": ""
   },
   "docs/DENTAL_CONSISTENCY.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829076,
+    "mtime": 1795844353.2616944,
+    "seen": 1795902230.7688744,
     "ast_hash": "2f2d23fd377fa2c800fcb33a61f6f0b4",
     "semantic_hash": "2f2d23fd377fa2c800fcb33a61f6f0b4"
   },
   "docs/EXTENDED_BONE_REFERENCES.md": {
-    "mtime": 1795498115.1568625,
-    "seen": 1795498801.5432138,
-    "ast_hash": "239170ad46cc50a0ba94bb7c22c0d860",
+    "mtime": 1795899458.7267,
+    "seen": 1795902230.7688754,
+    "ast_hash": "0019bc2adf262d4dd90eaf40ba71e77d",
     "semantic_hash": ""
   },
   "docs/FACE_ORIGIN.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829086,
+    "mtime": 1795844353.2626946,
+    "seen": 1795902230.768876,
     "ast_hash": "ae088ce7bc778a1ae95957a1738b42e3",
     "semantic_hash": "ae088ce7bc778a1ae95957a1738b42e3"
   },
   "docs/FLUX_V21_RO.md": {
-    "mtime": 1795498115.1568625,
-    "seen": 1795498801.543216,
+    "mtime": 1795844353.2626946,
+    "seen": 1795902230.7688768,
     "ast_hash": "6791adc94b75e472cafe8fdf2b96eda6",
     "semantic_hash": ""
   },
   "docs/FRAGMENT_PROPOSALS.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829103,
+    "mtime": 1795844353.2626946,
+    "seen": 1795902230.7688773,
     "ast_hash": "ecabf8216ae14cf6dab124bb253e16e8",
     "semantic_hash": "ecabf8216ae14cf6dab124bb253e16e8"
   },
   "docs/FRAGMENT_RESTORATION.md": {
-    "mtime": 1795808843.6520722,
-    "seen": 1795809482.816329,
+    "mtime": 1795844353.2626946,
+    "seen": 1795902230.768878,
     "ast_hash": "b3f135f4d8df633b33808c0ebfaa2a57",
     "semantic_hash": ""
   },
   "docs/GHID_RO.md": {
-    "mtime": 1795811738.5409584,
-    "seen": 1795812254.8853512,
-    "ast_hash": "17c21b42fd4cfd008a477ed5b98760a6",
+    "mtime": 1795899577.6898608,
+    "seen": 1795902230.7688787,
+    "ast_hash": "476e0b5f34f5dceaed3d84c9ba45dd6c",
     "semantic_hash": ""
   },
   "docs/GUIDED_SCENARIOS.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382912,
+    "mtime": 1795844353.2626946,
+    "seen": 1795902230.7688794,
     "ast_hash": "4672b24b59337f6ac3043bc3a274300a",
     "semantic_hash": "4672b24b59337f6ac3043bc3a274300a"
   },
   "docs/IDENTITY_SUBSPACE.md": {
-    "mtime": 1795808843.6511743,
-    "seen": 1795809482.816332,
+    "mtime": 1795844353.2636948,
+    "seen": 1795902230.7688801,
     "ast_hash": "b796edf1f62b29884b0e6a87da27587a",
     "semantic_hash": ""
   },
   "docs/IMPLEMENTATION_PROGRESS.md": {
-    "mtime": 1795808843.6631799,
-    "seen": 1795809482.816333,
+    "mtime": 1795844353.2636948,
+    "seen": 1795902230.7688808,
     "ast_hash": "25f216276ba93f5072860177cc50d7ad",
     "semantic_hash": ""
   },
   "docs/INSTALL.md": {
-    "mtime": 1795808921.1371157,
-    "seen": 1795809482.8163338,
+    "mtime": 1795844353.2636948,
+    "seen": 1795902230.7688816,
     "ast_hash": "95ddd7b404eae466b6b067773cbcc8c4",
     "semantic_hash": ""
   },
   "docs/ISTORIC_IMPLEMENTARE_V21.md": {
-    "mtime": 1795498115.1578329,
-    "seen": 1795498801.543224,
+    "mtime": 1795844353.2636948,
+    "seen": 1795902230.7688823,
     "ast_hash": "8b73341aaeae8c64912e90d69d65b71d",
     "semantic_hash": ""
   },
   "docs/LINEAR_UNCERTAINTY.md": {
-    "mtime": 1795808843.6511743,
-    "seen": 1795809482.816336,
+    "mtime": 1795844353.2636948,
+    "seen": 1795902230.768883,
     "ast_hash": "d4747e43fa3ce061cf79674638028942",
     "semantic_hash": ""
   },
   "docs/LOCAL_CORRECTION_PREPARATION.md": {
-    "mtime": 1795808843.6511743,
-    "seen": 1795809482.8163369,
+    "mtime": 1795844353.2636948,
+    "seen": 1795902230.7688837,
     "ast_hash": "072288ea43fbefc441c591f02821cc07",
     "semantic_hash": ""
   },
   "docs/MANDIBLE_ARTICULATION.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829167,
+    "mtime": 1795844353.2636948,
+    "seen": 1795902230.7688842,
     "ast_hash": "6e52c4fba34459d7b8a454c46df42a2e",
     "semantic_hash": "6e52c4fba34459d7b8a454c46df42a2e"
   },
   "docs/MARKERS.md": {
-    "mtime": 1795811569.3383474,
-    "seen": 1795812254.8853574,
+    "mtime": 1795844353.2646947,
+    "seen": 1795902230.768885,
     "ast_hash": "eeea23c08ace21705f167ff0278b3041",
     "semantic_hash": ""
   },
   "docs/MARKER_DEPTH_ADJUSTMENT.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829176,
+    "mtime": 1795844353.2646947,
+    "seen": 1795902230.7688856,
     "ast_hash": "56eb4bf0f4ce5b80efbf10759dc1ef96",
     "semantic_hash": "56eb4bf0f4ce5b80efbf10759dc1ef96"
   },
   "docs/MARKER_NORMALS.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829205,
+    "mtime": 1795844353.2646947,
+    "seen": 1795902230.7688863,
     "ast_hash": "6b8634ede1ed65e6abefc0afe9422a61",
     "semantic_hash": "6b8634ede1ed65e6abefc0afe9422a61"
   },
   "docs/MESH_COHERENCE.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829212,
+    "mtime": 1795844353.2646947,
+    "seen": 1795902230.768887,
     "ast_hash": "77bf66bcf735dc7c5e28a88b4af6280c",
     "semantic_hash": "77bf66bcf735dc7c5e28a88b4af6280c"
   },
   "docs/NUMPY_LOCAL_SPLINE.md": {
-    "mtime": 1795808843.6511743,
-    "seen": 1795809482.8163435,
+    "mtime": 1795844353.2646947,
+    "seen": 1795902230.7688885,
     "ast_hash": "c42e7b91e96425235d139dab0011aef3",
     "semantic_hash": ""
   },
   "docs/OFFLINE_BASELINE.md": {
-    "mtime": 1795808843.6236098,
-    "seen": 1795809482.8163445,
+    "mtime": 1795844353.2656946,
+    "seen": 1795902230.7688892,
     "ast_hash": "c69d4b0aec2cd2a1d4a87e22e052ee14",
     "semantic_hash": ""
   },
   "docs/PDF_PROTOCOL.md": {
-    "mtime": 1795498115.158793,
-    "seen": 1795498801.543235,
+    "mtime": 1795844353.2656946,
+    "seen": 1795902230.76889,
     "ast_hash": "df5c5358663811e179b89598bccf37fe",
     "semantic_hash": ""
   },
   "docs/PERFORMANCE.md": {
-    "mtime": 1795808784.297799,
-    "seen": 1795809482.816347,
+    "mtime": 1795844353.2656946,
+    "seen": 1795902230.7688906,
     "ast_hash": "417879492e33b5edf034e273e66c971b",
     "semantic_hash": ""
   },
   "docs/PLACEMENT_ATLAS.md": {
-    "mtime": 1795498115.158793,
-    "seen": 1795498801.5432372,
+    "mtime": 1795844353.2656946,
+    "seen": 1795902230.7688913,
     "ast_hash": "f4b63a74acdc70e48c3c8148d1d1da8c",
     "semantic_hash": ""
   },
   "docs/PLACEMENT_REPEATABILITY.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829248,
+    "mtime": 1795844353.2656946,
+    "seen": 1795902230.768892,
     "ast_hash": "922bdf0bdcd2f8e0351d4ce2aba41210",
     "semantic_hash": "922bdf0bdcd2f8e0351d4ce2aba41210"
   },
   "docs/PLAN_RESCRIERE_V21.md": {
-    "mtime": 1795412744.8028712,
-    "seen": 1795416817.3829255,
+    "mtime": 1795844353.2656946,
+    "seen": 1795902230.768893,
     "ast_hash": "ea6fec39416321283aef902743ec240b",
     "semantic_hash": "ea6fec39416321283aef902743ec240b"
   },
   "docs/POSE_SENSITIVITY.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382926,
+    "mtime": 1795844353.2666936,
+    "seen": 1795902230.7688935,
     "ast_hash": "b5747dbcc05b52a2a9ec34d864448c2f",
     "semantic_hash": "b5747dbcc05b52a2a9ec34d864448c2f"
   },
   "docs/POSTFIT_CONSISTENCY.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829267,
+    "mtime": 1795844353.2666936,
+    "seen": 1795902230.7688942,
     "ast_hash": "84a05c0f4a3e283e2552ce8931db0627",
     "semantic_hash": "84a05c0f4a3e283e2552ce8931db0627"
   },
   "docs/POSTFIT_PRESENTATION.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829272,
+    "mtime": 1795844353.2666936,
+    "seen": 1795902230.768895,
     "ast_hash": "915ff62f2d70f7c83e488a218ffd0aba",
     "semantic_hash": "915ff62f2d70f7c83e488a218ffd0aba"
   },
   "docs/PRIOR_COMPARISON.md": {
-    "mtime": 1795808843.662129,
-    "seen": 1795809482.8163545,
+    "mtime": 1795844353.2666936,
+    "seen": 1795902230.7688954,
     "ast_hash": "7b46add7e1a212781f4eee57e6589c87",
     "semantic_hash": ""
   },
   "docs/REFERENCE_FRAME.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829284,
+    "mtime": 1795844353.2676933,
+    "seen": 1795902230.7688963,
     "ast_hash": "479f5c9b2fbbdea37ec2ce2c5bce9454",
     "semantic_hash": "479f5c9b2fbbdea37ec2ce2c5bce9454"
   },
   "docs/RULE_COMPARISON.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829288,
+    "mtime": 1795844353.2676933,
+    "seen": 1795902230.768897,
     "ast_hash": "ea8cf55a6e5c24474d2ba326bec495f5",
     "semantic_hash": "ea8cf55a6e5c24474d2ba326bec495f5"
   },
   "docs/SAGITTAL_PROFILE.md": {
-    "mtime": 1795808843.6511743,
-    "seen": 1795809482.8163576,
+    "mtime": 1795844353.2676933,
+    "seen": 1795902230.7688975,
     "ast_hash": "437196243f5385a9a22bfc8aaaefbce1",
     "semantic_hash": ""
   },
   "docs/SAVED_FIT_EXPORT.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829303,
+    "mtime": 1795844353.2676933,
+    "seen": 1795902230.7688982,
     "ast_hash": "7fcdc39ba627cf9bd63cf2dbd0b1f604",
     "semantic_hash": "7fcdc39ba627cf9bd63cf2dbd0b1f604"
   },
   "docs/SCIENCE.md": {
-    "mtime": 1795808843.6520722,
-    "seen": 1795809482.8163595,
+    "mtime": 1795844353.2676933,
+    "seen": 1795902230.7688987,
     "ast_hash": "a786926586c98e22412de578df2550eb",
     "semantic_hash": ""
   },
   "docs/SCIENTIFIC_HARDENING.md": {
-    "mtime": 1795808843.662129,
-    "seen": 1795809482.8163605,
+    "mtime": 1795844353.2676933,
+    "seen": 1795902230.7688997,
     "ast_hash": "86cbcf41a194d113f1118ac806aa965e",
     "semantic_hash": ""
   },
   "docs/SPECIALIST_WORKFLOW.md": {
-    "mtime": 1795808843.662129,
-    "seen": 1795809482.8163614,
+    "mtime": 1795844353.2686932,
+    "seen": 1795902230.7689002,
     "ast_hash": "3acbbf5b75830f42103d6558422227b6",
     "semantic_hash": ""
   },
   "docs/STANDARDIZED_CAPTURES.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829331,
+    "mtime": 1795844353.2686932,
+    "seen": 1795902230.7689009,
     "ast_hash": "15ef8949af1b29ec87fa48ce566b640c",
     "semantic_hash": "15ef8949af1b29ec87fa48ce566b640c"
   },
   "docs/TASKS_V19_REVIEW.md": {
-    "mtime": 1795808843.6631799,
-    "seen": 1795809482.8163636,
+    "mtime": 1795844353.2686932,
+    "seen": 1795902230.7689013,
     "ast_hash": "d9b34d26d36780791f75f1831bba8f26",
     "semantic_hash": ""
   },
   "docs/TASK_A1_4.md": {
-    "mtime": 1795808843.6631799,
-    "seen": 1795809482.8163645,
+    "mtime": 1795844353.2686932,
+    "seen": 1795902230.7689023,
     "ast_hash": "6263da084de7762b7de1a7fd2882ed3f",
     "semantic_hash": ""
   },
   "docs/TASK_A1_5.md": {
-    "mtime": 1795808843.6631799,
-    "seen": 1795809482.8163655,
+    "mtime": 1795844353.2686932,
+    "seen": 1795902230.768903,
     "ast_hash": "f33a80549ff5b64b6caf5618a7642833",
     "semantic_hash": ""
   },
   "docs/TASK_A1_6.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829358,
+    "mtime": 1795844353.2686932,
+    "seen": 1795902230.7689037,
     "ast_hash": "69333cd89c3af93d52ba38063e50d5a5",
     "semantic_hash": "69333cd89c3af93d52ba38063e50d5a5"
   },
   "docs/TASK_A2_1.md": {
-    "mtime": 1795808843.6631799,
-    "seen": 1795809482.8163676,
+    "mtime": 1795844353.269695,
+    "seen": 1795902230.7689042,
     "ast_hash": "21e7e03abd0c578fb602c90db4da1193",
     "semantic_hash": ""
   },
   "docs/TASK_A2_2.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829372,
+    "mtime": 1795844353.269695,
+    "seen": 1795902230.768905,
     "ast_hash": "80e7d1fe8bde2786f42b7439399b60d0",
     "semantic_hash": "80e7d1fe8bde2786f42b7439399b60d0"
   },
   "docs/TASK_A2_3.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829377,
+    "mtime": 1795844353.269695,
+    "seen": 1795902230.7689056,
     "ast_hash": "91b5384feaba4c024b82b29261b98f4e",
     "semantic_hash": "91b5384feaba4c024b82b29261b98f4e"
   },
   "docs/TASK_A2_4.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829381,
+    "mtime": 1795844353.269695,
+    "seen": 1795902230.7689066,
     "ast_hash": "f2c0ba1202694580ba0e70ed73c4707d",
     "semantic_hash": "f2c0ba1202694580ba0e70ed73c4707d"
   },
   "docs/TASK_A3_1.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829386,
+    "mtime": 1795844353.269695,
+    "seen": 1795902230.768907,
     "ast_hash": "eb4b5bd789e8af097c2263aeb1b46530",
     "semantic_hash": "eb4b5bd789e8af097c2263aeb1b46530"
   },
   "docs/TASK_A3_2.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829393,
+    "mtime": 1795844353.269695,
+    "seen": 1795902230.7689078,
     "ast_hash": "4b4ebf6bb44f5ccaf70d0a71b0b1bbeb",
     "semantic_hash": "4b4ebf6bb44f5ccaf70d0a71b0b1bbeb"
   },
   "docs/TASK_A3_3.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829398,
+    "mtime": 1795844353.269695,
+    "seen": 1795902230.7689085,
     "ast_hash": "f463e36d2573e79d9915360268097e1f",
     "semantic_hash": "f463e36d2573e79d9915360268097e1f"
   },
   "docs/TASK_A3_4.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829405,
+    "mtime": 1795844353.270695,
+    "seen": 1795902230.7689092,
     "ast_hash": "7a87046761faa8219b3134809004c2cd",
     "semantic_hash": "7a87046761faa8219b3134809004c2cd"
   },
   "docs/TASK_A4_1.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382941,
+    "mtime": 1795844353.270695,
+    "seen": 1795902230.76891,
     "ast_hash": "681d77c930a8f87131ac2842ee7ce60d",
     "semantic_hash": "681d77c930a8f87131ac2842ee7ce60d"
   },
   "docs/TASK_A4_2.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829417,
+    "mtime": 1795844353.270695,
+    "seen": 1795902230.7689106,
     "ast_hash": "389c20355e03890eda917b2056f477c0",
     "semantic_hash": "389c20355e03890eda917b2056f477c0"
   },
   "docs/TASK_A4_3.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829422,
+    "mtime": 1795844353.270695,
+    "seen": 1795902230.7689114,
     "ast_hash": "41dd32642e01f6bc7cee7f8ed21db452",
     "semantic_hash": "41dd32642e01f6bc7cee7f8ed21db452"
   },
   "docs/TASK_A4_4.md": {
-    "mtime": 1795808843.6640635,
-    "seen": 1795809482.8163798,
+    "mtime": 1795844353.270695,
+    "seen": 1795902230.7689118,
     "ast_hash": "58359cb090f8594cc89cd3e4f87fa02e",
     "semantic_hash": ""
   },
   "docs/TASK_A4_5.md": {
-    "mtime": 1795808843.6640635,
-    "seen": 1795809482.816381,
+    "mtime": 1795844353.270695,
+    "seen": 1795902230.7689126,
     "ast_hash": "a2ec52ae4c6998ec369c7efef5693bc3",
     "semantic_hash": ""
   },
   "docs/TASK_A4_6.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382944,
+    "mtime": 1795844353.271695,
+    "seen": 1795902230.7689133,
     "ast_hash": "5bac271bf97ce6deff545663af03dae6",
     "semantic_hash": "5bac271bf97ce6deff545663af03dae6"
   },
   "docs/TASK_A5_1.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829446,
+    "mtime": 1795844353.271695,
+    "seen": 1795902230.768914,
     "ast_hash": "2640723f3c0df1ec3e87d150a53bff8c",
     "semantic_hash": "2640723f3c0df1ec3e87d150a53bff8c"
   },
   "docs/TASK_A6_1.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829453,
+    "mtime": 1795844353.271695,
+    "seen": 1795902230.7689147,
     "ast_hash": "e5cb2df094e3979a5dba92145a885265",
     "semantic_hash": "e5cb2df094e3979a5dba92145a885265"
   },
   "docs/TASK_A6_2.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829458,
+    "mtime": 1795844353.271695,
+    "seen": 1795902230.7689152,
     "ast_hash": "7e4080ec5a15ea57771507dd070db02e",
     "semantic_hash": "7e4080ec5a15ea57771507dd070db02e"
   },
   "docs/TASK_A6_3.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829463,
+    "mtime": 1795844353.271695,
+    "seen": 1795902230.7689161,
     "ast_hash": "b4d8fb83d88bf20609182fe4b9e5119a",
     "semantic_hash": "b4d8fb83d88bf20609182fe4b9e5119a"
   },
   "docs/TASK_A7_1.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829467,
+    "mtime": 1795844353.271695,
+    "seen": 1795902230.7689164,
     "ast_hash": "db7473d56aceee222ce99a38ed6a7617",
     "semantic_hash": "db7473d56aceee222ce99a38ed6a7617"
   },
   "docs/TASK_A7_1_BLENDER.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829474,
+    "mtime": 1795844353.271695,
+    "seen": 1795902230.7689173,
     "ast_hash": "ee8a8ee48f4dccf17f09f248d131ec97",
     "semantic_hash": "ee8a8ee48f4dccf17f09f248d131ec97"
   },
   "docs/TASK_A7_1_LINKS.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829482,
+    "mtime": 1795844353.271695,
+    "seen": 1795902230.768918,
     "ast_hash": "dbb4b6d2973177757a0b2ab6c7f2f8b9",
     "semantic_hash": "dbb4b6d2973177757a0b2ab6c7f2f8b9"
   },
   "docs/TASK_A7_2.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829486,
+    "mtime": 1795844353.2726948,
+    "seen": 1795902230.7689185,
     "ast_hash": "ade9b701cfb50566ad5f4eacbb8e6142",
     "semantic_hash": "ade9b701cfb50566ad5f4eacbb8e6142"
   },
   "docs/TASK_A7_3_1.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382949,
+    "mtime": 1795844353.2726948,
+    "seen": 1795902230.768919,
     "ast_hash": "98b3c370eacd7075dbca460af4341acf",
     "semantic_hash": "98b3c370eacd7075dbca460af4341acf"
   },
   "docs/TASK_A7_3_2.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829496,
+    "mtime": 1795844353.2726948,
+    "seen": 1795902230.7689197,
     "ast_hash": "05a8767e49c435a9da49e199a6292dcc",
     "semantic_hash": "05a8767e49c435a9da49e199a6292dcc"
   },
   "docs/TASK_B1_1.md": {
-    "mtime": 1795808843.6520722,
-    "seen": 1795809482.816394,
+    "mtime": 1795844353.2726948,
+    "seen": 1795902230.7689204,
     "ast_hash": "1e2549418fcf63b9c4371b4adc3fb86d",
     "semantic_hash": ""
   },
   "docs/TASK_B1_2.md": {
-    "mtime": 1795808843.6520722,
-    "seen": 1795809482.816395,
+    "mtime": 1795844353.2726948,
+    "seen": 1795902230.7689211,
     "ast_hash": "d2fb835987dcfe91c5d103e172bf6c6e",
     "semantic_hash": ""
   },
   "docs/TASK_B4_1.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829515,
+    "mtime": 1795844353.2726948,
+    "seen": 1795902230.7689216,
     "ast_hash": "9a9a437c929b67f3ebdaaf75a4e7bd3f",
     "semantic_hash": "9a9a437c929b67f3ebdaaf75a4e7bd3f"
   },
   "docs/TISSUE_CONTEXT.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.382953,
+    "mtime": 1795844353.2726948,
+    "seen": 1795902230.7689223,
     "ast_hash": "2ffb220050d127b4705677dc3bc8c8c6",
     "semantic_hash": "2ffb220050d127b4705677dc3bc8c8c6"
   },
   "docs/TISSUE_DIRECTIONS.md": {
-    "mtime": 1795498115.158793,
-    "seen": 1795498801.5432882,
+    "mtime": 1795844353.2726948,
+    "seen": 1795902230.768923,
     "ast_hash": "4a5d63c0e2ace4b7e088c4b97321c2f0",
     "semantic_hash": ""
   },
   "docs/TISSUE_SCENARIOS.md": {
-    "mtime": 1795808843.662129,
-    "seen": 1795809482.8163996,
+    "mtime": 1795844353.273695,
+    "seen": 1795902230.768924,
     "ast_hash": "1eb80a30acb50be59b3395ccdf65bca0",
     "semantic_hash": ""
   },
   "docs/T_FINAL.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829615,
+    "mtime": 1795844353.273695,
+    "seen": 1795902230.7689245,
     "ast_hash": "203526363d414a891e78f6a56ddbbca2",
     "semantic_hash": "203526363d414a891e78f6a56ddbbca2"
   },
   "docs/UNCERTAINTY.md": {
-    "mtime": 1795809410.4804163,
-    "seen": 1795809482.816402,
+    "mtime": 1795844353.273695,
+    "seen": 1795902230.768925,
     "ast_hash": "9fd33d6367f41ac2056c7765c7c02337",
     "semantic_hash": ""
   },
   "docs/UNCERTAINTY_CALIBRATION.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829627,
+    "mtime": 1795844353.273695,
+    "seen": 1795902230.7689257,
     "ast_hash": "b5879ad8807d158ebdc125b2d4f43661",
     "semantic_hash": "b5879ad8807d158ebdc125b2d4f43661"
   },
   "docs/UNCERTAINTY_EXPORTS.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829632,
+    "mtime": 1795844353.274695,
+    "seen": 1795902230.7689264,
     "ast_hash": "557b0f0bf6abb49a724fa514867264f1",
     "semantic_hash": "557b0f0bf6abb49a724fa514867264f1"
   },
   "docs/VALIDATION.md": {
-    "mtime": 1795808778.9580657,
-    "seen": 1795809482.8164058,
+    "mtime": 1795844353.274695,
+    "seen": 1795902230.7689269,
     "ast_hash": "add53878c4ae2f00b48bff12df4ba888",
     "semantic_hash": ""
   },
   "docs/VALIDITY_DOMAIN.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829644,
+    "mtime": 1795844353.274695,
+    "seen": 1795902230.7689278,
     "ast_hash": "caecd7e884299d5b6fcc35f6113de037",
     "semantic_hash": "caecd7e884299d5b6fcc35f6113de037"
   },
   "docs/tissue_tables_howto.md": {
-    "mtime": 1795808843.662129,
-    "seen": 1795809482.816416,
+    "mtime": 1795844353.2772048,
+    "seen": 1795902230.7689338,
     "ast_hash": "27fa5be68d988e951319c9de72cdd8f6",
     "semantic_hash": ""
   },
   "docs/validation_protocol.md": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829656,
+    "mtime": 1795844353.2772048,
+    "seen": 1795902230.7689345,
     "ast_hash": "0461aa428469eaec4da89ab8c2faa3b6",
     "semantic_hash": "0461aa428469eaec4da89ab8c2faa3b6"
   },
   "requirements-tested-py312.txt": {
-    "mtime": 1795232943.0,
-    "seen": 1795416817.3829663,
+    "mtime": 1795844353.29522,
+    "seen": 1795902230.7689352,
     "ast_hash": "df57aa89780f981b796878e257909ef7",
     "semantic_hash": "df57aa89780f981b796878e257909ef7"
   },
   "cranio/blender_catalog_migration.py": {
-    "mtime": 1795773500.3241835,
-    "seen": 1795809482.8159647,
+    "mtime": 1795844353.2416904,
+    "seen": 1795902230.7686741,
     "ast_hash": "ca8f2ce498cb2d295d98c49cf22a6a45",
     "semantic_hash": ""
   },
   "cranio/catalog.py": {
-    "mtime": 1795498115.149418,
-    "seen": 1795498801.542955,
+    "mtime": 1795844353.2466905,
+    "seen": 1795902230.7686982,
     "ast_hash": "ac140daaa2c62721bf2109b71ec1e427",
     "semantic_hash": ""
   },
   "cranio/data/landmarks.json": {
-    "mtime": 1795498115.150725,
-    "seen": 1795498801.5429637,
+    "mtime": 1795844353.24869,
+    "seen": 1795902230.7687056,
     "ast_hash": "8b9c08dd7ab944dc078d65473f0b1a9d",
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-11-23-landmark-candidates.json": {
-    "mtime": 1795418634.9411614,
-    "seen": 1795461371.020172,
+    "mtime": 1795844353.2772048,
+    "seen": 1795902230.7687657,
     "ast_hash": "205f428ebaa32eb53064cda102c4b3d8",
     "semantic_hash": ""
   },
   "tests/test_backend_catalog.py": {
-    "mtime": 1795498115.1759787,
-    "seen": 1795498801.5430748,
+    "mtime": 1795844353.2982144,
+    "seen": 1795902230.7687776,
     "ast_hash": "2a5653b80c4998e7ae4b2913c57470f3",
     "semantic_hash": ""
   },
   "tests/test_catalog.py": {
-    "mtime": 1795498115.1759787,
-    "seen": 1795498801.5430818,
+    "mtime": 1795844353.299216,
+    "seen": 1795902230.768782,
     "ast_hash": "3b145151b99aaec2d071f2bc31cd7a4c",
     "semantic_hash": ""
   },
   "tests/test_label_aliases.py": {
-    "mtime": 1795498115.1779776,
-    "seen": 1795498801.5431006,
+    "mtime": 1795844353.301216,
+    "seen": 1795902230.7687979,
     "ast_hash": "17c2b8e732a14a90e71a5d30220c6032",
     "semantic_hash": ""
   },
   "tests/test_landmarks_catalog.py": {
-    "mtime": 1795808177.234354,
-    "seen": 1795809482.8161676,
+    "mtime": 1795844353.3022153,
+    "seen": 1795902230.7688,
     "ast_hash": "c73c5789482188e7b1f5d8028aa5e004",
     "semantic_hash": ""
   },
   "tests/test_workflow_menu.py": {
-    "mtime": 1795498115.1799774,
-    "seen": 1795498801.5431483,
+    "mtime": 1795844353.3087249,
+    "seen": 1795902230.7688324,
     "ast_hash": "fb34d88c84c884842cb1be15dd6270ca",
     "semantic_hash": ""
   },
   "tools/blender_catalog_checks.py": {
-    "mtime": 1795498115.1799774,
-    "seen": 1795498801.543157,
+    "mtime": 1795844353.3097246,
+    "seen": 1795902230.768838,
     "ast_hash": "3bd11f462a9fb9d4d711d2c3a9c2c754",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-11-23-unified-landmark-catalog.md": {
-    "mtime": 1795441017.572338,
-    "seen": 1795461371.0203514,
+    "mtime": 1795844353.2761993,
+    "seen": 1795902230.7689295,
     "ast_hash": "b087e17bab661089ea3d6d2d2c0bd257",
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-11-23-unified-landmark-catalog-design.md": {
-    "mtime": 1795498115.1594553,
-    "seen": 1795498801.5432978,
+    "mtime": 1795844353.2772048,
+    "seen": 1795902230.7689316,
     "ast_hash": "a58b4bc0b130d551a485287fb407aab6",
     "semantic_hash": ""
   },
   "tests/test_select_landmark_candidates.py": {
-    "mtime": 1795498115.1789777,
-    "seen": 1795498801.5431347,
+    "mtime": 1795844353.3067248,
+    "seen": 1795902230.7688215,
     "ast_hash": "c425d3a6aa7243b9c03b44b9a7f0f1fa",
     "semantic_hash": ""
   },
   "tools/blender_legacy_scene_checks.py": {
-    "mtime": 1795498115.181986,
-    "seen": 1795498801.5431685,
+    "mtime": 1795844353.3117247,
+    "seen": 1795902230.768846,
     "ast_hash": "3b5db713990b06cf395b0c918f4a29db",
     "semantic_hash": ""
   },
   "tools/make_legacy_scene.py": {
-    "mtime": 1795498115.183977,
-    "seen": 1795498801.5431948,
+    "mtime": 1795844353.315235,
+    "seen": 1795902230.7688637,
     "ast_hash": "f22a4af7723c9fd924d9ecb1aea10964",
     "semantic_hash": ""
   },
   "tools/select_landmark_candidates.py": {
-    "mtime": 1795498115.183977,
-    "seen": 1795498801.543197,
+    "mtime": 1795844353.3162346,
+    "seen": 1795902230.768865,
     "ast_hash": "1842241f0f634cdeff8dcd02a0a75490",
     "semantic_hash": ""
   },
   "tests/test_legacy_depths_offline.py": {
-    "mtime": 1795550593.8981018,
-    "seen": 1795809482.816169,
+    "mtime": 1795844353.3022153,
+    "seen": 1795902230.7688007,
     "ast_hash": "4d38d27bdaa168f484e1f22262e43e80",
     "semantic_hash": ""
   },
   "tests/test_unentered_depths.py": {
-    "mtime": 1795791699.6779828,
-    "seen": 1795809482.8162122,
+    "mtime": 1795844353.307725,
+    "seen": 1795902230.7688303,
     "ast_hash": "0fd89e3e1b594416473fb64bcf71e298",
     "semantic_hash": ""
   },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Start here/RStudio_wrapper.py": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8159301,
-    "ast_hash": "64356774b1c24808f906dbfdfc247937",
-    "semantic_hash": ""
-  },
   "baseline/5.3.0a1/environment.json": {
-    "mtime": 1795808576.9899962,
-    "seen": 1795809482.8159447,
+    "mtime": 1795844353.23969,
+    "seen": 1795902230.7686608,
     "ast_hash": "850e2344f6200d5a4254814e5c24e890",
     "semantic_hash": ""
   },
   "baseline/5.3.0a1/snapshot.json": {
-    "mtime": 1795808576.9899962,
-    "seen": 1795809482.815946,
+    "mtime": 1795844353.23969,
+    "seen": 1795902230.768662,
     "ast_hash": "1746b9c47cb03aa90cc07aeed79bd50b",
     "semantic_hash": ""
   },
   "cranio/acceptance.py": {
-    "mtime": 1795541683.1585681,
-    "seen": 1795809482.815951,
+    "mtime": 1795844353.2406905,
+    "seen": 1795902230.7686656,
     "ast_hash": "f7b4de8382a43cbb78ef1b4d69613582",
     "semantic_hash": ""
   },
   "cranio/guided_solver.py": {
-    "mtime": 1795811305.6896532,
-    "seen": 1795812254.8851469,
-    "ast_hash": "dd945040947769cb74030748efe62e62",
+    "mtime": 1795884485.2028074,
+    "seen": 1795902230.768717,
+    "ast_hash": "5579ec9d9df4160db844ce5735291f56",
     "semantic_hash": ""
   },
   "cranio/observations.py": {
-    "mtime": 1795771035.3344598,
-    "seen": 1795809482.8160357,
+    "mtime": 1795844353.2516901,
+    "seen": 1795902230.7687237,
     "ast_hash": "3745908df08bf6ecb975e4e28ce4ec1b",
     "semantic_hash": ""
   },
   "cranio/solver.py": {
-    "mtime": 1795552021.0865755,
-    "seen": 1795809482.8160808,
+    "mtime": 1795844353.2566903,
+    "seen": 1795902230.7687473,
     "ast_hash": "e17ca7c32cd8f35bea5006aa5be8a729",
     "semantic_hash": ""
   },
   "tests/test_acceptance.py": {
-    "mtime": 1795541692.332329,
-    "seen": 1795809482.8161287,
+    "mtime": 1795844353.2962143,
+    "seen": 1795902230.768774,
     "ast_hash": "56c686ae4f410f1497aa614f0f1ea4be",
     "semantic_hash": ""
   },
   "tests/test_chords.py": {
-    "mtime": 1795541626.32743,
-    "seen": 1795809482.8161445,
+    "mtime": 1795844353.299216,
+    "seen": 1795902230.768783,
     "ast_hash": "a5db41e7a20bb32abad099adfc5c4f78",
     "semantic_hash": ""
   },
   "tests/test_csv_v4.py": {
-    "mtime": 1795811199.1586165,
-    "seen": 1795812254.8852224,
+    "mtime": 1795844353.299216,
+    "seen": 1795902230.7687879,
     "ast_hash": "84b248546b273a03791aa2a998868ebe",
     "semantic_hash": ""
   },
   "tests/test_guided_solver.py": {
-    "mtime": 1795811438.0268672,
-    "seen": 1795812254.88523,
-    "ast_hash": "d1ad6bebe25f63d381f57f237eab25eb",
+    "mtime": 1795884452.5154817,
+    "seen": 1795902230.7687957,
+    "ast_hash": "da6943dfecc141b272282bbb0b97e61e",
     "semantic_hash": ""
   },
   "tests/test_observations.py": {
-    "mtime": 1795771029.401223,
-    "seen": 1795809482.816176,
+    "mtime": 1795844353.3022153,
+    "seen": 1795902230.7688046,
     "ast_hash": "308fefc97914eeda6d1b16d146f76db4",
     "semantic_hash": ""
   },
   "tests/test_pipeline_solver.py": {
-    "mtime": 1795811438.0268672,
-    "seen": 1795812254.8852444,
+    "mtime": 1795844353.3037195,
+    "seen": 1795902230.7688086,
     "ast_hash": "63aef83f5a5a4d3c9ce91d024227344e",
     "semantic_hash": ""
   },
   "tests/test_preview_solver.py": {
-    "mtime": 1795811089.5862577,
-    "seen": 1795812254.885246,
-    "ast_hash": "c4d7211294f1b764d268e1389c02f2af",
+    "mtime": 1795862753.0574605,
+    "seen": 1795902230.7688105,
+    "ast_hash": "fa81392da2b79454e07a97b646bc34a3",
     "semantic_hash": ""
   },
   "tests/test_solver.py": {
-    "mtime": 1795539572.4148114,
-    "seen": 1795809482.8162022,
+    "mtime": 1795844353.3067248,
+    "seen": 1795902230.7688227,
     "ast_hash": "33c9af8c60eba225f7a23a45429fb880",
     "semantic_hash": ""
   },
   "tests/test_solver_gnm.py": {
-    "mtime": 1795808177.2358599,
-    "seen": 1795809482.816203,
+    "mtime": 1795844353.3067248,
+    "seen": 1795902230.7688236,
     "ast_hash": "da77f798d6e7b0eaba0b6f58194fd429",
     "semantic_hash": ""
   },
   "tools/bench_solver.py": {
-    "mtime": 1795808640.2588158,
-    "seen": 1795809482.8162177,
+    "mtime": 1795844353.3087249,
+    "seen": 1795902230.7688336,
     "ast_hash": "5b1d3182f3b3d34ae4ad4ce9692feab0",
     "semantic_hash": ""
   },
   "tools/blender_solver_checks.py": {
-    "mtime": 1795811492.0143087,
-    "seen": 1795812254.8852937,
+    "mtime": 1795844353.3142347,
+    "seen": 1795902230.7688568,
     "ast_hash": "49ff8a403b15ca93f04af0215dd70afe",
     "semantic_hash": ""
   },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Eye predictions/Guyomarc'h (2012) method.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162715,
-    "ast_hash": "84f7eb7a494683845eab8663bb81035e",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Eye predictions/Guyomarc'h GUI.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162725,
-    "ast_hash": "4774594e0e388de9a0155c7f4a42b2f7",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Eye predictions/Guyomarc'h, Kazuta and Wilkinson -Mautner mixed GUI.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162735,
-    "ast_hash": "b1613112fe7a0f2c831cc7228894edb8",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Eye predictions/Ryu 2024 GUI TRIAL.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162742,
-    "ast_hash": "3176d3333c01a597cd18b508a6d9d44e",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Eye predictions/Ryu et al. 2024 method.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162751,
-    "ast_hash": "a8a49134faca4de816d282919d0eb1d3",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Eye predictions/Start here.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.816276,
-    "ast_hash": "31ebdfce8b77ac49d7f5506dd1495830",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/FSTT/Generating FSTT cylinders in Slicer.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.816277,
-    "ast_hash": "03574dc9d85710949e4be2c2a68c308a",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Media/4A_3D_Bias_Collapsed_Vectors.html": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.816278,
-    "ast_hash": "82d682a9b2bd6c1e2eac3bced288f1dd",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Gerasimow Maltais-LaPointe GUI.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162787,
-    "ast_hash": "1e74ffc001f45d03a29be84e9594cf24",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Gerasimow-MaltaisLapointe Two tangent method.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162796,
-    "ast_hash": "9d67da4b57679f39f8b2659e60e81d95",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Macho 1968.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162806,
-    "ast_hash": "cba1c1d7d92196b6e0a0115695060db7",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Prokopec&Ubelaker Aesthetic Method.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162816,
-    "ast_hash": "55d0928dcbdecb51fb312f8ecef3e211",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Prokopec-Ubelaker GUI.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162823,
-    "ast_hash": "cc1c6cc06edc9e94cfc5a541171de06a",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Purkait and Singh 2024, 2026 GUI.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162835,
-    "ast_hash": "287a63ed859b6aba622ec8436f1a2612",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Purkait and Singh 2024.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162842,
-    "ast_hash": "6ce62268b3c5b26020a9f5ada5540e41",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Ridel GUI.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.816285,
-    "ast_hash": "6f7f323de081cb04f0be3004443e0fb6",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Ridel et al. 2018.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162858,
-    "ast_hash": "9d7c770c9f4e6b5e9a8c54bd2f0fef1e",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Rynn mixed GUI.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.816287,
-    "ast_hash": "57474f21ae23dc0789fa311089eb58aa",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Rynn's (2010) method.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.816288,
-    "ast_hash": "ddd5054a9cbd6c2b110ee11642823ab0",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Ryu GUI.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.816289,
-    "ast_hash": "f3a942fcc540a26bcb870a7c3f80e512",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Ryu et al. 2020.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.81629,
-    "ast_hash": "ace885073b5638cd001d30c5c6780982",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Stephan 2003.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162906,
-    "ast_hash": "7623028f0dde122825f14efc2e4c5147",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Stephan et al GUI.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162916,
-    "ast_hash": "9e1c56074ee5df09015414b15f1b0f76",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Tedeschi-Oliviera GUI.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162925,
-    "ast_hash": "fabad701a1098f9c369a52b94b35a1cf",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Tedeschi-Oliviera method.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162935,
-    "ast_hash": "efdc36fc1c6edbd3d085e2df6ca0fdff",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Thitiorul (2020) GUI.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162944,
-    "ast_hash": "e355b3dc52102e6dc3cd58a3b430704a",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Thitiorul2020.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162954,
-    "ast_hash": "fc64634bd489d97ceeb5d61001c616ba",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Threefold ANS GUI.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162963,
-    "ast_hash": "38c940d96bf27d0593f8940e4c5f1858",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/Threefold ANS.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162973,
-    "ast_hash": "b47c9d49d0dde389fffb0fa58a8eb378",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/README.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.816298,
-    "ast_hash": "7595b4940d55d1a4f8dbf56bd264c185",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Start here/001_FirstSteps.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162987,
-    "ast_hash": "b1fb9314b041ed34bafac3bac3989901",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Start here/002_Realign CT in the standard FHP.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8162997,
-    "ast_hash": "00fa4939db682d9aac135e1f871662b5",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Start here/002_Realignment GUI.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8163006,
-    "ast_hash": "3e162d1e45e6d53df93853436406aa91",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Start here/003_ROI vs Segmentation.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8163013,
-    "ast_hash": "ca30f3de6562a6df91996f51a22e1db5",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Start here/004_Copy measurements to clipboard.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8163023,
-    "ast_hash": "54d908a2248682a1e151729aaabb9f9b",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Start here/005_GUI to reorient views to custom planes.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.816303,
-    "ast_hash": "fa2ae949ddf9494a6608a952f2c8da06",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Start here/006_Landmark helper.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8163042,
-    "ast_hash": "c617a72ae11bf077bb9c38bac08165f0",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Start here/007_Force view of landmarks.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8163052,
-    "ast_hash": "c88b2dcf062716e3442daafca07765a1",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Student projects/005_GUI Surface scan with texture.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8163059,
-    "ast_hash": "03098987a2ebceb738476da318cc0354",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Student projects/Kieran.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8163066,
-    "ast_hash": "1c7ccb7a15357c7c5cf4d75f3af6b4c5",
-    "semantic_hash": ""
-  },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Student projects/Mandible dimension.md": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.816308,
-    "ast_hash": "9ff8afa82b0df7a64ebaa2411d5e8665",
-    "semantic_hash": ""
-  },
   "docs/superpowers/audits/2026-11-24-I2-fitting-math.md": {
-    "mtime": 1795511970.0213773,
-    "seen": 1795809482.816408,
+    "mtime": 1795844353.2761993,
+    "seen": 1795902230.768929,
     "ast_hash": "c98820f8cb6731c9aeb676cc8e4f32cf",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-11-24-unified-statistical-solver.md": {
-    "mtime": 1795536003.029225,
-    "seen": 1795809482.8164105,
+    "mtime": 1795844353.2761993,
+    "seen": 1795902230.7689302,
     "ast_hash": "e0c6a83fa525df840cf963189101ccac",
     "semantic_hash": ""
   },
   "docs/superpowers/plans/2026-11-27-nose-eye-constructions.md": {
-    "mtime": 1795791525.8280833,
-    "seen": 1795809482.8164115,
+    "mtime": 1795844380.6818497,
+    "seen": 1795902230.7689312,
     "ast_hash": "5ec93b80f0588563c75f1bdf64cf187e",
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-11-24-unified-statistical-solver-design.md": {
-    "mtime": 1795533672.4786322,
-    "seen": 1795809482.8164139,
+    "mtime": 1795844353.2772048,
+    "seen": 1795902230.7689323,
     "ast_hash": "30d5b0004fbd6e06d5928580a76f478c",
     "semantic_hash": ""
   },
   "docs/superpowers/specs/2026-11-27-nose-eye-constructions-design.md": {
-    "mtime": 1795791525.8215666,
-    "seen": 1795809482.816415,
+    "mtime": 1795844380.668351,
+    "seen": 1795902230.768933,
     "ast_hash": "206403ba0811d3010d711e8c622f9992",
     "semantic_hash": ""
   },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/images/5.1.png": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8164196,
-    "ast_hash": "e52ef64ff7fc23635f9431d6ec87eba5",
+  "cranio/blender_constructions.py": {
+    "mtime": 1795899368.0021076,
+    "seen": 1795902230.7686753,
+    "ast_hash": "823de699e779ad700632fadfb37ca10f",
     "semantic_hash": ""
   },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/images/5.2.png": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8164206,
-    "ast_hash": "5ced27780a4b18ea7d81da9bda9c87fa",
+  "cranio/constructions/__init__.py": {
+    "mtime": 1795844901.5194135,
+    "seen": 1795902230.768702,
+    "ast_hash": "7394a59adb7779e0d1bc2a15fdfaf489",
     "semantic_hash": ""
   },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/images/5.3.1.png": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8164217,
-    "ast_hash": "4b0471b6ecee7ff391eae53be4a4a33d",
+  "cranio/constructions/eyes.py": {
+    "mtime": 1795884743.7932086,
+    "seen": 1795902230.7687027,
+    "ast_hash": "16be6d9cc32e57f13ceaa9f00105f4ef",
     "semantic_hash": ""
   },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/images/5.3.2.png": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8164227,
-    "ast_hash": "362ed1d6d71d17427b575c57565ecff1",
+  "cranio/constructions/frames.py": {
+    "mtime": 1795884680.1469219,
+    "seen": 1795902230.7687035,
+    "ast_hash": "6679871f95cb73e7ef7bff2a3adbb428",
     "semantic_hash": ""
   },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/images/6.1.png": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8164237,
-    "ast_hash": "c2ddac88018fe4d802d39773470fcb58",
+  "cranio/constructions/nose.py": {
+    "mtime": 1795883771.2205372,
+    "seen": 1795902230.768704,
+    "ast_hash": "45bc9f50410827af40004148381d0a1f",
     "semantic_hash": ""
   },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/images/7.1.1.png": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8164244,
-    "ast_hash": "c10f6fc93d630c697ef9f8fdb1391e25",
+  "cranio/eye_observations.py": {
+    "mtime": 1795884699.7188802,
+    "seen": 1795902230.7687142,
+    "ast_hash": "2cc7fded58c3b270728c5c97f6580814",
     "semantic_hash": ""
   },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/images/7.1.2.png": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.8164253,
-    "ast_hash": "4baadcb891fe6899f8b96ae6c4fc0b2c",
+  "tests/test_constructions_eyes.py": {
+    "mtime": 1795883666.6191726,
+    "seen": 1795902230.7687852,
+    "ast_hash": "0626649050c20c1aa494a62e1d796956",
     "semantic_hash": ""
   },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/images/7.2.png": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.816426,
-    "ast_hash": "bce5a76143177d2eccb11f604992f99c",
+  "tests/test_constructions_frames.py": {
+    "mtime": 1795844496.4935145,
+    "seen": 1795902230.768786,
+    "ast_hash": "792022b9dd3746c925b1ad6d483757fe",
     "semantic_hash": ""
   },
-  "Forensic-Craniofacial-Approximation-Validation-Tool-basics/Nose predictions/images/Screenshot 2026-10-06 111753.png": {
-    "mtime": 1795610713.0,
-    "seen": 1795809482.816427,
-    "ast_hash": "70fec393ef4872acf360a1c99b03520d",
+  "tests/test_constructions_nose.py": {
+    "mtime": 1795883763.9120708,
+    "seen": 1795902230.7687864,
+    "ast_hash": "2c14f2f5353ea984683926d78532e3ff",
+    "semantic_hash": ""
+  },
+  "tests/test_eye_observations.py": {
+    "mtime": 1795884000.743248,
+    "seen": 1795902230.7687924,
+    "ast_hash": "2aaefd0b7b4a7365c9a4580f98133b07",
+    "semantic_hash": ""
+  },
+  "tests/test_pipeline_constructions.py": {
+    "mtime": 1795884326.727774,
+    "seen": 1795902230.7688081,
+    "ast_hash": "6e0af21719fd2676965805f85229e17d",
+    "semantic_hash": ""
+  },
+  "tests/test_rule_gate.py": {
+    "mtime": 1795884153.575114,
+    "seen": 1795902230.76882,
+    "ast_hash": "5cf21e5eac9d3b4480968c2490b355ae",
+    "semantic_hash": ""
+  },
+  "tools/blender_constructions_checks.py": {
+    "mtime": 1795901885.8150468,
+    "seen": 1795902230.7688386,
+    "ast_hash": "409af200de2bc6d36d202a49907530d8",
+    "semantic_hash": ""
+  },
+  "docs/NOSE_EYE_CONSTRUCTIONS.md": {
+    "mtime": 1795901903.841637,
+    "seen": 1795902230.7688878,
+    "ast_hash": "3f2ddc51ec4b9a7c7386ce406de562aa",
     "semantic_hash": ""
   }
 }
