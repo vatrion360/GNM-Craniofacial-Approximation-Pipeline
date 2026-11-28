@@ -218,9 +218,15 @@ def clear(scene, method=None):
             _remove(obj)
 
 
-def status_text(constructions, reasons=None):
-    """One line per method of a preview result: drawn, its missing points, or why it has no layer."""
-    reasons = reasons or {}
+def status_text(constructions, reasons=None, report=None):
+    """One line per method of a preview result: drawn, its missing points, or why it has no layer.
+
+    `report` ({method: {'source', 'deviation_mm'}}, the add-on's _construction_report) adds the
+    source label to each method's line and, for a nose prediction on a fitted face, a line with the
+    fitted pronasale (vertex 12296) minus the prediction, total and on the construction's own axes,
+    as in the CLI report.
+    """
+    reasons, report = reasons or {}, report or {}
     rows = {row['method']: row for row in constructions}
     lines = []
     for method in METHODS:
@@ -235,7 +241,13 @@ def status_text(constructions, reasons=None):
             state = 'missing ' + ', '.join(row['missing'])
         else:
             state = row['notes'][-1] if row['notes'] else 'no construction'
-        lines.append(f'{TITLES[method]}: {state}')
+        entry = report.get(method) or {}
+        source = f" [{entry['source']}]" if entry.get('source') else ''
+        lines.append(f'{TITLES[method]}{source}: {state}')
+        deviation = entry.get('deviation_mm') if row is not None else None
+        if deviation is not None:
+            parts = ', '.join(f'{name} {value:+.1f}' for name, value in deviation['axes'].items())
+            lines.append(f"  fitted pronasale (vertex 12296) minus prediction: {deviation['norm']:.1f} mm ({parts})")
     return '\n'.join(lines)
 
 

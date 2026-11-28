@@ -119,6 +119,12 @@ class RuleRegistry:
                     warnings=list(self.warnings), execution='not_implemented')
 
 
+def source_labels(registry: RuleRegistry) -> dict[str, str]:
+    """Rule id -> 'source verified' or 'source not verified': the source label of the reports."""
+    return {row['id']: 'source verified' if row['verification']['source']['status'] == 'verified'
+            else 'source not verified' for row in registry.document['rules']}
+
+
 def load_registry(path: str | Path | None = None) -> RuleRegistry:
     """Read bundled metadata by default or one explicit local UTF-8 JSON file.
 

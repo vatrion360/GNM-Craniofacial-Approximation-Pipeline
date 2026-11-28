@@ -29,6 +29,17 @@ def eyes_in_fit(document):
     return isinstance(block, dict) and block.get('in_fit') is True
 
 
+RESIDUAL_AXES = (('superoinferior', 'superior'), ('mediolateral', 'lateral'), ('anteroposterior', 'anterior'))
+
+
+def residual_axes_mm(row, fitted_mm):
+    """Fitted cornea minus the row's predicted oa, on the Guyomarc'h axes of the row (CLI and Blender)."""
+    import numpy as np
+    residual = np.asarray(fitted_mm, dtype=np.float64) - np.asarray(row['predicted_mm'], dtype=np.float64)
+    return {name: float(residual @ np.asarray(row['axes'][axis], dtype=np.float64))
+            for name, axis in RESIDUAL_AXES}
+
+
 def _side_codes(side):
     return tuple(FH_CODES) + tuple(c for c in GUYOMARCH_CODES
                                    if c.endswith(f'_{side}') and c not in FH_CODES)

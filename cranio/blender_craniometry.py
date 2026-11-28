@@ -13,18 +13,19 @@ from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatProp
 from bpy.types import Operator, Panel, PropertyGroup, UIList
 from bpy_extras import view3d_utils
 from . import craniometry as core
+from .constructions.eyes import SAGITTAL_NOTE
 from .eye_observations import RULE_ID as EYE_RULE_ID, eye_observations
 from .landmarks import LANDMARK_ORDER, ORBIT_REFERENCE_EXTENSIONS
 from .mapping import GNM_V3_VERTEX_COUNT
 from .export import atomic_text
-from .rules import load_registry
+from .rules import load_registry, source_labels
 from .rules.engine import readiness
 
 _api = None
 _draw_handle = None
-# The bundled rule registry and the eye rule's readiness, read once at registration: the live
-# snapshot and the panel never read the registry file.
-_rules = dict(registry=None, readiness=None, error='Rule registry not loaded')
+# The bundled rule registry, the eye rule's readiness and each rule's source label, read once at
+# registration: the live snapshot, the preview worker and the panel never read the registry file.
+_rules = dict(registry=None, readiness=None, error='Rule registry not loaded', sources={})
 EXTENDED_POINTS = {**core.POINTS, **core.BONE_REFERENCE_EXTENSIONS, **ORBIT_REFERENCE_EXTENSIONS}
 PUBLISHED_SEE_TEXT = 'Published SEE (reference only): AP 2.3 mm, SI 1.4 mm, ML 1.3 mm'
 
@@ -364,6 +365,11 @@ def snapshot_chords(scene, labels, vertices, targets, doc=None):
 def rule_registry():
     """The bundled rule registry read at registration, or None (the engine then reads it itself)."""
     return _rules['registry']
+
+
+def rule_sources():
+    """Rule id -> 'source verified' / 'source not verified' of the registry read at registration."""
+    return dict(_rules['sources'])
 
 
 def snapshot_eyes(scene, doc=None):
@@ -993,9 +999,15 @@ def rule_status():
 
 
 def eye_status(rows, markers=()):
-    """One line per eye of a preview result: in the fit with its residual, or why it is not."""
+    """One line per eye of a preview result, then the construction's anomaly notes.
+
+    An eye in the fit shows its residual, split on superoinferior / mediolateral / anteroposterior
+    when the row carries `residual_axes_mm` (as the CLI report), and its z; an eye out of the fit
+    shows why. The notes (an orbit outside the article sample, an unreviewed or old age) follow
+    once each; the fixed sagittal-orientation interpretation is left to the report.
+    """
     fitted = {marker['label']: marker for marker in markers}
-    lines = []
+    lines, notes = [], []
     for row in rows:
         side = 'Left' if row['side'] == 'L' else 'Right'
         marker = fitted.get(row['label'])
@@ -1004,9 +1016,15 @@ def eye_status(rows, markers=()):
         elif marker is None:
             lines.append(f'{side} eye: observation ready; no fit result')
         else:
-            lines.append(f"{side} eye: in the fit, residual {marker['residual_mm']:.2f} mm, z {marker['z']:.2f}"
-                         + (', flagged (C1)' if marker['flagged'] else ''))
-    return '\n'.join(lines)
+            axes = row.get('residual_axes_mm')
+            split = ('' if not axes else ' (SI {superoinferior:+.2f}, ML {mediolateral:+.2f}, '
+                     'AP {anteroposterior:+.2f})'.format(**axes))
+            lines.append(f"{side} eye: in the fit, residual {marker['residual_mm']:.2f} mm{split}, "
+                         f"z {marker['z']:.2f}" + (', flagged (C1)' if marker['flagged'] else ''))
+        for note in row.get('notes', ()):
+            if note != SAGITTAL_NOTE and note not in notes:
+                notes.append(note)
+    return '\n'.join(lines + [f'Note: {note}' for note in notes])
 
 
 class GNM_PT_eyes(Panel):
@@ -1047,9 +1065,10 @@ def _load_rules():
     """Read the bundled registry once; a malformed registry is shown in the panel, not raised here."""
     try:
         registry = load_registry()
-        _rules.update(registry=registry, readiness=readiness(registry, EYE_RULE_ID)['rules'][0], error=None)
+        _rules.update(registry=registry, readiness=readiness(registry, EYE_RULE_ID)['rules'][0], error=None,
+                      sources=source_labels(registry))
     except (OSError, ValueError) as exc:
-        _rules.update(registry=None, readiness=None, error=f'rule registry unavailable: {exc}')
+        _rules.update(registry=None, readiness=None, error=f'rule registry unavailable: {exc}', sources={})
 
 
 def register(addon):
@@ -1071,4 +1090,4 @@ def unregister():
         delattr(bpy.types.Scene, name)
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)
-    _rules.update(registry=None, readiness=None, error='Rule registry not loaded')
+    _rules.update(registry=None, readiness=None, error='Rule registry not loaded', sources={})

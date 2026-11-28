@@ -23,8 +23,8 @@ SAMPLE_RANGE_MM = {'OBH_R': (29.0, 44.1), 'OBH_L': (28.4, 45.6),
                    'OBB_R': (33.0, 45.3), 'OBB_L': (33.2, 45.6)}
 PUBLISHED_SEE_MM = {'superoinferior': 1.4, 'mediolateral': 1.3, 'anteroposterior': 2.3}
 
-_SAGITTAL_NOTE = ('sagittal orientation: porion-porion direction projected on FH '
-                  '(interpretation; the article does not specify it)')
+SAGITTAL_NOTE = ('sagittal orientation: porion-porion direction projected on FH '
+                 '(interpretation; the article does not specify it)')
 
 
 def guyomarch_2012(points):
@@ -39,7 +39,7 @@ def guyomarch_2012(points):
     centre, n_fh, rms = mean_plane([pts[c] for c in FH_CODES])
     left = unit(project_onto_plane(pts['po_L'] - pts['po_R'], n_fh), 'porion-porion on FH')
     measures = {'FH_rms_mm': rms}
-    notes = [_SAGITTAL_NOTE]
+    notes = [SAGITTAL_NOTE]
     primitives = [Primitive('FH', 'plane', 'axis', (xyz(centre), xyz(n_fh)))]
 
     sk_present = [pts[c] for c in ('sk_R', 'sk_L') if c in pts]

@@ -26,7 +26,7 @@ from .backend import GNMBackend
 from .checks import check_landmark_consistency, check_side_swap
 from .config import PipelineConfig
 from .eye_observations import (CORNEA_VERTEX, EYE_LABELS, GNM_V3_VERTEX_COUNT, RULE_ID as EYE_RULE_ID,
-                               eye_observations, eyes_in_fit)
+                               eye_observations, eyes_in_fit, residual_axes_mm)
 from .export import export_heatmap_ply, export_obj
 from .geometry import gerasimov_pronasale, load_skull_samples
 from .io_csv import read_marker_csv
@@ -87,9 +87,8 @@ EYES_LEFT_OUT = "Guyomarc'h eyes are enabled for the fit, but left out: "
 
 def _source_labels():
     """Registry rule id -> 'source verified' or 'source not verified', for the report."""
-    from .rules import load_registry
-    return {row['id']: 'source verified' if row['verification']['source']['status'] == 'verified'
-            else _NOT_VERIFIED for row in load_registry().document['rules']}
+    from .rules import load_registry, source_labels
+    return source_labels(load_registry())
 
 
 def _upper_tangent_note(points_aligned, skull_aligned):
@@ -114,6 +113,7 @@ def _nose_constructions(bone_world, bone_aligned, skull_aligned, rotation, trans
     construction's own axes. A failed construction is reported, never raised.
     """
     from .constructions import nose
+    from .constructions.frames import deviation
     from .rules import engine
     gerasimov_inputs = dict(points_aligned=bone_aligned, skull_points_aligned=skull_aligned,
                             rotation=rotation, translation=translation)
@@ -148,10 +148,7 @@ def _nose_constructions(bone_world, bone_aligned, skull_aligned, rotation, trans
             row['notes'].append('deviation not assessed: vertex 12296 is the pronasale only in the '
                                 'official GNM v3 topology')
             continue
-        deviation = np.asarray(pronasale, dtype=np.float64) - tip
-        row['deviation_mm'] = dict(norm=float(np.linalg.norm(deviation)), world=deviation.tolist(),
-                                   axes={name: float(deviation @ np.asarray(axis, dtype=np.float64))
-                                         for name, axis in construction['axes'].items()})
+        row['deviation_mm'] = deviation(pronasale, tip, construction['axes'])
     return rows
 
 
@@ -551,10 +548,7 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
         if row['status'] != 'in_fit':
             continue
         fitted_mm = np.asarray(v_final[CORNEA_VERTEX[row['side']]], dtype=np.float64)
-        residual = fitted_mm - np.asarray(row['predicted_mm'], dtype=np.float64)
-        row.update(fitted_mm=fitted_mm.tolist(), residual_axes_mm={
-            name: float(residual @ np.asarray(row['axes'][axis], dtype=np.float64)) for name, axis in (
-                ('superoinferior', 'superior'), ('mediolateral', 'lateral'), ('anteroposterior', 'anterior'))})
+        row.update(fitted_mm=fitted_mm.tolist(), residual_axes_mm=residual_axes_mm(row, fitted_mm))
         if profile_prepared is not None:
             row['notes'].append(EYE_REFINED_NOTE)
     posed = posed_mean(model, solution)

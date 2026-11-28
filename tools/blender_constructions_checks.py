@@ -186,6 +186,15 @@ def check_snapshot_eye_observations(addon, directory):
         refused = [dict(rows[0]), dict(rows[1], status='not_in_fit', reason='sigma not entered')]
         assert cm.eye_status(refused, fitted).splitlines() == [
             'Left eye: in the fit, residual 1.25 mm, z 0.50', 'Right eye: not in the fit (sigma not entered)']
+        # With a fit, each eye's residual is split on the Guyomarc'h axes (the CLI residual_axes_mm),
+        # and the construction's anomaly notes follow once; the sagittal interpretation note does not.
+        axes = dict(superoinferior=.2, mediolateral=-.1, anteroposterior=1.22)
+        anomaly = 'OBH_L = 50.0 mm outside the article sample range [28.4, 45.6]'
+        noted = [dict(rows[0], residual_axes_mm=axes, notes=list(rows[0]['notes']) + [anomaly]),
+                 dict(rows[1], notes=list(rows[1]['notes']) + [anomaly])]
+        assert cm.eye_status(noted, fitted).splitlines() == [
+            'Left eye: in the fit, residual 1.25 mm (SI +0.20, ML -0.10, AP +1.22), z 0.50',
+            'Right eye: observation ready; no fit result', f'Note: {anomaly}'], cm.eye_status(noted, fitted)
         # A C1-flagged eye gets its own remedy in the live notes, not the marker one.
         notes = addon._fit_notes(dict(flagged=['Nasion', eyes.EYE_LABEL['L']]))
         assert notes == ('Flagged (C1), reposition or exclude with a reason: Nasion | '
@@ -677,6 +686,28 @@ def check_live_layer(addon):
         assert scene.gnm_constructions.status.splitlines() == [
             "Eyes: Guyomarc'h 2012: drawn", 'Nose: Gerasimov (Ullrich & Stephan 2011): drawn',
             'Nose: Rynn 2010: missing Bregma', 'Nose: Tedeschi-Oliveira 2016: drawn']
+        # The source label of each method and, for each nose prediction, the fitted pronasale minus
+        # it, total and on the construction's own axes (the CLI rows' deviation_mm).
+        fitted_tip = np.array([1., 2., 3.]) @ POSE.T
+        report = addon._construction_report(rows, fitted_tip)
+        sources = addon._core_module('blender_craniometry').rule_sources()
+        assert sources['eyes_guyomarch_2012'] == 'source verified', sources
+        assert all(sources[method] == 'source not verified' for method in METHODS[1:]), sources
+        deviation = addon._core_module('constructions.frames').deviation
+        for row in rows:
+            tip = row['predicted'].get('pronasale')
+            assert report[row['method']] == dict(source=sources[row['method']], deviation_mm=(
+                None if tip is None else deviation(fitted_tip, tip, row['axes']))), row['method']
+        addon._apply_result(scene, dict(res, construction_report=report))
+        lines = scene.gnm_constructions.status.splitlines()
+        tedeschi = report['nose_tedeschi_oliveira_2016']['deviation_mm']
+        assert lines[0] == "Eyes: Guyomarc'h 2012 [source verified]: drawn", lines
+        assert 'Nose: Rynn 2010 [source not verified]: missing Bregma' in lines, lines
+        assert lines[lines.index('Nose: Tedeschi-Oliveira 2016 [source not verified]: drawn') + 1] == (
+            f"  fitted pronasale (vertex 12296) minus prediction: {tedeschi['norm']:.1f} mm ("
+            + ', '.join(f'{name} {value:+.1f}' for name, value in tedeschi['axes'].items()) + ')'), lines
+        assert set(tedeschi['axes']) == {'anterior', 'superior', 'lateral'}
+        addon._apply_result(scene, res)
         # The layer belongs to the right viewport with the fitted face.
         drawn = {o.name for o in bpy.data.objects if o.name.startswith('GNM_CONSTR_')}
         assert drawn and drawn <= {o.name for o in addon._gnm_live_objects()}
@@ -838,6 +869,14 @@ def _check_live_budget(addon, scene, repeats=7):
         stages['fit'].append((fitted - built) * 1000.)
         stages['apply'].append((applied - fitted) * 1000.)
     assert [row['status'] for row in res['feature_rows']] == ['in_fit', 'in_fit'], res['feature_rows']
+    # The panel text of a real result: each eye's residual on the Guyomarc'h axes, the nose
+    # deviations on their own axes and the source labels (spec 2: the report in CLI and Blender).
+    assert all(set(row['residual_axes_mm']) == {'superoinferior', 'mediolateral', 'anteroposterior'}
+               for row in res['feature_rows']), res['feature_rows']
+    assert '(SI ' in scene.gnm_live.eye_status, scene.gnm_live.eye_status
+    status = scene.gnm_constructions.status.splitlines()
+    assert any(line.startswith('  fitted pronasale (vertex 12296) minus prediction: ') for line in status), status
+    assert any('[source not verified]' in line for line in status), status
     # The first tick creates the layer's objects; the median of the following ticks is checked.
     median = {name: float(np.median(values[1:])) for name, values in stages.items()}
     total = float(np.median(np.add(stages['fit'], stages['apply'])[1:]))

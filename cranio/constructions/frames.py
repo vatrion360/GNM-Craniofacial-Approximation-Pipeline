@@ -40,3 +40,13 @@ def solve_planes(normals, offsets):
     if abs(np.linalg.det(normals)) < EPS:
         raise ValueError('planes do not intersect in one point')
     return np.linalg.solve(normals, offsets)
+
+
+def deviation(fitted, predicted, axes):
+    """``fitted - predicted`` in world mm: its norm, the vector and its component on each named axis.
+
+    The report form of the CLI and Blender: {'norm', 'world', 'axes': {name: mm}}.
+    """
+    vector = np.asarray(fitted, dtype=np.float64) - np.asarray(predicted, dtype=np.float64)
+    return dict(norm=float(np.linalg.norm(vector)), world=vector.tolist(),
+                axes={name: float(vector @ np.asarray(axis, dtype=np.float64)) for name, axis in axes.items()})

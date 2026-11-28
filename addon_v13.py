@@ -1905,7 +1905,8 @@ def _show_constructions(scene, res):
     for method in layer.METHODS:
         if method not in drawn:
             layer.clear(scene, method)
-    scene.gnm_constructions.status = layer.status_text(rows, res.get('construction_reasons'))
+    scene.gnm_constructions.status = layer.status_text(rows, res.get('construction_reasons'),
+                                                       res.get('construction_report'))
 
 
 # -----------------------------------------------------------------------
@@ -2250,6 +2251,25 @@ def _constructions_worker(snap, rot, trans, v_model):
     return rows, reasons, status
 
 
+def _construction_report(rows, pronasale):
+    """{method: {'source', 'deviation_mm'}} of a preview result, for the layer's status lines. Numpy only.
+
+    The source label is the registry's as read at registration ('source verified' or 'source not
+    verified'; None without a registry). `deviation_mm` is the fitted pronasale (vertex 12296 in
+    world mm; None without a fit or outside the official topology) minus each nose prediction,
+    total and on the construction's own axes, as in the CLI report rows.
+    """
+    sources = _core_module('blender_craniometry').rule_sources()
+    deviation = _core_module('constructions.frames').deviation
+    report = {method: dict(source=sources.get(method), deviation_mm=None)
+              for method in _core_module('blender_constructions').METHODS}
+    for row in rows:
+        tip = row['predicted'].get('pronasale')
+        if tip is not None and pronasale is not None:
+            report[row['method']]['deviation_mm'] = deviation(pronasale, tip, row['axes'])
+    return report
+
+
 def _compute_fit(snap):
     """Preview through cranio.preview.fit_preview: the CLI's unified statistical solver.
 
@@ -2269,7 +2289,17 @@ def _compute_fit(snap):
         # The constructions that need no fitted pose are still drawn.
         rows, reasons, _ = _constructions_worker(snap, None, None, None)
         return dict(status='error', error=str(exc), skipped=preview.observations_from_snapshot(snap)[1],
-                    constructions=rows, construction_reasons=reasons, **common)
+                    constructions=rows, construction_reasons=reasons,
+                    construction_report=_construction_report(rows, None), **common)
+    # Each eye in the fit: its fitted cornea and the residual on the Guyomarc'h axes, as the CLI
+    # rows; copies, so the snapshot's adapter rows stay as eye_observations built them.
+    eyes = _core_module('eye_observations')
+    common['feature_rows'] = [dict(row) for row in common['feature_rows']]
+    for row in common['feature_rows']:
+        if row['status'] == 'in_fit':
+            fitted = solution.vertices[eyes.CORNEA_VERTEX[row['side']]]
+            row.update(fitted_mm=[float(v) for v in fitted], residual_axes_mm=eyes.residual_axes_mm(row, fitted))
+    pronasale = solution.vertices[_PRONASALE_VID] if model.vertex_count == eyes.GNM_V3_VERTEX_COUNT else None
     rot, trans = solution.rotation, solution.translation
     # The live mesh holds model coordinates; its object matrix carries the fitted pose (s = 1).
     v_model = np.ascontiguousarray((solution.vertices - trans) @ rot, dtype=np.float32)
@@ -2289,7 +2319,7 @@ def _compute_fit(snap):
         chords=[dict(name=c.name, fitted_mm=c.fitted_mm, residual_mm=c.residual_mm, sigma_mm=c.sigma_mm)
                 for c in solution.chords],
         solver=solution.to_dict(), constructions=rows, construction_reasons=reasons,
-        gerasimov_status=gerasimov_status, **common)
+        construction_report=_construction_report(rows, pronasale), gerasimov_status=gerasimov_status, **common)
 
 
 def _grouped(rows):
