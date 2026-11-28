@@ -177,7 +177,7 @@ def test_degenerate_vectors_and_finite_checks(case):
 
 
 def test_blank_config_and_catalogue():
-    assert len(LANDMARK_ORDER) == 80 and len(cm.POINTS) == 22 and len(cm.ALL_POINTS) == 38
+    assert len(LANDMARK_ORDER) == 80 and len(cm.POINTS) == 22 and len(cm.ALL_POINTS) == 42
     assert len(cm.MEASUREMENTS) == 14
     for c, row in FEATURE_REFERENCE_EXTENSIONS.items():
         assert row['existing_marker'] in LANDMARK_ORDER and row['gnm_vertex'] is None and not row['fit_target']

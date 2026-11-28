@@ -135,6 +135,42 @@ def _sigma_entered(value, name):
     return value > 0
 
 
+FEATURE_RULES = {'eyes_guyomarch_2012': ('in_fit', 'sigma_ap_mm', 'sigma_frontal_mm')}
+
+
+def _validate_feature_rules(rules):
+    if not isinstance(rules, dict):
+        raise ValueError('feature_rules must be an object')
+    for rule, row in rules.items():
+        if rule not in FEATURE_RULES:
+            raise ValueError(f'Unknown feature rule: {rule}')
+        if not isinstance(row, dict) or set(row) != set(FEATURE_RULES[rule]):
+            raise ValueError(f'{rule}: fields must be exactly {", ".join(FEATURE_RULES[rule])}')
+        _bool(row['in_fit'], f'{rule} in_fit')
+        for field in FEATURE_RULES[rule][1:]:
+            _sigma_entered(row[field], f'{rule} {field}')
+
+
+def accepted_points(document, codes):
+    """Split `codes` into accepted observed, reviewed, current-source bone points and refusal reasons."""
+    points, _ = validate_document(document)
+    sources = {s['id']: s['geometry_sha256'] for s in document.get('bone_sources', [])}
+    accepted, refused = {}, {}
+    for code in codes:
+        row = points.get(code)
+        if row is None or row.get('status') == 'missing':
+            refused[code] = 'missing'
+        elif row.get('status') != 'observed':
+            refused[code] = f"status {row.get('status')} is not observed bone"
+        elif not row.get('definition_reviewed'):
+            refused[code] = 'definition not reviewed'
+        elif not row.get('source_geometry_sha256') or sources.get(row.get('source_id')) != row['source_geometry_sha256']:
+            refused[code] = 'missing or stale bone source'
+        else:
+            accepted[code] = finite_array(row['xyz_mm'], code, (3,))
+    return accepted, refused
+
+
 def document_sha256(document):
     """SHA-256 of the canonical JSON of a case document, without the derived `measurements`.
 
@@ -167,6 +203,8 @@ def validate_document(document):
             if (name not in registry and not (kind == 'points' and case_reference(name))) or name in output:
                 raise ValueError(f'Unknown or duplicate craniometry {key}: {name}')
             output[name] = dict(row, **{key: name})
+    if 'feature_rules' in document:
+        _validate_feature_rules(document['feature_rules'])
     donors = document.get('donor_distances', [])
     if not isinstance(donors, list):
         raise ValueError('Craniometry donor_distances must be a list')

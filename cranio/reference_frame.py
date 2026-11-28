@@ -77,16 +77,15 @@ def _inputs(document, config):
     codes = validate_config(config)
     points, _ = cm.validate_document(document)
     cm.measure(document)  # validates unique source IDs and digests too
-    sources = {s['id']: s['geometry_sha256'] for s in document.get('bone_sources', [])}
+    _, refused = cm.accepted_points(document, codes)
     selected = {}
     for code in codes:
-        row = points.get(code, {})
-        if row.get('status') != 'observed' or not row.get('definition_reviewed'):
-            raise ValueError(f'{code}: reference frame requires observed, reviewed bone')
-        digest = row.get('source_geometry_sha256')
-        if not digest or sources.get(row.get('source_id')) != digest:
+        reason = refused.get(code)
+        if reason == 'missing or stale bone source':
             raise ValueError(f'{code}: missing or stale bone source; re-place and review')
-        selected[code] = row
+        if reason is not None:
+            raise ValueError(f'{code}: reference frame requires observed, reviewed bone')
+        selected[code] = points[code]
     signature = hashlib.sha256(_json(dict(configuration=config, points=selected)).encode()).hexdigest()
     return {c: finite_array(r['xyz_mm'], c, (3,)) for c, r in selected.items()}, selected, signature
 

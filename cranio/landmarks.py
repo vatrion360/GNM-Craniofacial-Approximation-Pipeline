@@ -125,4 +125,22 @@ for _code, _name, _side in (
         skin_correspondent=True, reference_frame_only=False, fit_target=False,
         gnm_vertex=None, tissue_depth_mm=None, sd_mm=None,
         mapping_status='reuse_existing_requires_review', revision='feature-bone-references-v1')
-REFERENCE_EXTENSIONS = {**BONE_REFERENCE_EXTENSIONS, **FEATURE_REFERENCE_EXTENSIONS}
+# Orbital bone references used by the eyeball construction (Guyomarc'h et al. 2012).
+ORBIT_REFERENCE_EXTENSIONS = {}
+for _code, _name, _side, _text, _source in (
+    ('sk_R', 'Supraconchion right', -1, 'The highest point on the orbital rim',
+     "Guyomarc'h et al. 2012, J Forensic Sci 57(5):1271-1275, Table 1 (after Br\u00e4uer 1988)"),
+    ('sk_L', 'Supraconchion left', 1, 'The highest point on the orbital rim',
+     "Guyomarc'h et al. 2012, J Forensic Sci 57(5):1271-1275, Table 1 (after Br\u00e4uer 1988)"),
+    ('dlom_R', 'Deepest lateral orbital margin right', -1, 'The deepest point on the lateral orbital rim',
+     "Guyomarc'h et al. 2012, J Forensic Sci 57(5):1271-1275, Table 1 (after Stephan & Davidson 2008)"),
+    ('dlom_L', 'Deepest lateral orbital margin left', 1, 'The deepest point on the lateral orbital rim',
+     "Guyomarc'h et al. 2012, J Forensic Sci 57(5):1271-1275, Table 1 (after Stephan & Davidson 2008)"),
+):
+    ORBIT_REFERENCE_EXTENSIONS[_code] = dict(
+        name=_name, side=_side, definition_text=_text, definition_source=_source,
+        definition_status='needs_expert_review', existing_marker=None,
+        skin_correspondent=False, reference_frame_only=False, fit_target=False,
+        gnm_vertex=None, tissue_depth_mm=None, sd_mm=None,
+        mapping_status='not_configured', revision='orbit-bone-references-v1')
+REFERENCE_EXTENSIONS = {**BONE_REFERENCE_EXTENSIONS, **FEATURE_REFERENCE_EXTENSIONS, **ORBIT_REFERENCE_EXTENSIONS}

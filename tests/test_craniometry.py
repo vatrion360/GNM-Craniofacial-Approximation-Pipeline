@@ -267,3 +267,49 @@ def test_bone_equivalents_are_todays_set_renamed():
         'zy_R': 'Zygion_Right', 'zy_L': 'Zygion_Left', 'sm': 'Supramentale', 'id': 'Infradentale', 'me': 'Menton',
         'or_R': 'Orbitale_Right', 'or_L': 'Orbitale_Left', 'pr': 'Prosthion', 'pg': 'Pogonion',
         'go_R': 'Gonion_Right', 'go_L': 'Gonion_Left'}
+
+
+def _feature_rules_doc(**rule):
+    doc = cm.empty_document('rules')
+    doc['feature_rules'] = {'eyes_guyomarch_2012': dict(
+        {'in_fit': True, 'sigma_ap_mm': None, 'sigma_frontal_mm': 0}, **rule)}
+    return doc
+
+
+def test_feature_rules_validation():
+    cm.validate_document(_feature_rules_doc())
+    cm.validate_document(_feature_rules_doc(sigma_ap_mm=1.5, sigma_frontal_mm=2))
+    bad = _feature_rules_doc()
+    bad['feature_rules'] = {'unknown_rule': {'in_fit': True}}
+    with pytest.raises(ValueError):
+        cm.validate_document(bad)
+    with pytest.raises(ValueError):
+        cm.validate_document(_feature_rules_doc(in_fit='yes'))
+    with pytest.raises(ValueError):
+        cm.validate_document(_feature_rules_doc(sigma_ap_mm=-1))
+
+
+def test_feature_rules_change_document_hash():
+    assert cm.document_sha256(_feature_rules_doc(sigma_ap_mm=1.0)) != cm.document_sha256(_feature_rules_doc(sigma_ap_mm=2.0))
+
+
+def test_accepted_points_reasons():
+    sha = 'c' * 64
+    doc = cm.empty_document('accepted')
+    doc['bone_sources'] = [dict(id='vault', geometry_sha256=sha)]
+    base = dict(source_id='vault', source_geometry_sha256=sha, definition_reviewed=True,
+                definition_text='Synthetic definition, not anatomical evidence',
+                definition_source='Synthetic software test')
+    doc['points'] = [
+        dict(base, code='sk_R', xyz_mm=[1, 2, 3], status='observed'),
+        dict(base, code='dlom_R', xyz_mm=[4, 5, 6], status='reconstructed'),
+        dict(base, code='sk_L', xyz_mm=[7, 8, 9], status='observed', definition_reviewed=False),
+        dict(base, code='dlom_L', xyz_mm=[1, 1, 1], status='observed', source_geometry_sha256='d' * 64),
+    ]
+    accepted, refused = cm.accepted_points(doc, ['sk_R', 'dlom_R', 'sk_L', 'dlom_L', 'po_R'])
+    assert list(accepted) == ['sk_R'] and accepted['sk_R'].tolist() == [1, 2, 3]
+    assert refused == {
+        'dlom_R': 'status reconstructed is not observed bone',
+        'sk_L': 'definition not reviewed',
+        'dlom_L': 'missing or stale bone source',
+        'po_R': 'missing'}

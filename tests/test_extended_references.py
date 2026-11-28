@@ -17,7 +17,7 @@ def point(code='ss', *, reviewed=False):
 
 def test_catalog_preserves_default_markers_and_bone_order():
     assert len(LANDMARK_ORDER) == 80 and len(set(LANDMARK_ORDER)) == 80
-    assert len(cm.POINTS) == 22 and len(cm.ALL_POINTS) == 38 and len(cm.MEASUREMENTS) == 14
+    assert len(cm.POINTS) == 22 and len(cm.ALL_POINTS) == 42 and len(cm.MEASUREMENTS) == 14
     assert list(cm.ALL_POINTS)[:22] == list(cm.POINTS)
     assert set(EXT).isdisjoint(cm.POINTS)
     for code in ('ba', 'b', 'op', 'ft_R', 'ft_L'):
@@ -117,3 +117,9 @@ def test_v3_metadata_roundtrip_and_offline_mesh_identity(marker_file, model_file
         assert Path(getattr(results[0], field)).read_bytes() == Path(getattr(results[1], field)).read_bytes()
     report = json.loads(Path(results[1].output_json).read_text())
     assert report['marker_metadata']['craniometry']['points'] == doc['points']
+
+
+def test_orbit_references_registered():
+    for code in ('sk_R', 'sk_L', 'dlom_R', 'dlom_L'):
+        assert code in cm.ALL_POINTS
+    assert cm.REFERENCE_EXTENSIONS['dlom_L']['definition_text'] == 'The deepest point on the lateral orbital rim'
