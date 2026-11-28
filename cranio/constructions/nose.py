@@ -92,6 +92,9 @@ def tedeschi_oliveira_2016(points):
     anterior = -p if side > 0 else p
     pronasale = m + r * anterior
     superior = unit(rhinion - prosthion, 'superior direction')
+    # Not the raw MSP normal, whose sign the SVD leaves arbitrary: superior x anterior
+    # is the subject's left on a real skull and is the same on every LAPACK build.
+    lateral = unit(np.cross(superior, anterior), 'lateral direction')
 
     primitives = (
         Primitive('MSP', 'plane', 'axis', (xyz(centre), xyz(n_msp))),
@@ -102,7 +105,7 @@ def tedeschi_oliveira_2016(points):
     )
     return Construction(
         method, {'pronasale': xyz(pronasale)}, primitives,
-        {'anterior': xyz(anterior), 'superior': xyz(superior), 'lateral': xyz(n_msp)},
+        {'anterior': xyz(anterior), 'superior': xyz(superior), 'lateral': xyz(lateral)},
         {'MSP_rms_mm': rms, 'RP_half_mm': r}, missing, (_ISOSCELES_NOTE,))
 
 

@@ -122,3 +122,21 @@ def test_gerasimov_missing_codes():
     c = gerasimov(pts, None, np.eye(3), np.zeros(3))
     assert c.predicted == {}
     assert c.missing == ('Acanthion', 'Rhinion')
+
+
+def test_tedeschi_lateral_does_not_follow_the_svd_normal_sign(monkeypatch):
+    """lateral = superior x anterior (the subject's left on a real skull), whatever sign
+    the least-squares MSP normal comes back with."""
+    from cranio.constructions import nose
+    base = tedeschi_oliveira_2016(TEDESCHI)
+    sup, ant, lat = (np.asarray(base.axes[k]) for k in ('superior', 'anterior', 'lateral'))
+    assert tuple(lat) == approx(tuple(np.cross(sup, ant)), abs=1e-12)
+    assert tuple(lat) == approx((-1, 0, 0), abs=1e-12)
+    real_mean_plane = nose.mean_plane
+
+    def flipped(points):
+        centre, normal, rms = real_mean_plane(points)
+        return centre, -normal, rms
+
+    monkeypatch.setattr(nose, 'mean_plane', flipped)
+    assert tedeschi_oliveira_2016(TEDESCHI).axes == base.axes
