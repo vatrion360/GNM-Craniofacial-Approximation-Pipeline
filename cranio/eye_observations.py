@@ -18,6 +18,9 @@ EYE_LABEL = {'L': 'Guyomarch2012_OculusAnterius_Left',
              'R': 'Guyomarch2012_OculusAnterius_Right'}
 EYE_LABELS = frozenset(EYE_LABEL.values())
 GNM_V3_VERTEX_COUNT = 17821
+# A C1-flagged eye has its own remedy: an eye observation cannot be repositioned or excluded.
+EYE_FLAGGED_MESSAGE = ("Guyomarc'h eye observation exceeds its fit limit: check the 12 orbital points "
+                       'and the eye sigmas, or turn the eyes off')
 
 
 def eyes_in_fit(document):

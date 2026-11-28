@@ -655,3 +655,25 @@ def test_guided_eyes_equal_cli_on_exported_csv(tmp_path, monkeypatch):
     cli = json.loads(output.with_name('face_report.json').read_text(encoding='utf-8'))
     assert [row['status'] for row in cli['feature_constructions']['eyes']] == ['in_fit', 'in_fit']
     assert set(EYE_LABELS) <= {marker['label'] for marker in cli['solver']['markers']}
+
+
+@pytest.mark.integration
+def test_flagged_guided_eye_gets_the_eye_message():
+    """A C1-flagged eye blocks with its own remedy, not the marker 'reposition or exclude'."""
+    from cranio.eye_observations import CORNEA_VERTEX, EYE_FLAGGED_MESSAGE, EYE_LABEL
+    from test_constructions_eyes import P
+    path = _official_model()
+    model = GNMBackend(path).load()
+    mu = model.mu.astype(float)
+    to_model = np.array([[1., 0., 0.], [0., 0., 1.], [0., 1., 0.]])
+    scale = np.linalg.norm(mu[CORNEA_VERTEX['L']] - mu[CORNEA_VERTEX['R']]) / 71.232
+    origin = ((mu[CORNEA_VERTEX['L']] + mu[CORNEA_VERTEX['R']]) / 2 + [0., 0., 3.]
+              - scale * to_model @ np.array([0., 80.468, 20.124]))
+    # The left orbit 30 mm anterior: its oa lands far in front of any cornea the face can reach.
+    points = {code: origin + scale * to_model @ np.asarray(xyz, dtype=float)
+              + ([0., 0., 30.] if code in ('d_L', 'ec_L', 'sk_L', 'dlom_L') else 0.) for code, xyz in P.items()}
+    _, _, report = guided_solver.deform(model, eye_case(model, sha256_file(path), points))
+    assert report['markers'][EYE_LABEL['L']]['flagged']
+    eye = [f for f in report['findings'] if f.get('label') == EYE_LABEL['L']]
+    assert eye == [dict(label=EYE_LABEL['L'], blocking=True, message=EYE_FLAGGED_MESSAGE)]
+    assert all('reposition' not in f['message'] for f in eye)

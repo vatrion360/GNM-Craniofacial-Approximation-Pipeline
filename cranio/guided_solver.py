@@ -11,7 +11,7 @@ import numpy as np
 
 from . import craniometry, donor_fit, workflow
 from .acceptance import evaluate
-from .eye_observations import eye_observations, eyes_in_fit
+from .eye_observations import EYE_FLAGGED_MESSAGE, EYE_LABELS, eye_observations, eyes_in_fit
 from .landmarks import pair_label
 from .observations import NORMAL_SKIP_REASON, SIGMA_SKIP_REASON, derive_normal
 from .solver import Observation, Prior, SOLVER_REVISION, posed_mean, solve
@@ -134,7 +134,8 @@ def deform(model, state, *, diagnostic=False):
             residual_mm=marker.residual_mm, sigma_units=marker.z, limit=marker.limit, flagged=marker.flagged,
             constraint=marker.constraint, normal_mm=_number(marker.normal_mm), tangent_mm=_number(marker.tangent_mm))
         if marker.flagged:
-            findings.append(dict(label=marker.label, blocking=True, message=FLAGGED_MESSAGE))
+            findings.append(dict(label=marker.label, blocking=True, message=(
+                EYE_FLAGGED_MESSAGE if marker.label in EYE_LABELS else FLAGGED_MESSAGE)))
     findings.extend(dict(message=flag) for flag in acceptance['flags'])
     findings.extend(dict(label=label, message=f'Not fitted: {reason}') for label, reason in skipped)
     findings.extend(dict(message=f'{name}: chord skipped ({reason})') for name, reason in chords_skipped)

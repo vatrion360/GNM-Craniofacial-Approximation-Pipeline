@@ -52,3 +52,20 @@ def test_finalize_blocks_flagged_eye_observation(case):
     ok = Observation(label='EYE_TEST', vertex=vertex, target=tuple(base[vertex]), sigma_n=5., sigma_t=5.)
     stored, diagnostics = finalize_snapshot(model, dict(snap, feature_observations=[ok]), settings)
     assert 'EYE_TEST' in [m['label'] for m in diagnostics['solver']['markers']]
+
+
+def test_flagged_guyomarch_eye_gets_the_eye_message(case):
+    """A C1-flagged eye names its own remedy, never the marker 'reposition or exclude'."""
+    from cranio.eye_observations import EYE_FLAGGED_MESSAGE, EYE_LABEL
+    model, snap, settings = case
+    for key in ('labels', 'verts', 'targets', 'weights', 'sigma_n', 'sigma_t', 'constraints', 'normals'):
+        snap[key] = snap[key][:8]
+    vertex = 10
+    base, _ = finalize_snapshot(model, snap, settings)
+    eye = Observation(label=EYE_LABEL['L'], vertex=vertex, target=tuple(base[vertex] + [40., 0., 0.]),
+                      sigma_n=.1, sigma_t=.1)
+    with pytest.raises(ValueError) as error:
+        finalize_snapshot(model, dict(snap, feature_observations=[eye]), settings)
+    message = str(error.value)
+    assert f"{EYE_LABEL['L']}: {EYE_FLAGGED_MESSAGE}" in message
+    assert not any(EYE_LABEL['L'] in part and 'reposition' in part for part in message.split('. '))

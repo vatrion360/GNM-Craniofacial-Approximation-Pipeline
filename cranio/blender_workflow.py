@@ -416,8 +416,9 @@ def toggle_review(scene, action):
             raise ValueError('Enter a reason and run diagnostics')
         report = json.loads(w.diagnostic)
         if any(finding.get('blocking') for finding in report['findings']):
-            raise ValueError('Resolve the blocking findings in step 6: protected target conflicts, or markers '
-                             'over their z limit (reposition or exclude with a reason)')
+            raise ValueError('Resolve the blocking findings in step 6: protected target conflicts, markers '
+                             'over their z limit (reposition or exclude with a reason), or eye observations '
+                             'over their fit limit (check the orbital points and eye sigmas, or turn the eyes off)')
         w.accepted_report = workflow.digest(report)
     elif action == 'REVIEWER':
         state = snapshot(scene, verify_placements=True)
@@ -821,7 +822,18 @@ def exterior_clearance(scene, skin):
                 interpretation='Vertex counts describe the distance queries. Anatomical coverage and solid containment are unverified.'), hashes
 
 
+def record_eye_age(scene):
+    """With the eyes in the fit, read the age file now, as tissue Apply and the marker export do.
+
+    Diagnostics is an explicit action, so the guided state it digests carries the declared age
+    and the first export is not refused only because the age was never Applied.
+    """
+    if addon._core_module('blender_craniometry').eyes_in_fit(scene):
+        addon._core_module('blender_tissue').scene_age_metadata(scene)
+
+
 def diagnose(scene):
+    record_eye_age(scene)
     state = snapshot(scene, verify_placements=True)
     workflow.require_ready(state, through=6)
     model = loaded_model(scene)

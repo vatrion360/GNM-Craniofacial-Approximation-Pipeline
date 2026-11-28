@@ -2,6 +2,7 @@
 import numpy as np
 
 from .acceptance import evaluate
+from .eye_observations import EYE_FLAGGED_MESSAGE, EYE_LABELS
 from .marker_audit import require_unique_landmarks
 from .preview import fit_preview, observations_from_snapshot
 from .quality import geometry_quality
@@ -34,10 +35,16 @@ def finalize_snapshot(model, snap, settings, *, prior=None):
         raise ValueError(f'Finalization needs at least {MINIMUM_MARKERS} included markers with sigma; '
                          f'{len(observations)} remain after skipping {len(skipped)}')
     solution, _ = fit_preview(model, snap, settings, prior)
-    blocked = list(solution.flagged)
+    blocked = [label for label in solution.flagged if label not in EYE_LABELS]
+    eyes = [label for label in solution.flagged if label in EYE_LABELS]
+    problems = []
     if blocked:
-        raise ValueError('Markers exceed their fit limit: ' + ', '.join(blocked)
-                         + '; reposition or exclude with a reason')
+        problems.append('Markers exceed their fit limit: ' + ', '.join(blocked)
+                        + '; reposition or exclude with a reason')
+    if eyes:
+        problems.append(', '.join(eyes) + ': ' + EYE_FLAGGED_MESSAGE)
+    if problems:
+        raise ValueError('. '.join(problems))
     acceptance = evaluate(model, solution, observations + list(snap.get('feature_observations', ())))
     world = solution.vertices
     stored = np.ascontiguousarray(world, dtype=np.float32)

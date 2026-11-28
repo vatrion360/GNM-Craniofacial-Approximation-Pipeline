@@ -2303,8 +2303,13 @@ def _grouped(rows):
 def _fit_notes(res):
     """Flagged and skipped markers and skipped chords of a live result, one panel text."""
     notes = []
-    if res.get('flagged'):
-        notes.append('Flagged (C1), reposition or exclude with a reason: ' + ', '.join(res['flagged']))
+    eyes = _core_module('eye_observations')
+    flagged = [label for label in res.get('flagged') or () if label not in eyes.EYE_LABELS]
+    if flagged:
+        notes.append('Flagged (C1), reposition or exclude with a reason: ' + ', '.join(flagged))
+    flagged_eyes = [label for label in res.get('flagged') or () if label in eyes.EYE_LABELS]
+    if flagged_eyes:
+        notes.append(', '.join(flagged_eyes) + ': ' + eyes.EYE_FLAGGED_MESSAGE)
     if res.get('skipped'):
         notes.append(f"Skipped {len(res['skipped'])}: " + _grouped(res['skipped']))
     if res.get('chords_skipped'):

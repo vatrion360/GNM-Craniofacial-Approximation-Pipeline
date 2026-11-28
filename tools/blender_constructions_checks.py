@@ -136,7 +136,7 @@ def check_snapshot_eye_observations(addon, directory):
         assert snap['feature_observations'] == []
         assert [row['reason'] for row in snap['feature_rows']] == ['age not declared'] * 2
         assert tissue.scene_age_metadata(scene)['age_at_death_estimate'] == age
-        assert tissue.declared_age_range(scene) == AGE
+        assert tissue.declared_age_range(scene) == AGE and tissue.declared_age_reviewed(scene) is True
 
         scene.gnm_craniometry.export_path = str(Path(directory) / 'eye-craniometry.json')
         assert bpy.ops.gnm.craniometry(action='EXPORT') == {'FINISHED'}
@@ -186,6 +186,10 @@ def check_snapshot_eye_observations(addon, directory):
         refused = [dict(rows[0]), dict(rows[1], status='not_in_fit', reason='sigma not entered')]
         assert cm.eye_status(refused, fitted).splitlines() == [
             'Left eye: in the fit, residual 1.25 mm, z 0.50', 'Right eye: not in the fit (sigma not entered)']
+        # A C1-flagged eye gets its own remedy in the live notes, not the marker one.
+        notes = addon._fit_notes(dict(flagged=['Nasion', eyes.EYE_LABEL['L']]))
+        assert notes == ('Flagged (C1), reposition or exclude with a reason: Nasion | '
+                         f"{eyes.EYE_LABEL['L']}: {eyes.EYE_FLAGGED_MESSAGE}"), notes
         print('BLENDER_EYE_SNAPSHOT_PASS: sk/dlom references, feature_rules, age read on Apply/export only, '
               'live eye observations = exported document, stale source refused, eye panel')
     finally:
@@ -330,6 +334,23 @@ def check_guided_eyes(addon, directory):
         assert [row['status'] for row in report['eyes']] == ['in_fit', 'in_fit']
         # Diagnostics and export force the placement hashes: the same state.
         assert adapter.snapshot(scene, verify_placements=True)['skull'] == state['skull']
+        # Diagnostics reads the age file itself before it builds the state (never Applied here).
+        tissue = addon._core_module('blender_tissue')
+        scene.pop(tissue.AGE_RECORD)
+        assert tissue.declared_age_range(scene) is None
+        seen, original_snapshot = [], adapter.snapshot
+
+        def stop(*args, **kwargs):
+            seen.append((tissue.declared_age_range(scene), tissue.declared_age_reviewed(scene)))
+            raise ValueError('stop: the age check needs only the state build')
+        adapter.snapshot = stop
+        try:
+            adapter.diagnose(scene)
+        except ValueError as exc:
+            assert str(exc).startswith('stop:'), exc
+        finally:
+            adapter.snapshot = original_snapshot
+        assert seen == [(AGE, True)], seen
 
         # Without the eyes the guided state and fit are as before: no document, no eye observation.
         settings.in_fit = False
@@ -338,7 +359,7 @@ def check_guided_eyes(addon, directory):
         _, _, report = guided.deform_case(model, state)
         assert not eyes.EYE_LABELS & set(report['markers']) and 'eyes' not in report
         print('BLENDER_GUIDED_EYES_PASS: guided state carries the eye document and age; eyes in its solver '
-              'markers, equal to the live observations; none without the eyes')
+              'markers, equal to the live observations; diagnostics reads the age first; none without the eyes')
     finally:
         bpy.context.window.scene = previous
         for obj in list(scene.objects):
