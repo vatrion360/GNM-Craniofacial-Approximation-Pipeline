@@ -156,3 +156,24 @@ def test_guyomarch_age_notes_never_refuse():
     # Without the reviewed flag (a caller that does not know it) only the bounds are judged.
     assert age_notes((30, 95), None) == ()
     assert engine.predict('eyes_guyomarch_2012', _eye_inputs(age=(30, 50))).applicable is True
+
+
+NOSE_FUNCTIONS = {'nose_gerasimov_ullrich_stephan_2011': 'predict_gerasimov',
+                  'nose_rynn_2010': 'predict_rynn_2010',
+                  'nose_tedeschi_oliveira_2016': 'predict_tedeschi_oliveira_2016'}
+
+
+@pytest.mark.parametrize('rule_id', sorted(NOSE_FUNCTIONS))
+def test_nose_rule_refused_for_fit_even_when_verified_and_tested(rule_id):
+    """FIT_FORBIDDEN is code-owned: no registry review can put a nose rule in the fit."""
+    def certify(document):
+        review = dict(reviewer='Synthetic reviewer', evidence='Synthetic evidence', scope='Synthetic scope')
+        for row in document['rules']:
+            if row['id'] == rule_id:
+                row['reference']['citation'] = 'Synthetic full citation for a gate test'
+                row['implementation_id'] = f'cranio.rules.nose.{NOSE_FUNCTIONS[rule_id]}'
+                row['verification']['source'] = dict(review, status='verified')
+                row['verification']['implementation'] = dict(review, status='tested')
+    with pytest.raises(NotAuthorized) as error:
+        engine.predict(rule_id, {'points': RYNN}, registry=altered_registry(certify), use='fit')
+    assert list(error.value.reasons) == ['nose rules are diagnostic only']
