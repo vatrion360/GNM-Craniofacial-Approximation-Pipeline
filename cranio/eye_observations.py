@@ -33,11 +33,15 @@ def _tuple(vector):
 
 
 def eye_observations(document, age_range_years, *, vertex_count, registry=None):
-    """Return (observations, report rows) for the left and right eyeball, in that order."""
-    if vertex_count != GNM_V3_VERTEX_COUNT:
-        raise ValueError("Guyomarc'h cornea vertices belong to the official GNM v3 topology")
+    """Return (observations, report rows) for the left and right eyeball, in that order.
+
+    The topology is checked only when the eyes are enabled for the fit, so a disabled rule
+    never makes a run on a synthetic or custom model fail.
+    """
     block = ((document or {}).get('feature_rules') or {}).get(RULE_ID)
     enabled = bool(block) and block.get('in_fit') is True
+    if enabled and vertex_count != GNM_V3_VERTEX_COUNT:
+        raise ValueError("Guyomarc'h cornea vertices belong to the official GNM v3 topology")
     sigma_keys = FEATURE_RULES[RULE_ID][1:]
     sigmas = [block.get(k) if enabled else None for k in sigma_keys]
     accepted, refused = {}, {}

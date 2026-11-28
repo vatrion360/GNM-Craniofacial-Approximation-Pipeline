@@ -3,7 +3,7 @@ import socket
 import numpy as np
 import pytest
 from cranio.config import PipelineConfig
-from cranio.pipeline import run_pipeline, _nasal_diagnostic_report
+from cranio.pipeline import run_pipeline, _nose_constructions, _source_labels
 from cranio.validation import sha256_file
 
 
@@ -71,8 +71,13 @@ def test_model_mismatch_fails_before_export(tmp_path, model_file, marker_file):
     assert not (tmp_path / 'bad.obj').exists()
 
 
-def test_nasal_diagnostic_does_not_fabricate_bone_points():
-    assert _nasal_diagnostic_report({}, None, None) == (None, None)
+def test_nose_constructions_do_not_fabricate_bone_points():
+    rows = _nose_constructions({}, {}, None, np.eye(3), np.zeros(3), np.zeros(3), _source_labels())
+    assert [row['method'] for row in rows] == ['nose_gerasimov_ullrich_stephan_2011', 'nose_rynn_2010',
+                                               'nose_tedeschi_oliveira_2016']
+    for row in rows:
+        assert row['predicted_mm'] is None and row['deviation_mm'] is None and row['primitives'] == []
+        assert row['missing'] and 'no explicit bone positions in the marker CSV' in row['notes']
 
 
 @pytest.mark.parametrize('source', ['   ', '\t', ' UnSpEcIfIeD ', ' LEGACY-UNVALIDATED '])

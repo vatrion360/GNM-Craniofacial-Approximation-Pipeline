@@ -37,8 +37,56 @@ def _sigma_text(provenance):
     return text
 
 
+def _point(values):
+    return '(' + ', '.join(f'{v:.1f}' for v in values) + ')'
+
+
+def _feature_lines(feature_report):
+    """One section per nose construction and one for the Guyomarc'h eyes, each with its source label."""
+    from .eye_observations import CORNEA_VERTEX
+    from .rules.eyes import PUBLISHED_SEE_NOTE
+    lines = ['', 'Nose constructions (diagnostic only; they never enter the fit), world mm:']
+    for row in feature_report['nose']:
+        notes = [note for note in row['notes'] if note != 'source not verified']
+        lines.append(f"  {row['method']} [{row['source']}]")
+        if row['predicted_mm'] is None:
+            lines.append('    unavailable - ' + ('; '.join(notes) or 'no prediction'))
+            continue
+        lines.append(f"    predicted pronasale = {_point(row['predicted_mm'])}")
+        deviation = row['deviation_mm']
+        if deviation is not None:
+            parts = ', '.join(f'{name} {value:+.1f}' for name, value in deviation['axes'].items())
+            lines.append(f"    fitted pronasale (vertex 12296) minus prediction: {deviation['norm']:.1f} mm ({parts})")
+        if row['measures']:
+            lines.append('    measures: ' + ', '.join(f'{name} = {value:.1f}'
+                                                       for name, value in row['measures'].items()))
+        lines.extend(f'    note: {note}' for note in notes)
+    eyes = feature_report['eyes']
+    lines.extend(['', f"Eyes: Guyomarc'h 2012 oculus anterius on the corneal apex [{eyes[0]['source']}], world mm:"])
+    notes = []
+    for row in eyes:
+        head = f"  {row['label']} (vertex {CORNEA_VERTEX[row['side']]}): "
+        if row['status'] == 'in_fit':
+            residual = row['residual_axes_mm']
+            lines.append(head + f"in fit; target {_point(row['predicted_mm'])}, z = {row['z']:.2f}")
+            lines.append('    fitted minus target: ' + ', '.join(f'{name} {residual[name]:+.2f}' for name in (
+                'superoinferior', 'mediolateral', 'anteroposterior')) + ' mm')
+        else:
+            lines.append(head + f"not in fit: {row['reason']}")
+        side = [f'{name} = {value:.1f} mm' for name, value in row['measures'].items()
+                if name.endswith('_' + row['side'])]
+        if side:
+            lines.append('    ' + ', '.join(side))
+        for note in row['notes']:
+            if note not in notes:
+                notes.append(note)
+    lines.extend(f'  note: {note}' for note in notes)
+    lines.append(f'  {PUBLISHED_SEE_NOTE}; the fit uses only the sigmas entered in the craniometry document')
+    return lines
+
+
 def write_stats(path, cfg, targets, skipped, observations, solution, coefficients, acceptance, res_final,
-                warnings_list, extra, *, active_count, consistency=None, excluded=None, nasal_report=None,
+                warnings_list, extra, *, active_count, consistency=None, excluded=None, feature_report=None,
                 craniometry_report=None, profile_report=None, sigma_provenance=None):
     """Raport complet de reconstructie (reproductibilitate / publicatie).
 
@@ -99,9 +147,8 @@ def write_stats(path, cfg, targets, skipped, observations, solution, coefficient
         for row in profile_report['points']:
             lines.append(f"  {row['label']} [v{row['vertex']}]: before {row['before_mm']:.6f}, "
                          f"candidate {row['candidate_mm']:.6f}, final {row['final_mm']:.6f} mm; SD {row['sd_mm']:.6f} mm")
-    if nasal_report:
-        lines.append("")
-        lines.extend(nasal_report)
+    if feature_report is not None:
+        lines.extend(_feature_lines(feature_report))
     if craniometry_report is not None:
         lines.extend(['', 'Cranial measurements (bone chords, world mm):'])
         for row in craniometry_report['bone_measurements']:
@@ -141,7 +188,8 @@ def write_stats(path, cfg, targets, skipped, observations, solution, coefficient
 
 
 def write_run_json(cfg, metadata, model_hash, targets, skipped, excluded, observations, solution, coefficients,
-                   acceptance, final, displacement, warnings_list, sigma_provenance, chords_skipped):
+                   acceptance, final, displacement, warnings_list, sigma_provenance, chords_skipped, *,
+                   feature_constructions=None):
     """Machine-readable audit trail. Written last; its presence marks completion."""
     import json
     import platform
@@ -204,6 +252,8 @@ def write_run_json(cfg, metadata, model_hash, targets, skipped, excluded, observ
         "chords_skipped": [list(row) for row in chords_skipped],
         "geometry_quality": metadata.get("geometry_quality"),
         "craniometry": metadata.get("craniometry_result"),
+        # {'eyes': Guyomarc'h rows (in the fit when enabled), 'nose': diagnostic rows (never in the fit)}.
+        "feature_constructions": feature_constructions,
         "landmarks": [{"label": t.label, "vertex": t.vertex, "target_mm": t.xyz.tolist(),
                        "weight": sigmas[t.label].weight, "sigma_n_mm": sigmas[t.label].sigma_n,
                        "sigma_t_mm": sigmas[t.label].sigma_t, "constraint": markers[t.label].constraint,

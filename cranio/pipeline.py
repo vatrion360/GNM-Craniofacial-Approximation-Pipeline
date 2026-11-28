@@ -25,6 +25,8 @@ from .acceptance import evaluate
 from .backend import GNMBackend
 from .checks import check_landmark_consistency, check_side_swap
 from .config import PipelineConfig
+from .eye_observations import (CORNEA_VERTEX, EYE_LABELS, GNM_V3_VERTEX_COUNT, RULE_ID as EYE_RULE_ID,
+                               eye_observations)
 from .export import export_heatmap_ply, export_obj
 from .geometry import gerasimov_pronasale, load_skull_samples
 from .io_csv import read_marker_csv
@@ -34,7 +36,7 @@ from .report import write_stats
 from .report import write_run_json
 from .solver import build_prior, posed_mean, solve
 from .validation import has_documented_tissue_source, sha256_file, validate_points
-from . import craniometry
+from . import age_context, craniometry
 
 # Options removed in 5.3.0a1 (unified solver). gnm_reconstruct.py refuses each one.
 _PRIOR = 'the identity prior now has one fixed multiplier; use --prior-strength (default 1)'
@@ -73,55 +75,86 @@ _MINIMUM_MARKERS = 4
 _SKULL_SAMPLES = 200000  # skull surface samples for the distance check and skin-bone QC
 _PROFILE_CLIP_SIGMA = 3.0  # profile refinement safeguard; the solver itself has no clip
 
-# Landmark-urile necesare diagnosticului de proiectie nazala (V13.6).
-_GERASIMOV_LABELS = ("Nasion", "Rhinion", "Acanthion",
-                     "PiriformAperture_Right", "PiriformAperture_Left")
 _PRONASALE_VID = 12296  # iBUG 30 = varful nasului (nu e in LABEL_TO_VERTEX)
 # Interval plauzibil pentru distanta estimare->Rhinion (sanity check).
 _GERASIMOV_DIST_RANGE_MM = (10.0, 60.0)
+_GERASIMOV = 'nose_gerasimov_ullrich_stephan_2011'
+_NOT_VERIFIED = 'source not verified'
 
 
-def _nasal_diagnostic_report(bone_positions, skull_points, v_final):
-    """Blocul de diagnostic Gerasimov/Ullrich-Stephan (V13.6) pentru raport.
+def _source_labels():
+    """Registry rule id -> 'source verified' or 'source not verified', for the report."""
+    from .rules import load_registry
+    return {row['id']: 'source verified' if row['verification']['source']['status'] == 'verified'
+            else _NOT_VERIFIED for row in load_registry().document['rules']}
 
-    Pur informativ - calculat din POZITIILE markerilor (pe craniu), NU din
-    fit; nu influenteaza nimic in fit. Returneaza (linii, rezultat):
-    linii = None daca niciunul din cele 5 landmarkuri nu e plasat; rezultat
-    = dict-ul gerasimov_pronasale (sau None daca indisponibil).
+
+def _upper_tangent_note(points_aligned, skull_aligned):
+    """Where the Gerasimov upper tangent came from; a Nasion->Rhinion fallback is exploratory only."""
+    p = points_aligned
+    upper = gerasimov_pronasale(p['Nasion'], p['Rhinion'], p['Acanthion'], p['PiriformAperture_Right'],
+                                p['PiriformAperture_Left'], profile_pts=skull_aligned)['upper']
+    if not upper['fallback']:
+        return f"upper tangent: {upper['n_points']} profile points"
+    if upper['n_points'] > 0:
+        return (f"upper tangent: isotropic profile (anisotropy {upper['anisotropy']:.1f} < 2.0)"
+                " - Nasion->Rhinion direction")
+    return 'upper tangent: no skull samples - Nasion->Rhinion direction'
+
+
+def _nose_constructions(bone_world, bone_aligned, skull_aligned, rotation, translation, pronasale, sources):
+    """Report rows for the three nose constructions, Gerasimov first; diagnostic only, never in the fit.
+
+    Rynn 2010 and Tedeschi-Oliveira 2016 use the bone marker positions in world mm; Gerasimov keeps
+    today's inputs in the fitted pose frame. `pronasale` is vertex 12296 of the final face in world mm
+    (None outside the official topology); `deviation_mm` is it minus the prediction, decomposed on the
+    construction's own axes. A failed construction is reported, never raised.
     """
-    pos = {label: np.asarray(point, dtype=np.float64) for label, point in bone_positions.items()}
-    if not any(lbl in pos for lbl in _GERASIMOV_LABELS):
-        return None, None
-    head = ("Gerasimov nasal projection (Ullrich-Stephan interpretation) - "
-            "informational diagnostic, does not affect the fit:")
-    missing = [lbl for lbl in _GERASIMOV_LABELS if lbl not in pos]
-    if missing:
-        return [head, f"  unavailable - missing: {', '.join(missing)}"], None
-    res = gerasimov_pronasale(pos["Nasion"], pos["Rhinion"], pos["Acanthion"],
-                              pos["PiriformAperture_Right"], pos["PiriformAperture_Left"],
-                              profile_pts=skull_points)
-    if not res["ok"]:
-        return [head, f"  unavailable - {res['reason']}"], None
-    up = res["upper"]
-    if not up["fallback"]:
-        src = f"{up['n_points']} profile points"
-    elif up["n_points"] > 0:
-        src = (f"isotropic profile (anisotropy {up['anisotropy']:.1f} < 2.0)"
-               f" - Nasion->Rhinion direction")
-    else:
-        src = "no skull samples - Nasion->Rhinion direction"
-    p = res["pronasale_xyz"]
-    lines = [head,
-             f"  tangent angle = {res['angle_deg']:.1f} deg, "
-             f"upper tangent: {src}",
-             f"  estimated pronasale (pose-aligned frame) = ({p[0]:.1f}, {p[1]:.1f}, {p[2]:.1f}) mm,"
-             f" distance to Rhinion = {res['dist_rhinion_mm']:.1f} mm"]
-    if v_final is not None:
-        d = p - v_final[_PRONASALE_VID]
-        lines.append(
-            f"  deviation vs final fitted pronasale (vertex 12296): "
-            f"{np.linalg.norm(d):.1f} mm (dy={d[1]:+.1f}, dz={d[2]:+.1f})")
-    return lines, res
+    from .constructions import nose
+    from .rules import engine
+    gerasimov_inputs = dict(points_aligned=bone_aligned, skull_points_aligned=skull_aligned,
+                            rotation=rotation, translation=translation)
+    methods = ((_GERASIMOV, gerasimov_inputs, lambda: nose.gerasimov(**gerasimov_inputs)),
+               ('nose_rynn_2010', {'points': bone_world}, lambda: nose.rynn_2010(bone_world)),
+               ('nose_tedeschi_oliveira_2016', {'points': bone_world},
+                lambda: nose.tedeschi_oliveira_2016(bone_world)))
+    rows = []
+    for rule_id, inputs, build in methods:
+        row = dict(method=rule_id, source=sources[rule_id], predicted_mm=None, deviation_mm=None,
+                   axes={}, measures={}, primitives=[], missing=[], notes=[])
+        rows.append(row)
+        try:
+            result = engine.predict(rule_id, inputs, use='diagnostic')
+            construction = build().as_dict()
+        except ValueError as exc:
+            row['notes'] = [f'construction failed: {exc}']
+            if row['source'] == _NOT_VERIFIED:
+                row['notes'].append(_NOT_VERIFIED)
+            continue
+        row.update({key: construction[key] for key in ('axes', 'measures', 'primitives', 'missing')})
+        row['notes'] = list(result.notes)
+        if not bone_world:
+            row['notes'].append('no explicit bone positions in the marker CSV')
+        if result.prediction is None:
+            continue
+        if rule_id == _GERASIMOV:
+            row['notes'].append(_upper_tangent_note(bone_aligned, skull_aligned))
+        tip = np.asarray(result.prediction.value, dtype=np.float64)
+        row['predicted_mm'] = tip.tolist()
+        if pronasale is None:
+            row['notes'].append('deviation not assessed: vertex 12296 is the pronasale only in the '
+                                'official GNM v3 topology')
+            continue
+        deviation = np.asarray(pronasale, dtype=np.float64) - tip
+        row['deviation_mm'] = dict(norm=float(np.linalg.norm(deviation)), world=deviation.tolist(),
+                                   axes={name: float(deviation @ np.asarray(axis, dtype=np.float64))
+                                         for name, axis in construction['axes'].items()})
+    return rows
+
+
+def _marker_count(observations):
+    """Markers among the solver observations; eye observations never count towards the minimum."""
+    return sum(1 for obs in observations if obs.label not in EYE_LABELS)
 
 
 def _fit_settings_warnings(settings, current):
@@ -332,12 +365,12 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
                              'only a face-origin factor is kept as the multiplier w.')
     for label, reason in skipped:
         logger.info(f"    - excluded {label}: {reason}")
-    if len(targets) < _MINIMUM_MARKERS:
+    if _marker_count(observations) < _MINIMUM_MARKERS:
         hint = (f" {len(gated)} skipped as unconfirmed legacy depths or 0.0 mm placeholders: confirm or "
                 "enter them in Blender, or pass --accept-legacy-depths." if gated else "")
         if sigma_skipped:
             hint += f" {len(sigma_skipped)} skipped without sigma or surface normal."
-        logger.error(f"[FATAL ERROR] Too few valid markers ({len(targets)}). "
+        logger.error(f"[FATAL ERROR] Too few valid markers ({_marker_count(observations)}). "
               f"At least {_MINIMUM_MARKERS} are required (>=10 recommended).{hint}")
         return 2
     if len(targets) < 10:
@@ -351,6 +384,16 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
         from .protocol import validate_protocol
         _csv_meta['protocol_review'] = validate_protocol(cfg, _csv_meta, targets, model_hash)
     model = backend.load()
+    # Guyomarc'h 2012 eyes (spec 5.4): one observation per eye, from the authoritative craniometry
+    # document only (None without one). Each row says why its eye is or is not in the fit; eye
+    # observations never count towards the marker minimum.
+    age = age_context.resolve(_csv_meta)['estimate']
+    age_range = None if age is None or age['range_years'] is None else tuple(age['range_years'])
+    eye_obs, eye_rows = eye_observations(document, age_range, vertex_count=model.vertex_count)
+    sources = _source_labels()
+    for row in eye_rows:
+        row.update(source=sources[EYE_RULE_ID], fitted_mm=None, z=None, residual_axes_mm=None)
+    observations = observations + eye_obs
     profile_prepared = None
     profile_report = None
     if cfg.profile_constraint:
@@ -425,24 +468,42 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
                 f"not in the same space/units as the CSV!")
 
     # --- Etapa 1: fit statistic (solverul unificat) ------------------------
-    logger.info(f"[1] Statistical fit: unified solver, {len(observations)} markers, {len(chords)} chords, "
-                f"prior multiplier {prior.strength:g}")
+    logger.info(f"[1] Statistical fit: unified solver, {_marker_count(observations)} markers, "
+                f"{len(eye_obs)} eye observations, {len(chords)} chords, prior multiplier {prior.strength:g}")
     solution = solve(model, observations, chords, prior)
     # --exclude-outliers (spec 5.4): drop the flagged marker with the largest z, refit, repeat.
     excluded = []
+    eye_row = {row['label']: row for row in eye_rows}
     while cfg.exclude_outliers and solution.flagged:
         worst = max((m for m in solution.markers if m.flagged), key=lambda m: m.z)
+        observations = [obs for obs in observations if obs.label != worst.label]
+        if worst.label in EYE_LABELS:
+            # An eye observation leaves the fit alone: the markers and chords stay as they are.
+            eye_row[worst.label].update(status='excluded', z=worst.z,
+                                        reason=f'excluded by --exclude-outliers (z = {worst.z:.2f})')
+            logger.info(f"    [!] Excluded the eye observation {worst.label} (z = {worst.z:.2f} > "
+                        f"{worst.limit:g}); refitting")
+            solution = solve(model, observations, chords, prior)
+            continue
         excluded.append(dict(label=worst.label, z=worst.z, limit=worst.limit, constraint=worst.constraint,
                              residual_mm=worst.residual_mm))
-        observations = [obs for obs in observations if obs.label != worst.label]
         targets = [t for t in targets if t.label != worst.label]
         logger.info(f"    [!] Excluded {worst.label} (z = {worst.z:.2f} > {worst.limit:g}); refitting")
-        if len(observations) < _MINIMUM_MARKERS:
-            logger.error(f"[FATAL ERROR] After outlier exclusion only {len(observations)} markers remain "
-                         f"(minimum {_MINIMUM_MARKERS}).")
+        if _marker_count(observations) < _MINIMUM_MARKERS:
+            logger.error(f"[FATAL ERROR] After outlier exclusion only {_marker_count(observations)} markers "
+                         f"remain (minimum {_MINIMUM_MARKERS}).")
             return 2
         chords, chords_skipped = chords_for(targets)
         solution = solve(model, observations, chords, prior)
+    fitted_markers = {m.label: m for m in solution.markers}
+    for row in eye_rows:
+        if row['status'] != 'in_fit':
+            continue
+        fitted_mm = np.asarray(solution.vertices[CORNEA_VERTEX[row['side']]], dtype=np.float64)
+        residual = fitted_mm - np.asarray(row['predicted_mm'], dtype=np.float64)
+        row.update(fitted_mm=fitted_mm.tolist(), z=fitted_markers[row['label']].z, residual_axes_mm={
+            name: float(residual @ np.asarray(row['axes'][axis], dtype=np.float64)) for name, axis in (
+                ('superoinferior', 'superior'), ('mediolateral', 'lateral'), ('anteroposterior', 'anterior'))})
     if excluded:
         warnings_list.append('Automatically excluded markers (--exclude-outliers), in order: ' + ', '.join(
             f"{row['label']} (z = {row['z']:.2f} > {row['limit']:g})" for row in excluded)
@@ -521,20 +582,18 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     logger.info(f"    Export heatmap PLY (displacement from the posed mean): {cfg.output_error_mesh}")
     export_heatmap_ply(cfg.output_error_mesh, v_final, triangles, displacement)
 
-    # --- Diagnostic proiectie nazala V13.6 (informativ, post-fit) ----------
-    # This construction requires BONE markers and sagittal axes. Never feed
-    # skin targets or arbitrary world axes to it. Keep lengths in world mm.
-    bone_aligned = {label: (np.asarray(xyz) - trans) @ rot
-                    for label, xyz in _csv_meta.get("bone_positions_mm", {}).items()
-                    if label in labels}
-    final_aligned = (v_final - trans) @ rot
-    nasal_report, gerasimov_res = _nasal_diagnostic_report(
-        bone_aligned, None if sk_points is None else (sk_points - trans) @ rot,
-        final_aligned)
-    if not bone_aligned:
-        nasal_report = ["Nasal diagnostic unavailable: no explicit bone positions in the marker CSV."]
-    if gerasimov_res is not None:
-        d_ger = gerasimov_res["dist_rhinion_mm"]
+    # --- Nose constructions (diagnostic, post-fit) ------------------------
+    # BONE marker positions only, never skin targets; lengths stay in world mm. Gerasimov alone is
+    # computed in the fitted pose frame, as before (spec 5.2).
+    bone_world = {label: np.asarray(xyz, dtype=np.float64)
+                  for label, xyz in _csv_meta.get("bone_positions_mm", {}).items() if label in labels}
+    bone_aligned = {label: (xyz - trans) @ rot for label, xyz in bone_world.items()}
+    nose_rows = _nose_constructions(
+        bone_world, bone_aligned, None if sk_points is None else (sk_points - trans) @ rot, rot, trans,
+        v_final[_PRONASALE_VID] if model.vertex_count == GNM_V3_VERTEX_COUNT else None, sources)
+    gerasimov = nose_rows[0]
+    if 'dist_rhinion_mm' in gerasimov['measures']:
+        d_ger = gerasimov['measures']['dist_rhinion_mm']
         lo, hi = _GERASIMOV_DIST_RANGE_MM
         if not (lo <= d_ger <= hi):
             warnings_list.append(
@@ -542,9 +601,10 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
                 f"(distance to Rhinion {d_ger:.1f} mm, outside "
                 f"[{lo:g}..{hi:g}]) - check the placement of the nasal "
                 f"landmarks (Acanthion/PiriformAperture/Nasion/Rhinion).")
-        logger.info(f"[2] Gerasimov diagnostic: estimate->Rhinion dist "
-              f"{d_ger:.1f} mm, deviation vs final fit "
-              f"{np.linalg.norm(gerasimov_res['pronasale_xyz'] - final_aligned[_PRONASALE_VID]):.1f} mm")
+        deviation = gerasimov['deviation_mm']
+        logger.info(f"[2] Gerasimov diagnostic: estimate->Rhinion dist {d_ger:.1f} mm"
+                    + ('' if deviation is None else f", deviation vs final fit {deviation['norm']:.1f} mm"))
+    feature_constructions = dict(eyes=eye_rows, nose=nose_rows)
 
     extra = None
     extra_parts = []
@@ -567,12 +627,13 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
         extra = "\n".join(extra_parts)
     write_stats(cfg.output_stats, cfg, targets, skipped, observations, solution, coefficients, acceptance,
                 res_final, warnings_list, extra, active_count=len(prior.active) if prior.active is not None
-                else model.identity_dim, consistency=cons_rows, excluded=excluded, nasal_report=nasal_report,
-                craniometry_report=measurement_report, profile_report=profile_report,
-                sigma_provenance=sigma_provenance)
+                else model.identity_dim, consistency=cons_rows, excluded=excluded,
+                feature_report=feature_constructions, craniometry_report=measurement_report,
+                profile_report=profile_report, sigma_provenance=sigma_provenance)
     logger.info(f"    Statistics: {cfg.output_stats}")
     write_run_json(cfg, _csv_meta, model_hash, targets, skipped, excluded, observations, solution, coefficients,
-                   acceptance, res_final, displacement, warnings_list, sigma_provenance, chords_skipped)
+                   acceptance, res_final, displacement, warnings_list, sigma_provenance, chords_skipped,
+                   feature_constructions=feature_constructions)
     logger.info(f"    Reproducibility report: {cfg.output_json}")
     logger.info("Done.")
     return 3 if (cfg.require_qc or cfg.protocol) and quality['status'] != 'passed_full_checks' else 0

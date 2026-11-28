@@ -111,6 +111,18 @@ def test_unauthorized_registry():
 def test_wrong_topology_raises():
     with pytest.raises(ValueError, match="official GNM v3 topology"):
         eye_observations(_doc(), AGE, vertex_count=1000)
+    with pytest.raises(ValueError, match="official GNM v3 topology"):
+        eye_observations(_doc(sigma_frontal=None), AGE, vertex_count=1000)
+
+
+def test_disabled_eyes_skip_topology_check():
+    """A disabled eye rule must not make runs on synthetic or custom models fail."""
+    no_rules = _doc()
+    del no_rules['feature_rules']
+    for doc in (_doc(in_fit=False), no_rules, None):
+        obs, rows = eye_observations(doc, AGE, vertex_count=1000)
+        assert obs == []
+        assert [r['reason'] for r in rows] == ['eyes not enabled for the fit'] * 2
 
 
 def test_construction_error_reported_not_raised():
