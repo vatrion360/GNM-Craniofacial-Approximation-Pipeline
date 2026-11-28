@@ -330,10 +330,14 @@ def _live_model(scene):
 def live_document(scene):
     """The case document of a live snapshot, with the scene's current bone-source manifest.
 
-    Uses the provenance of the loaded in-memory model, not a repeated 53 MB disk read.
-    Standalone snapshots/exports still hash the current file.
+    Uses the provenance of the loaded in-memory model, not a repeated 53 MB disk read, and the
+    add-on's cached source digests, which every geometry or transform update of a source drops,
+    so an unchanged skull is not re-hashed on each refit. Standalone snapshots/exports still hash
+    the current file and every source.
     """
-    return document(scene, model_hash=_api._LIVE.model_hash if _live_model(scene) is not None else None)
+    manifest = _api._source_manifest(scene, bpy.context.evaluated_depsgraph_get(), cached=True)
+    return document(scene, manifest=manifest,
+                    model_hash=_api._LIVE.model_hash if _live_model(scene) is not None else None)
 
 
 def snapshot_chords(scene, labels, vertices, targets, doc=None):

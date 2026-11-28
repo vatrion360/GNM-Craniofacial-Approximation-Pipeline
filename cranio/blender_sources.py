@@ -10,11 +10,24 @@ def generated_surface(obj):
             or obj.name.startswith(('GNM_HEAD', 'GNM_Offline_', 'GNM_BAT_', 'GNM_LM_', 'GNM_CONSTR_')))
 
 
+def require_source(obj):
+    """The checks source_geometry makes before it reads the geometry; a cached digest repeats them."""
+    if obj.type != 'MESH' or generated_surface(obj) or obj.mode != 'OBJECT':
+        raise ValueError('Use preserved bone meshes in Object Mode')
+    _check_origin(obj)
+
+
 def source_geometry(obj, depsgraph, flip_normals=False):
     """Return evaluated world-mm triangles, including modifiers and determinant parity."""
     if obj.type != 'MESH' or generated_surface(obj) or obj.mode != 'OBJECT':
         raise ValueError('Use preserved bone meshes in Object Mode')
     return evaluated_geometry(obj, depsgraph, flip_normals)[:4]
+
+
+def _check_origin(obj):
+    if obj.data.get('gnm_origin_kind') is not None or obj.data.attributes.get('gnm_bone_origin') is not None:
+        from .blender_surface_origin import check
+        check(obj.data,obj)
 
 
 def evaluated_geometry(obj, depsgraph, flip_normals=False, *, with_local_hash=False):
@@ -25,9 +38,7 @@ def evaluated_geometry(obj, depsgraph, flip_normals=False, *, with_local_hash=Fa
     """
     if obj.type != 'MESH' or obj.mode != 'OBJECT':
         raise ValueError('Use a mesh in Object Mode')
-    if obj.data.get('gnm_origin_kind') is not None or obj.data.attributes.get('gnm_bone_origin') is not None:
-        from .blender_surface_origin import check
-        check(obj.data,obj)
+    _check_origin(obj)
     evaluated = obj.evaluated_get(depsgraph)
     mesh = evaluated.to_mesh()
     try:

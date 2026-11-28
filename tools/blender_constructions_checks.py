@@ -157,15 +157,36 @@ def check_snapshot_eye_observations(addon, directory):
         assert addon._fingerprint(scene) != before
         points['sk_L'].bone_empty.location.z -= 1.
         bpy.context.view_layer.update()
-        # Stale bone geometry is refused against the scene's current manifest.
-        bone.location.z += .5
-        bpy.context.view_layer.update()
-        snap = addon._build_snapshot(scene)
-        assert snap['feature_observations'] == []
-        assert all('missing or stale bone source' in row['reason'] for row in snap['feature_rows'])
-        bone.location.z -= .5
-        bpy.context.view_layer.update()
-        _same_observations(addon._build_snapshot(scene)['feature_observations'], expected)
+        # The live snapshot hashes an unchanged source once (the manifest cache) and again only
+        # after a geometry or transform update of it; the manifest it uses is always the current one.
+        sources = addon._core_module('blender_sources')
+        real_geometry, hashed = sources.source_geometry, []
+
+        def counted(obj, *args, **kwargs):
+            hashed.append(obj.name)
+            return real_geometry(obj, *args, **kwargs)
+        sources.source_geometry = counted
+        try:
+            addon._build_snapshot(scene)
+            addon._build_snapshot(scene)
+            assert hashed.count(bone.name) <= 1, hashed
+            hashed.clear()
+            # Stale bone geometry is refused against the scene's current manifest.
+            bone.location.z += .5
+            bpy.context.view_layer.update()
+            snap = addon._build_snapshot(scene)
+            assert hashed == [bone.name], hashed
+            assert snap['feature_observations'] == []
+            assert all('missing or stale bone source' in row['reason'] for row in snap['feature_rows'])
+            bone.location.z -= .5
+            bpy.context.view_layer.update()
+            _same_observations(addon._build_snapshot(scene)['feature_observations'], expected)
+            assert hashed == [bone.name] * 2, hashed
+            # An explicit export always re-hashes, cache or not.
+            addon._source_manifest(scene, bpy.context.evaluated_depsgraph_get())
+            assert hashed == [bone.name] * 3, hashed
+        finally:
+            sources.source_geometry = real_geometry
 
         # The panel: toggle, both sigmas, the fixed reference text, the rule state and each eye's
         # state from the last preview result, without geometry, snapshot or file reads.
@@ -200,7 +221,8 @@ def check_snapshot_eye_observations(addon, directory):
         assert notes == ('Flagged (C1), reposition or exclude with a reason: Nasion | '
                          f"{eyes.EYE_LABEL['L']}: {eyes.EYE_FLAGGED_MESSAGE}"), notes
         print('BLENDER_EYE_SNAPSHOT_PASS: sk/dlom references, feature_rules, age read on Apply/export only, '
-              'live eye observations = exported document, stale source refused, eye panel')
+              'live eye observations = exported document, unchanged source hashed once, stale source '
+              'refused, eye panel')
     finally:
         addon._build_snapshot, addon._source_manifest = original_snapshot, original_manifest
         validation.sha256_file = original_hash

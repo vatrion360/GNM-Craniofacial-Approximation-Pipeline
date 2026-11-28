@@ -212,6 +212,7 @@ def _bind_case(scene):
 
 
 def _source_changed(self, context):
+    _MANIFEST_CACHE.clear()
     if context and context.scene and _LIVE.case_token == _case_token(context.scene):
         _LIVE.geometry_epoch += 1
         _LIVE.skull, _LIVE.last_c, _LIVE.pending, _LIVE.result = None, None, None, None
@@ -274,11 +275,67 @@ class GNM_OT_register_bone_sources(Operator):
             return {'CANCELLED'}
 
 
-def _source_manifest(scene, depsgraph):
+# Geometry digests of the live path (the preview snapshot's manifest), so an unchanged skull is
+# hashed once and not on every refit. An entry is keyed by scene, source, object, mesh and normal
+# flip; it goes when the depsgraph reports a geometry or transform update of its object or mesh
+# (the rule of blender_placement's placement hashes), on any bone-source setting change, and on
+# load, undo and redo. Explicit actions (export, finalize records, diagnostics) always re-hash.
+_MANIFEST_CACHE = {}
+
+
+@bpy.app.handlers.persistent
+def _reset_manifest_cache(*_args):
+    _MANIFEST_CACHE.clear()
+
+
+def _invalidate_manifest_cache(graph):
+    if not _MANIFEST_CACHE:
+        return
+    changed = {update.id.original.as_pointer() for update in graph.updates
+               if update.is_updated_geometry or update.is_updated_transform}
+    for key in list(_MANIFEST_CACHE):
+        if key[2] in changed or key[3] in changed:
+            del _MANIFEST_CACHE[key]
+
+
+@bpy.app.handlers.persistent
+def _manifest_cache_on_depsgraph(_scene, depsgraph):
+    """Always installed (live preview on or off), so a restarted preview never reuses a stale digest."""
+    _invalidate_manifest_cache(depsgraph)
+
+
+_MANIFEST_HANDLERS = (('depsgraph_update_post', _manifest_cache_on_depsgraph), ('load_post', _reset_manifest_cache),
+                      ('undo_post', _reset_manifest_cache), ('redo_post', _reset_manifest_cache))
+
+
+def _remove_manifest_handlers():
+    for kind, handler in _MANIFEST_HANDLERS:
+        handlers = getattr(bpy.app.handlers, kind)
+        for h in list(handlers):
+            if getattr(h, '__name__', '') == handler.__name__:
+                handlers.remove(h)
+
+
+def _source_manifest(scene, depsgraph, *, cached=False):
+    """One row per enabled registered bone source, with its evaluated geometry SHA-256.
+
+    `cached` (the live snapshot only) reuses a digest that no depsgraph update has invalidated;
+    the source checks of source_geometry still run on every call.
+    """
+    sources = _core_module('blender_sources')
     rows = []
     for row in _bone_sources(scene):
-        _, _, digest, transform = _core_module('blender_sources').source_geometry(row.source_object, depsgraph, row.flip_normals)
         obj = row.source_object
+        key = (scene.as_pointer(), row.uid, obj.as_pointer(), obj.data.as_pointer(), bool(row.flip_normals))
+        entry = _MANIFEST_CACHE.get(key) if cached else None
+        if entry is None:
+            _, _, digest, transform = sources.source_geometry(obj, depsgraph, row.flip_normals)
+            if cached:
+                _MANIFEST_CACHE[key] = (digest, transform)
+        else:
+            sources.require_source(obj)
+            digest, transform = entry
+            transform = [list(r) for r in transform]
         rows.append(dict(id=row.uid, name=obj.name, geometry_sha256=digest, evaluated_world_matrix=transform,
             anatomy=row.anatomy, use_dense=row.use_dense, normals_reviewed=row.normals_reviewed, explicit_normal_flip=row.flip_normals,
             acquisition_path=obj.get('gnm_acquisition_path', ''), acquisition_sha256=obj.get('gnm_acquisition_sha256', ''),
@@ -3696,6 +3753,10 @@ def register():
         if getattr(h, "__name__", "") == "_gnm_live_on_load_post":
             bpy.app.handlers.load_post.remove(h)
     bpy.app.handlers.load_post.append(_gnm_live_on_load_post)
+    _remove_manifest_handlers()
+    _MANIFEST_CACHE.clear()
+    for kind, handler in _MANIFEST_HANDLERS:
+        getattr(bpy.app.handlers, kind).append(handler)
     # Scenes already open when the add-on is enabled never pass through load_post.
     # At startup bpy.data is still restricted; load_post then follows for the file.
     if isinstance(bpy.data, bpy.types.BlendData):
@@ -3728,6 +3789,8 @@ def unregister():
     for h in list(bpy.app.handlers.load_post):
         if getattr(h, "__name__", "") == "_gnm_live_on_load_post":
             bpy.app.handlers.load_post.remove(h)
+    _remove_manifest_handlers()
+    _MANIFEST_CACHE.clear()
     if hasattr(bpy.types.Scene, "gnm_live"):
         del bpy.types.Scene.gnm_live
     _LIVE.__init__()
