@@ -80,6 +80,8 @@ _PRONASALE_VID = 12296  # iBUG 30 = varful nasului (nu e in LABEL_TO_VERTEX)
 _GERASIMOV_DIST_RANGE_MM = (10.0, 60.0)
 _GERASIMOV = 'nose_gerasimov_ullrich_stephan_2011'
 _NOT_VERIFIED = 'source not verified'
+EYE_REFINED_NOTE = ('fitted_mm and residual_axes_mm: the exported face after profile refinement; '
+                    'z: the solver fit before refinement')
 
 
 def _source_labels():
@@ -500,13 +502,8 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
         solution = solve(model, observations, chords, prior)
     fitted_markers = {m.label: m for m in solution.markers}
     for row in eye_rows:
-        if row['status'] != 'in_fit':
-            continue
-        fitted_mm = np.asarray(solution.vertices[CORNEA_VERTEX[row['side']]], dtype=np.float64)
-        residual = fitted_mm - np.asarray(row['predicted_mm'], dtype=np.float64)
-        row.update(fitted_mm=fitted_mm.tolist(), z=fitted_markers[row['label']].z, residual_axes_mm={
-            name: float(residual @ np.asarray(row['axes'][axis], dtype=np.float64)) for name, axis in (
-                ('superoinferior', 'superior'), ('mediolateral', 'lateral'), ('anteroposterior', 'anterior'))})
+        if row['status'] == 'in_fit':
+            row['z'] = fitted_markers[row['label']].z  # C1 z of the solver fit (spec 5.4)
     if excluded:
         warnings_list.append('Automatically excluded markers (--exclude-outliers), in order: ' + ', '.join(
             f"{row['label']} (z = {row['z']:.2f} > {row['limit']:g})" for row in excluded)
@@ -542,6 +539,18 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
         warnings_list.append('Profile refinement: ' + profile_report['status'] +
                              '; reviewed training constraints, not anatomical validation. '
                              'The solver diagnostics and acceptance criteria describe the fit before refinement.')
+    # The eye residuals are measured on the exported face (face.obj), as the nose deviations are;
+    # with profile refinement that face differs from the solver's, whose z the row keeps.
+    for row in eye_rows:
+        if row['status'] != 'in_fit':
+            continue
+        fitted_mm = np.asarray(v_final[CORNEA_VERTEX[row['side']]], dtype=np.float64)
+        residual = fitted_mm - np.asarray(row['predicted_mm'], dtype=np.float64)
+        row.update(fitted_mm=fitted_mm.tolist(), residual_axes_mm={
+            name: float(residual @ np.asarray(row['axes'][axis], dtype=np.float64)) for name, axis in (
+                ('superoinferior', 'superior'), ('mediolateral', 'lateral'), ('anteroposterior', 'anterior'))})
+        if profile_prepared is not None:
+            row['notes'].append(EYE_REFINED_NOTE)
     posed = posed_mean(model, solution)
     displacement = np.linalg.norm(v_final - posed, axis=1)
     res_final = np.linalg.norm(v_final[lm_idx] - targets_xyz, axis=1)

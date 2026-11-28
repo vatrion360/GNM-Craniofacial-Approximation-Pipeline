@@ -53,18 +53,47 @@ def _world(points):
     return np.asarray(points, dtype=float) @ R0.T + T0
 
 
-def _write_case(directory, model_path, *, in_fit, left_shift_mm=0., manifest=True, age=AGE):
+def _write_profile(path, model, mu):
+    """A reviewed synthetic profile constraint 2 mm anterior of one midline template edge.
+
+    The marker-preservation weight is zero, so an accepted refinement moves the whole face,
+    corneas included, away from the solver's vertices.
+    """
+    from cranio.backend.gnm_backend import OFFICIAL_V3_SHA256
+    from cranio.profile import empty_manifest
+    median = model.mirror_indices == np.arange(model.vertex_count)
+    tri = np.asarray(model.triangles)
+    edges = np.concatenate([tri[:, [i, j]] for i, j in ((0, 1), (1, 2), (2, 0))])
+    a, b = (int(v) for v in edges[median[edges[:, 0]] & median[edges[:, 1]]][0])
+    manifest = empty_manifest()
+    manifest.update(model_sha256=OFFICIAL_V3_SHA256, case_id='eyes-case', source='Synthetic pipeline fixture',
+                    mapping_reviewed=True, mandible_reviewed=True,
+                    plane=dict(origin_mm=_world(mu[a]).tolist(), normal_world=(R0 @ [1., 0., 0.]).tolist(),
+                               source='Synthetic wide plane band', reviewed=True),
+                    plane_tolerance_mm=1000., segments=[[a, b]], strength=30., delta_regularization=1.,
+                    marker_preservation_weight=0., marker_displacement_limit_mm=1000.)
+    manifest['samples'] = [dict(label=label, bone_xyz_mm=_world(mu[v] + [0., 0., 2.]).tolist(),
+                                normal_world=(R0 @ [0., 0., 1.]).tolist(), source_id='vault',
+                                source_geometry_sha256=SHA, status='observed', reviewed=True, depth_mm=0.,
+                                sd_mm=1., tissue_source='Synthetic zero offset', direction='bone_normal')
+                           for label, v in (('Glabella', a), ('Menton', b))]
+    path.write_text(json.dumps(manifest), encoding='utf-8')
+
+
+def _write_case(directory, model_path, *, in_fit, left_shift_mm=0., manifest=True, age=AGE, profile=False):
     """Template markers with 5 mm bone positions, a craniometry document and a declared adult age.
 
     `manifest` writes the current bone-source manifest into the CSV metadata; the document's own
-    bone_sources never decide on their own whether a bone point is current.
+    bone_sources never decide on their own whether a bone point is current. `profile` adds a
+    reviewed profile constraint (profile.json) and the case fields it requires.
     """
     from cranio.backend import GNMBackend
     from cranio.backend.gnm_backend import OFFICIAL_V3_SHA256
     from cranio.io_csv import write_marker_csv_v3
     directory.mkdir(parents=True)
     backend = GNMBackend(model_path)
-    mu = backend.load().mu.astype(float)
+    model = backend.load()
+    mu = model.mu.astype(float)
     centre = mu.mean(axis=0)
     rows = []
     for label, vertex in backend.landmark_vertex_map.items():
@@ -78,6 +107,9 @@ def _write_case(directory, model_path, *, in_fit, left_shift_mm=0., manifest=Tru
     metadata = {'model_sha256': OFFICIAL_V3_SHA256}
     if manifest:
         metadata['bone_sources'] = [dict(id='vault', geometry_sha256=SHA)]
+    if profile:
+        metadata.update(case_id='eyes-case', mandible_articulation_reviewed=True)
+        _write_profile(directory / 'profile.json', model, mu)
     write_marker_csv_v3(markers, rows, metadata)
 
     scale = np.linalg.norm(mu[CORNEA_VERTEX['L']] - mu[CORNEA_VERTEX['R']]) / P_OA_SPAN
@@ -105,15 +137,16 @@ def _write_case(directory, model_path, *, in_fit, left_shift_mm=0., manifest=Tru
 
 
 def _run(directory, model_path, *, in_fit=True, left_shift_mm=0., exclude_outliers=False, manifest=True,
-         age=AGE):
+         age=AGE, profile=False):
     from cranio.config import PipelineConfig
     from cranio.pipeline import run_pipeline
-    markers, craniometry, case = _write_case(directory, model_path, in_fit=in_fit,
-                                             left_shift_mm=left_shift_mm, manifest=manifest, age=age)
+    markers, craniometry, case = _write_case(directory, model_path, in_fit=in_fit, left_shift_mm=left_shift_mm,
+                                             manifest=manifest, age=age, profile=profile)
     cfg = PipelineConfig(input=str(markers), npz=model_path, output=str(directory / 'face.obj'),
                          output_stats=str(directory / 'report.txt'), sigma_n_mm=1., sigma_t_mm=1.,
                          craniometry=str(craniometry), case_metadata=str(case),
-                         exclude_outliers=exclude_outliers)
+                         exclude_outliers=exclude_outliers,
+                         profile_constraint=str(directory / 'profile.json') if profile else None)
     code = run_pipeline(cfg)
     assert code == 0
     report = json.loads(Path(cfg.output_json).read_text(encoding='utf-8'))
@@ -156,6 +189,27 @@ def test_eyes_enter_fit(eye_runs):
     assert [o['label'] for o in fitted.report['landmarks']].count(EYE_LABEL['L']) == 0
     assert 'Guyomarch2012_OculusAnterius_Left' in fitted.text
     assert 'eyes not enabled for the fit' in disabled.text
+
+
+@pytest.mark.integration
+def test_eye_residuals_use_the_exported_face_after_profile_refinement(eye_runs, tmp_path):
+    """fitted_mm / residual_axes_mm come from face.obj (v_final), like the nose deviations; z stays the solver's."""
+    from cranio.pipeline import EYE_REFINED_NOTE
+    run = _run(tmp_path / 'profile', _model_path(), profile=True)
+    assert run.report['marker_metadata']['profile_constraint']['status'] == 'accepted'
+    markers = {m['label']: m for m in run.report['solver']['markers']}
+    unrefined = {row['side']: row for row in eye_runs['in_fit'].report['feature_constructions']['eyes']}
+    for row in run.report['feature_constructions']['eyes']:
+        assert row['status'] == 'in_fit'
+        assert row['fitted_mm'] == approx(run.vertices[CORNEA_VERTEX[row['side']]].tolist(), abs=1e-5)
+        # The accepted refinement moved the cornea: face.obj is not the solver's face here.
+        assert np.linalg.norm(np.subtract(row['fitted_mm'], unrefined[row['side']]['fitted_mm'])) > 1e-3
+        residual = np.subtract(row['fitted_mm'], row['predicted_mm'])
+        assert row['residual_axes_mm']['anteroposterior'] == approx(residual @ np.array(row['axes']['anterior']))
+        assert row['z'] == markers[row['label']]['z']
+        assert EYE_REFINED_NOTE in row['notes']
+    assert EYE_REFINED_NOTE in run.text
+    assert not any(EYE_REFINED_NOTE in row['notes'] for row in unrefined.values())
 
 
 @pytest.mark.integration
