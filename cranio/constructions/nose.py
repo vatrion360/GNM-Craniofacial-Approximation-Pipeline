@@ -2,8 +2,8 @@
 
 Rynn C, Wilkinson CM, Peters HL (2010), Forensic Sci Med Pathol 6:20-34: the
 pronasale lies at ``PA`` anterior and ``PV`` inferior of nasion in the
-PA mm along the normal of the nasion-prosthion plane (NPP) and PV mm along the
-inferior direction, perpendicular to the inion-nasion-bregma plane (INB). Tedeschi-Oliveira SV et al. (2016): pronasale is the apex of a right
+nasion-prosthion plane (NPP), perpendicular to the inion-nasion-bregma plane
+(INB). Tedeschi-Oliveira SV et al. (2016): pronasale is the apex of a right
 isosceles triangle on the rhinion-prosthion segment, in the midsagittal plane.
 All directions are derived from the points, never from world axes.
 """
@@ -31,7 +31,12 @@ def _present(points, codes):
 
 
 def rynn_2010(points):
-    """Predict ``pronasale`` with the Rynn 2010 PA / PV regressions."""
+    """Predict ``pronasale`` with the Rynn 2010 PA / PV regressions.
+
+    Pronasale = Nasion + PA * u1 + PV * u2. ``u1`` is the NPP normal (anterior),
+    so pronasale lies PA mm off the NPP; ``u2`` is the in-INB direction along
+    the NPP (inferior).
+    """
     pts, missing = _present(points, RYNN_CODES)
     method = 'nose_rynn_2010'
     if missing:
