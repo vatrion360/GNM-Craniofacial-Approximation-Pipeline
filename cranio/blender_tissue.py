@@ -87,14 +87,41 @@ def apply_selected_table(addon, context, source, axis_acknowledged=False, direct
                           direction_for=(lambda item: by_label[item.label]['axis_world']) if directions else None)
 
 
+AGE_RECORD = 'gnm_age_declaration'
+
+
 def scene_age_metadata(scene):
-    """Read optional age metadata on an explicit main-thread action only."""
+    """Read optional age metadata on an explicit main-thread action only.
+
+    The scene keeps what was read, with the file it came from, for the live fit
+    (declared_age_range); a failed or empty read leaves no declaration.
+    """
     path = scene.gnm_settings.age_context_path
+    scene.pop(AGE_RECORD, None)
     if not path.strip():
         return {}
     import bpy
-    from .age_context import load_case_age
-    return load_case_age(bpy.path.abspath(path))
+    from .age_context import KEY, load_case_age
+    absolute = bpy.path.abspath(path)
+    metadata = load_case_age(absolute)
+    scene[AGE_RECORD] = json.dumps(dict(path=absolute, estimate=metadata[KEY]), allow_nan=False)
+    return metadata
+
+
+def declared_age_range(scene):
+    """(lower, upper) years of the age declaration Apply/export last read, or None. Reads no file.
+
+    The declaration counts only while the scene still names the file it was read from.
+    """
+    raw = scene.get(AGE_RECORD)
+    path = scene.gnm_settings.age_context_path
+    if not raw or not path.strip():
+        return None
+    import bpy
+    record = json.loads(raw)
+    estimate = record.get('estimate') if record.get('path') == bpy.path.abspath(path) else None
+    bounds = None if estimate is None else estimate.get('range_years')
+    return None if bounds is None else tuple(bounds)
 
 
 def latest_context_messages(scene):

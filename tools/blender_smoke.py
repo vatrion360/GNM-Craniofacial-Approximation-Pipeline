@@ -26,6 +26,7 @@ from blender_extended_reference_checks import run_extended_reference_checks
 from blender_reference_frame_checks import run_reference_frame_checks
 from blender_feature_checks import run_feature_checks
 from blender_rule_checks import run_rule_checks
+from blender_constructions_checks import run_constructions_checks
 from blender_sensitivity_checks import run_sensitivity_checks
 from blender_articulation_checks import run_articulation_checks, run_articulation_undo
 from blender_profile_checks import run_profile_options, run_profile_external
@@ -71,14 +72,20 @@ with tempfile.TemporaryDirectory() as directory:
             raise AssertionError(f'Bundled table {table_id} still loads')
     print('BLENDER_TISSUE_DATA_PASS')
     registry = addon._core_module('rules').load_registry()
-    assert len(registry.document['rules']) == 6
-    assert all(row['status'] == 'needs_verification' and row['implementation_id'] is None
-               for row in registry.document['rules'])
+    assert len(registry.document['rules']) == 10
+    # The four construction rules have a code-owned implementation; the six stubs have none.
+    executable = {'eyes_guyomarch_2012', 'nose_rynn_2010', 'nose_tedeschi_oliveira_2016',
+                  'nose_gerasimov_ullrich_stephan_2011'}
+    assert all(row['status'] == 'needs_verification' for row in registry.document['rules'])
+    assert all(row['implementation_id'] is None for row in registry.document['rules']
+               if row['id'] not in executable)
     assert registry.warnings and registry.record()['execution'] == 'not_implemented'
     print('BLENDER_RULE_REGISTRY_PASS')
     availability = addon._core_module('rules.engine').readiness(registry)
-    assert [r['execution_status'] for r in availability['rules']].count('not_configured') == 5
-    assert availability['rules'][-1]['execution_status'] == 'unused'
+    statuses = {r['id']: r['execution_status'] for r in availability['rules']}
+    assert list(statuses.values()).count('not_configured') == 5
+    assert statuses['ears_guyomarch_stephan_2012'] == 'unused'
+    assert {key for key, value in statuses.items() if value == 'available'} == executable
     assert all(r['result']['prediction'] is None and r['result']['sd'] is None
                and r['result']['applicable'] is None for r in availability['rules'])
     print('BLENDER_RULE_CONTRACTS_PASS')
@@ -110,6 +117,7 @@ with tempfile.TemporaryDirectory() as directory:
         run_reference_frame_checks(addon, directory)
         run_feature_checks(addon, directory)
         run_rule_checks(addon, directory)
+        run_constructions_checks(addon, directory)
         run_profile_options(addon, directory)
         run_articulation_checks(addon, directory)
         run_sensitivity_checks(addon, directory)

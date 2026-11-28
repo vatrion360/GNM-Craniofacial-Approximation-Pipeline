@@ -13,21 +13,36 @@ from bpy.props import (BoolProperty, CollectionProperty, EnumProperty, FloatProp
 from bpy.types import Operator, Panel, PropertyGroup, UIList
 from bpy_extras import view3d_utils
 from . import craniometry as core
-from .landmarks import LANDMARK_ORDER
+from .eye_observations import RULE_ID as EYE_RULE_ID, eye_observations
+from .landmarks import LANDMARK_ORDER, ORBIT_REFERENCE_EXTENSIONS
 from .mapping import GNM_V3_VERTEX_COUNT
 from .export import atomic_text
+from .rules import load_registry
+from .rules.engine import readiness
 
 _api = None
 _draw_handle = None
+# The bundled rule registry and the eye rule's readiness, read once at registration: the live
+# snapshot and the panel never read the registry file.
+_rules = dict(registry=None, readiness=None, error='Rule registry not loaded')
+EXTENDED_POINTS = {**core.POINTS, **core.BONE_REFERENCE_EXTENSIONS, **ORBIT_REFERENCE_EXTENSIONS}
+PUBLISHED_SEE_TEXT = 'Published SEE (reference only): AP 2.3 mm, SI 1.4 mm, ML 1.3 mm'
 
 
 def changed(self, context):
     if _api is not None and context and context.scene:
         # Enabled bindings and donor distances are chords of every fit. Bone-only annotations
-        # do not affect the face while no chord row is enabled; a chord row edit, including
-        # switching it off, still needs a refit.
-        if isinstance(self, (GNMCranialBinding, GNMDonorDistance)) or chord_rows_enabled(context.scene):
+        # do not affect the face while no chord row is enabled and the eyes are out of the fit;
+        # a chord row edit, including switching it off, still needs a refit.
+        if (isinstance(self, (GNMCranialBinding, GNMDonorDistance)) or chord_rows_enabled(context.scene)
+                or eyes_in_fit(context.scene)):
             _api._request_refit(context.scene)
+
+
+def eyes_changed(self, context):
+    # The toggle and both sigmas are fit inputs, also when the eyes are switched off.
+    if _api is not None and context and context.scene:
+        _api._request_refit(context.scene)
 
 
 def sigma_changed(self, context):
@@ -110,11 +125,21 @@ class GNMCranialSettings(PropertyGroup):
     last_fit: StringProperty(default='')
 
 
+class GNMEyeSettings(PropertyGroup):
+    """Guyomarc'h 2012 eyes in the fit. A sigma of 0 is not entered: the document records null."""
+    in_fit: BoolProperty(name='Eyes in the fit', default=False, update=eyes_changed,
+        description="Add one observation per eye at the Guyomarc'h 2012 eyeball apex to the fit")
+    sigma_ap_mm: FloatProperty(name='σ anteroposterior (mm)', default=0.0, min=0.0, update=eyes_changed,
+        description='Case tolerance along the anterior axis; 0 = not entered, the eyes stay out of the fit')
+    sigma_frontal_mm: FloatProperty(name='σ frontal plane (mm)', default=0.0, min=0.0, update=eyes_changed,
+        description='Case tolerance in the frontal plane; 0 = not entered, the eyes stay out of the fit')
+
+
 def initialize(scene, *, extended=False, features=False):
     """Idempotently add registry entries without replacing existing case work."""
     for marker in scene.gnm_markers:
         marker.name = marker.label
-    codes = core.ALL_POINTS if features else {**core.POINTS, **core.BONE_REFERENCE_EXTENSIONS} if extended else core.POINTS
+    codes = core.ALL_POINTS if features else EXTENDED_POINTS if extended else core.POINTS
     for code in codes:
         if not any(point.code == code for point in scene.gnm_cranial_points):
             point = scene.gnm_cranial_points.add()
@@ -150,6 +175,20 @@ def chord_rows_enabled(scene):
     """True when an enabled binding or donor distance can add a chord to the fit (no geometry read)."""
     return (any(row.enabled for row in scene.gnm_cranial_bindings)
             or any(row.enabled for row in scene.gnm_donor_distances))
+
+
+def eyes_in_fit(scene):
+    """True when the case asks for the Guyomarc'h eyes in the fit (no geometry read)."""
+    settings = getattr(scene, 'gnm_eyes', None)
+    return settings is not None and settings.in_fit
+
+
+def feature_rules(scene):
+    """The document's feature_rules block; a sigma of 0 is not entered and is written as null."""
+    settings = scene.gnm_eyes
+    return {EYE_RULE_ID: dict(in_fit=bool(settings.in_fit),
+                              sigma_ap_mm=float(settings.sigma_ap_mm) if settings.sigma_ap_mm > 0 else None,
+                              sigma_frontal_mm=float(settings.sigma_frontal_mm) if settings.sigma_frontal_mm > 0 else None)}
 
 
 def selected_point(scene):
@@ -259,6 +298,7 @@ def document(scene, manifest=None, model_hash=None, *, include_frame=True):
     distances = distance_rows(scene, {r['id']: r['geometry_sha256'] for r in doc['bone_sources']})
     if distances:
         doc['donor_distances'] = distances
+    doc['feature_rules'] = feature_rules(scene)
     core.measure(doc)
     if include_frame and hasattr(scene, "gnm_reference_frame"):
         _api._core_module("blender_reference_frame").attach_snapshot(scene, doc)
@@ -271,21 +311,33 @@ def _skin_marker_record(item):
                 tissue_source=item.tissue_source)
 
 
-def snapshot_chords(scene, labels, vertices, targets):
+def _live_model(scene):
+    """The in-memory model of this case's live session, or None."""
+    live = _api._LIVE
+    return live.model if live.model is not None and live.case_token == _api._case_token(scene) else None
+
+
+def live_document(scene):
+    """The case document of a live snapshot, with the scene's current bone-source manifest.
+
+    Uses the provenance of the loaded in-memory model, not a repeated 53 MB disk read.
+    Standalone snapshots/exports still hash the current file.
+    """
+    return document(scene, model_hash=_api._LIVE.model_hash if _live_model(scene) is not None else None)
+
+
+def snapshot_chords(scene, labels, vertices, targets, doc=None):
     """The fit's chords through craniometry.resolve_chords, the resolver of the offline CLI.
 
     Returns (chords, skipped [(name, reason)]). Only a case with an enabled binding or donor
-    distance builds the document, which reads the source geometry.
+    distance builds the document, which reads the source geometry; `doc` is a live_document
+    already built for this snapshot.
     """
     if not chord_rows_enabled(scene):
         scene.gnm_craniometry.status = 'No chords: no enabled skin-distance binding or donor distance'
         return [], []
-    live = _api._LIVE
-    # Use the provenance of the loaded in-memory model, not a repeated 53 MB
-    # disk read. Standalone snapshots/exports still hash the current file.
-    model_hash = (live.model_hash if live.model is not None
-                  and live.case_token == _api._case_token(scene) else None)
-    doc = document(scene, model_hash=model_hash)
+    if doc is None:
+        doc = live_document(scene)
     records, bones = {}, {}
     for item in scene.gnm_markers:
         if not item.is_placed:
@@ -300,17 +352,47 @@ def snapshot_chords(scene, labels, vertices, targets):
     return chords, skipped
 
 
+def rule_registry():
+    """The bundled rule registry read at registration, or None (the engine then reads it itself)."""
+    return _rules['registry']
+
+
+def snapshot_eyes(scene, doc=None):
+    """The Guyomarc'h eye observations of the fit through cranio.eye_observations, as in the CLI.
+
+    Returns (observations, rows). Only a case with the eyes in the fit builds the document, with
+    the scene's current bone-source manifest; `doc` is a live_document already built for this
+    snapshot. The age is the declaration that Apply or the marker export last read
+    (blender_tissue.declared_age_range), so no file is read here.
+    """
+    if not eyes_in_fit(scene):
+        # Rows only ('eyes not enabled for the fit'); the topology is checked for enabled eyes only.
+        return eye_observations(None, None, vertex_count=None)
+    # Without a loaded model no fit runs; the add-on's official GNM v3 topology is assumed.
+    model = _live_model(scene)
+    age = _api._core_module('blender_tissue').declared_age_range(scene)
+    return eye_observations(live_document(scene) if doc is None else doc, age,
+                            vertex_count=GNM_V3_VERTEX_COUNT if model is None else model.vertex_count,
+                            registry=rule_registry())
+
+
 def fingerprint(scene):
-    """Cheap change key of every chord input; empty when no binding or donor distance is enabled."""
-    if not chord_rows_enabled(scene):
+    """Cheap change key of every chord and eye input; empty when neither can reach the fit."""
+    chords, eyes = chord_rows_enabled(scene), eyes_in_fit(scene)
+    if not chords and not eyes:
         return ()
-    return (tuple((d.enabled, d.point_a, d.point_b, d.vertex_a, d.vertex_b, d.offset_mm, d.sigma_mm,
-                   d.sigma_confirmed) for d in scene.gnm_donor_distances),
+    key = (tuple((d.enabled, d.point_a, d.point_b, d.vertex_a, d.vertex_b, d.offset_mm, d.sigma_mm,
+                  d.sigma_confirmed) for d in scene.gnm_donor_distances),
         tuple((p.code, tuple(_xyz(scene, p) or ()), p.bone_status, p.definition_reviewed,
                tuple(p.review_xyz), p.source_id, p.source_sha256, p.notes) for p in scene.gnm_cranial_points),
         tuple((b.measurement, b.enabled, b.marker_a, b.marker_b, b.target_mode, b.target_mm,
                b.sigma_mm, b.sigma_confirmed, b.influence, b.method, b.mapping_reviewed)
               for b in scene.gnm_cranial_bindings))
+    if eyes:
+        settings = scene.gnm_eyes
+        key += ((settings.sigma_ap_mm, settings.sigma_frontal_mm,
+                 _api._core_module('blender_tissue').declared_age_range(scene)),)
+    return key
 
 
 def _detach(point):
@@ -801,8 +883,10 @@ class GNM_PT_craniometry(Panel):
         scene, layout = context.scene, self.layout
         settings = scene.gnm_craniometry
         layout.operator('gnm.craniometry', text='Add 22 Bone References / 14 Measurements').action = 'INIT'
-        layout.operator('gnm.craniometry', text='Add Extended Bone References (+12)').action = 'INIT_EXTENDED'
-        layout.operator('gnm.craniometry', text='Add Feature Bone References (38 total)').action = 'INIT_FEATURES'
+        layout.operator('gnm.craniometry', text=f'Add Extended Bone References (+{len(EXTENDED_POINTS) - len(core.POINTS)})'
+                        ).action = 'INIT_EXTENDED'
+        layout.operator('gnm.craniometry', text=f'Add Feature Bone References ({len(core.ALL_POINTS)} total)'
+                        ).action = 'INIT_FEATURES'
         if scene.gnm_cranial_points:
             layout.operator('gnm.craniometry', text='Add missing counterpart markers').action = 'SYNC'
         if not _api._is_mm_scene(scene):
@@ -885,25 +969,97 @@ class GNM_PT_craniometry(Panel):
         layout.operator('gnm.craniometry', text='Export Measurements JSON').action = 'EXPORT'
 
 
-CLASSES = (GNMCranialPoint, GNMCranialBinding, GNMDonorDistance, GNMCranialSettings, GNM_OT_craniometry,
-           GNM_UL_donor_distances, GNM_OT_pick_distance_vertex,
-           GNM_OT_place_cranial_point, GNM_UL_cranial_points, GNM_UL_cranial_measurements, GNM_PT_craniometry)
+def rule_status():
+    """The eye rule's state from engine.readiness: verified, or why the fit refuses it."""
+    row = _rules['readiness']
+    if row is None:
+        return f"Rule: {_rules['error']}"
+    verification = row['verification']
+    reasons = [reason for ok, reason in (
+        (row['execution_status'] == 'available', f"execution {row['execution_status']}"),
+        (verification['source']['status'] == 'verified', 'source not verified'),
+        (verification['implementation']['status'] == 'tested', 'implementation not tested')) if not ok]
+    return ('Rule: source verified, implementation tested' if not reasons
+            else 'Rule refused for the fit: ' + '; '.join(reasons))
+
+
+def eye_status(rows, markers=()):
+    """One line per eye of a preview result: in the fit with its residual, or why it is not."""
+    fitted = {marker['label']: marker for marker in markers}
+    lines = []
+    for row in rows:
+        side = 'Left' if row['side'] == 'L' else 'Right'
+        marker = fitted.get(row['label'])
+        if row['status'] != 'in_fit':
+            lines.append(f"{side} eye: not in the fit ({row['reason']})")
+        elif marker is None:
+            lines.append(f'{side} eye: observation ready; no fit result')
+        else:
+            lines.append(f"{side} eye: in the fit, residual {marker['residual_mm']:.2f} mm, z {marker['z']:.2f}"
+                         + (', flagged (C1)' if marker['flagged'] else ''))
+    return '\n'.join(lines)
+
+
+class GNM_PT_eyes(Panel):
+    bl_parent_id = 'GNM_PT_craniometry'
+    bl_label = "Eyes (Guyomarc'h 2012)"
+    bl_idname = 'GNM_PT_eyes'
+    bl_space_type, bl_region_type, bl_category = 'VIEW_3D', 'UI', 'GNM Markers'
+
+    @classmethod
+    def poll(cls, context):
+        return GNM_PT_craniometry.poll(context)
+
+    def draw(self, context):
+        """RNA fields, the cached rule readiness and the last preview result; no geometry or file read."""
+        scene, layout = context.scene, self.layout
+        settings = scene.gnm_eyes
+        layout.prop(settings, 'in_fit')
+        layout.prop(settings, 'sigma_ap_mm')
+        layout.prop(settings, 'sigma_frontal_mm')
+        layout.label(text=PUBLISHED_SEE_TEXT)
+        for line in textwrap.wrap(rule_status(), width=48):
+            layout.label(text=line)
+        age = _api._core_module('blender_tissue').declared_age_range(scene)
+        lines = [f'Age for the fit: {age[0]:g}-{age[1]:g} years' if age is not None
+                 else 'Age for the fit: not read; tissue Apply or marker export reads the age file']
+        for line in lines + (scene.gnm_live.eye_status.splitlines() or ['Eyes: no preview result yet']):
+            for part in textwrap.wrap(line, width=48):
+                layout.label(text=part)
+
+
+CLASSES = (GNMCranialPoint, GNMCranialBinding, GNMDonorDistance, GNMCranialSettings, GNMEyeSettings,
+           GNM_OT_craniometry, GNM_UL_donor_distances, GNM_OT_pick_distance_vertex,
+           GNM_OT_place_cranial_point, GNM_UL_cranial_points, GNM_UL_cranial_measurements, GNM_PT_craniometry,
+           GNM_PT_eyes)
+
+
+def _load_rules():
+    """Read the bundled registry once; a malformed registry is shown in the panel, not raised here."""
+    try:
+        registry = load_registry()
+        _rules.update(registry=registry, readiness=readiness(registry, EYE_RULE_ID)['rules'][0], error=None)
+    except (OSError, ValueError) as exc:
+        _rules.update(registry=None, readiness=None, error=f'rule registry unavailable: {exc}')
 
 
 def register(addon):
     global _api
     _api = addon
+    _load_rules()
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.Scene.gnm_cranial_points = CollectionProperty(type=GNMCranialPoint)
     bpy.types.Scene.gnm_donor_distances = CollectionProperty(type=GNMDonorDistance)
     bpy.types.Scene.gnm_cranial_bindings = CollectionProperty(type=GNMCranialBinding)
     bpy.types.Scene.gnm_craniometry = PointerProperty(type=GNMCranialSettings)
+    bpy.types.Scene.gnm_eyes = PointerProperty(type=GNMEyeSettings)
 
 
 def unregister():
     clear_segment()
-    for name in ('gnm_craniometry', 'gnm_donor_distances', 'gnm_cranial_bindings', 'gnm_cranial_points'):
+    for name in ('gnm_eyes', 'gnm_craniometry', 'gnm_donor_distances', 'gnm_cranial_bindings', 'gnm_cranial_points'):
         delattr(bpy.types.Scene, name)
     for cls in reversed(CLASSES):
         bpy.utils.unregister_class(cls)
+    _rules.update(registry=None, readiness=None, error='Rule registry not loaded')

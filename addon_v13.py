@@ -2105,7 +2105,8 @@ def _included_fit_markers(scene):
 def _build_snapshot(scene):
     """The fit inputs of cranio.preview.fit_preview: one row per included marker
     (label, vertex, skin target, explicit weight w, sigma_n, sigma_t, constraint,
-    surface normal) plus the bone chords. Ruleaza pe MAIN thread (citeste bpy)."""
+    surface normal), the bone chords and the feature observations (the Guyomarc'h eyes)
+    with their report rows. Ruleaza pe MAIN thread (citeste bpy)."""
     _core_module('blender_articulation').require_review(scene)
     if getattr(scene,'gnm_origin_policy',''):
         _core_module('blender_surface_origin').metadata(scene,None)
@@ -2132,9 +2133,16 @@ def _build_snapshot(scene):
     _core_module('marker_audit').require_unique_landmarks(labels, verts, tgts)
     rows = dict(labels=labels, verts=verts, targets=tgts, weights=ws, sigma_n=sigma_n, sigma_t=sigma_t,
                 constraints=constraints, normals=normals)
+    craniometry = _core_module('blender_craniometry')
+    # One case document for the chords and the eyes, with the scene's current bone-source
+    # manifest; it is built only when an enabled chord row or the eyes can reach the fit.
+    document = (craniometry.live_document(scene) if craniometry.chord_rows_enabled(scene)
+                or craniometry.eyes_in_fit(scene) else None)
     # C6: chords resolve against the markers that become observations, as in the CLI and guided flow.
-    chords, skipped_chords = _core_module('blender_craniometry').snapshot_chords(
-        scene, *_core_module('preview').fitted_markers(rows))
+    chords, skipped_chords = craniometry.snapshot_chords(
+        scene, *_core_module('preview').fitted_markers(rows), doc=document)
+    # The Guyomarc'h eyes through cranio.eye_observations, as the CLI builds them.
+    feature_observations, feature_rows = craniometry.snapshot_eyes(scene, document)
     # V13.6: pozitiile PE OS ale landmark-urilor nazale (Gerasimov lucreaza
     # pe craniu, nu pe tintele de piele).
     bone = {}
@@ -2151,6 +2159,7 @@ def _build_snapshot(scene):
         "weights": np.asarray(ws, dtype=np.float64),
         "sigma_n": sigma_n, "sigma_t": sigma_t, "constraints": constraints, "normals": normals,
         "chords": chords, "chords_skipped": skipped_chords,
+        "feature_observations": feature_observations, "feature_rows": feature_rows,
         "bone": bone,
     }
 
@@ -2225,6 +2234,7 @@ def _compute_fit(snap):
         return {'status': 'error', 'error': 'model not loaded'}
     preview = _core_module('preview')
     common = dict(chords_skipped=list(snap.get('chords_skipped', [])),
+                  feature_rows=list(snap.get('feature_rows', [])),
                   case_token=snap.get('case_token'), geometry_epoch=snap.get('geometry_epoch'))
     try:
         solution, skipped = preview.fit_preview(model, snap, _LIVE.cfg, _LIVE.prior)
@@ -2234,11 +2244,15 @@ def _compute_fit(snap):
     # The live mesh holds model coordinates; its object matrix carries the fitted pose (s = 1).
     v_model = np.ascontiguousarray((solution.vertices - trans) @ rot, dtype=np.float32)
     _LIVE.last_c = solution.coefficients.copy()
-    residuals = np.array([marker.residual_mm for marker in solution.markers])
+    # Marker statistics exclude the eye observations, as the CLI report separates them;
+    # each eye's residual is in its own panel line.
+    eye_labels = _core_module('eye_observations').EYE_LABELS
+    markers = [marker for marker in solution.markers if marker.label not in eye_labels] or list(solution.markers)
+    residuals = np.array([marker.residual_mm for marker in markers])
     worst = int(residuals.argmax())
-    return dict(status='ok', n=len(solution.markers), rot=rot, trans=trans, v_model=v_model,
+    return dict(status='ok', n=len(markers), rot=rot, trans=trans, v_model=v_model,
         c=solution.coefficients, rms=_core_module('validation').rmse(residuals),
-        max_res=float(residuals[worst]), max_label=solution.markers[worst].label,
+        max_res=float(residuals[worst]), max_label=markers[worst].label,
         beta_norm=float(np.linalg.norm(solution.coefficients)), converged=solution.converged,
         iterations=solution.iterations, flagged=list(solution.flagged), skipped=skipped,
         chords=[dict(name=c.name, fitted_mm=c.fitted_mm, residual_mm=c.residual_mm, sigma_mm=c.sigma_mm)
@@ -2274,6 +2288,8 @@ def _apply_result(scene, res):
     st.last_fit_ms = res.get("ms", 0.0)
     status = res.get("status")
     st.fit_notes = _fit_notes(res)
+    st.eye_status = _core_module('blender_craniometry').eye_status(
+        res.get('feature_rows', ()), (res.get('solver') or {}).get('markers', ()))
     if status == "error":
         st.status_text = f"Fit failed: {res.get('error', '?')[:140]}"
         # V13.6 fix: ascundem ghost-ul/statusul Gerasimov si pe calea de
@@ -3193,6 +3209,8 @@ class GNMLiveSettings(PropertyGroup):
     fit_notes: StringProperty(default="")
     # V13.6: linia de status a diagnosticului Gerasimov/Ullrich-Stephan
     gerasimov_status: StringProperty(default="")
+    # One line per Guyomarc'h eye of the last live fit: in the fit with its residual, or why not.
+    eye_status: StringProperty(default="", options={'SKIP_SAVE'})
     model_status: StringProperty(default="not loaded")
     status_text: StringProperty(default="")
     rms_mm: FloatProperty(default=0.0)

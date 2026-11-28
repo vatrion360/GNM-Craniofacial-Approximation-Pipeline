@@ -34,7 +34,7 @@ def run_extended_reference_checks(addon, directory):
         before_document = module.document(scene)
         assert bpy.ops.gnm.craniometry(action='INIT_EXTENDED') == {'FINISHED'}
         assert bpy.ops.gnm.craniometry(action='INIT_EXTENDED') == {'FINISHED'}
-        assert len(scene.gnm_cranial_points) == 34 and len(scene.gnm_markers) == 0
+        assert len(scene.gnm_cranial_points) == 38 and len(scene.gnm_markers) == 0
         assert [p.code for p in scene.gnm_cranial_points][:22] == original_rows
         assert scene.gnm_cranial_points[0].skin_vertex == 7
         assert scene.gnm_cranial_points[0].skin_depth_mm == 3.25
@@ -118,8 +118,8 @@ def run_extended_reference_checks(addon, directory):
             targets, _, meta = addon._core_module('io_csv').read_marker_csv(path, {}, {})
             assert not targets  # single existing marker is excluded, new references add no targets
             points, _ = core.validate_document(meta['craniometry'])
-            assert len(points) == 34 and points['po_R']['definition_source'] == 'Synthetic edited protocol'
-        print('BLENDER_EXTENDED_REFERENCES_PASS: opt-in 34, unchanged 48 skin catalogue, definition gates, reuse, CSV/JSON')
+            assert len(points) == 38 and points['po_R']['definition_source'] == 'Synthetic edited protocol'
+        print('BLENDER_EXTENDED_REFERENCES_PASS: opt-in 38, unchanged 48 skin catalogue, definition gates, reuse, CSV/JSON')
     finally:
         addon._stop_live()
         bpy.context.window.scene = previous

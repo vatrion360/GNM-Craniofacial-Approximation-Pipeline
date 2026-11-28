@@ -30,8 +30,12 @@ def run_rule_checks(addon, directory):
         assert not settings.catalogue_json and not settings.result_json
         assert bpy.ops.gnm.anatomical_rule_checks(action='REFRESH') == {'FINISHED'}
         rows = json.loads(settings.catalogue_json)['rules']
-        assert len(rows) == 6 and sum(r['execution_status'] == 'not_configured' for r in rows) == 5
-        assert rows[-1]['execution_status'] == 'unused'
+        assert len(rows) == 10 and sum(r['execution_status'] == 'not_configured' for r in rows) == 5
+        statuses = {r['id']: r['execution_status'] for r in rows}
+        assert statuses['ears_guyomarch_stephan_2012'] == 'unused'
+        assert {key for key, value in statuses.items() if value == 'available'} == {
+            'eyes_guyomarch_2012', 'nose_rynn_2010', 'nose_tedeschi_oliveira_2016',
+            'nose_gerasimov_ullrich_stephan_2011'}
         assert all(r['registry_status'] == 'needs_verification' for r in rows)
         scene.unit_settings.system, scene.unit_settings.scale_length = 'METRIC', .001
         vertices = np.arange(27, dtype=float).reshape(9, 3)

@@ -18,10 +18,10 @@ def run_feature_checks(addon, directory):
         assert bpy.ops.gnm.craniometry(action='INIT') == {'FINISHED'}
         assert len(scene.gnm_cranial_points) == 22
         assert bpy.ops.gnm.craniometry(action='INIT_EXTENDED') == {'FINISHED'}
-        assert len(scene.gnm_cranial_points) == 34
+        assert len(scene.gnm_cranial_points) == 38
         assert bpy.ops.gnm.craniometry(action='INIT_FEATURES') == {'FINISHED'}
         assert bpy.ops.gnm.craniometry(action='INIT_FEATURES') == {'FINISHED'}
-        assert len(scene.gnm_cranial_points) == 38 and not scene.gnm_markers
+        assert len(scene.gnm_cranial_points) == 42 and not scene.gnm_markers
         assert len(scene.gnm_cranial_bindings) == 14
         mesh = bpy.data.meshes.new('Synthetic feature bone')
         mesh.from_pydata([(-100, -100, 0), (100, -100, 0), (0, 100, 0)], [], [(0, 1, 2)])
@@ -91,7 +91,7 @@ def run_feature_checks(addon, directory):
         doc = cm.document(scene)
         rows = {p['code']: p for p in doc['points']}
         assert rows['pr']['fit_target'] is False and rows['pr']['existing_marker'] == 'Prosthion'
-        print('BLENDER_FEATURES_PASS: 22/34/38 opt-in, review, pose gate, partial anatomy, safe export, unchanged geometry')
+        print('BLENDER_FEATURES_PASS: 22/38/42 opt-in, review, pose gate, partial anatomy, safe export, unchanged geometry')
     finally:
         addon._stop_live()
         bpy.context.window.scene = previous
