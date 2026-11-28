@@ -27,7 +27,7 @@ RULE = 'eyes_guyomarch_2012'
 # document_sha256 of default_document() built with the add-on before the eye settings existed
 # (commit f4e54be): a case that never used the eyes keeps exactly its earlier document.
 BASE_DEFAULT_DOCUMENT_SHA256 = '08066b1c5f3dd3ec1b3b191c9186e99c79542628919421252f96b90fc6346119'
-# The construction layer: one collection per method, GNM_CONSTR_<method>.
+# The construction layer: one collection per method and case, GNM_CONSTR_<method>_<case>.
 METHODS = ('eyes_guyomarch_2012', 'nose_gerasimov_ullrich_stephan_2011', 'nose_rynn_2010',
            'nose_tedeschi_oliveira_2016')
 GERASIMOV = 'nose_gerasimov_ullrich_stephan_2011'
@@ -362,12 +362,23 @@ def _world_vertices(obj):
     return np.array([tuple(obj.matrix_world @ v.co) for v in obj.data.vertices])
 
 
+def _cname(scene, method):
+    """GNM_CONSTR_<method>_<case>: the add-on's _case_name convention (the first 12 case ID characters)."""
+    return f"GNM_CONSTR_{method}_{scene.gnm_settings.case_id[:12]}"
+
+
+def _oname(scene, method, primitive):
+    """GNM_CONSTR_<method>_<primitive>_<case>, the same convention."""
+    return f"GNM_CONSTR_{method}_{primitive}_{scene.gnm_settings.case_id[:12]}"
+
+
 def _assert_layer(scene, rows):
-    """Each row drawn in GNM_CONSTR_<method> as GNM_CONSTR_<method>_<primitive> objects, rendered by kind."""
+    """Each row drawn in the scene's GNM_CONSTR_<method>_<case> collection as
+    GNM_CONSTR_<method>_<primitive>_<case> objects, rendered by kind."""
     for row in rows:
-        collection = bpy.data.collections['GNM_CONSTR_' + row['method']]
+        collection = bpy.data.collections[_cname(scene, row['method'])]
         assert scene.collection.children.get(collection.name) == collection, collection.name
-        expected = {f"GNM_CONSTR_{row['method']}_{p['name']}": p for p in row['primitives']}
+        expected = {_oname(scene, row['method'], p['name']): p for p in row['primitives']}
         assert sorted(o.name for o in collection.objects) == sorted(expected), (
             row['method'], sorted(o.name for o in collection.objects))
         for name, primitive in expected.items():
@@ -407,6 +418,7 @@ def check_layer_created_toggled_cleared(addon):
     eyes = addon._core_module('constructions.eyes')
     try:
         scene.unit_settings.system, scene.unit_settings.scale_length = 'METRIC', .001
+        scene.gnm_settings.case_id = 'layer-check-case'
         assert layer.METHODS == METHODS
         settings = scene.gnm_constructions
         assert all(getattr(settings, method) for method in METHODS)  # shown by default
@@ -415,8 +427,10 @@ def check_layer_created_toggled_cleared(addon):
         assert all(row['primitives'] for row in rows)
         layer.draw(scene, rows)
         _assert_layer(scene, rows)
-        assert _layer_names()[0] == tuple(sorted('GNM_CONSTR_' + method for method in METHODS))
-        assert not any(bpy.data.collections['GNM_CONSTR_' + method].hide_viewport for method in METHODS)
+        assert _layer_names()[0] == tuple(sorted(_cname(scene, method) for method in METHODS)), _layer_names()
+        assert _cname(scene, 'nose_rynn_2010') == 'GNM_CONSTR_nose_rynn_2010_layer-check-'
+        assert _cname(scene, 'nose_rynn_2010') == addon._case_name('GNM_CONSTR_nose_rynn_2010', scene)
+        assert not any(bpy.data.collections[_cname(scene, method)].hide_viewport for method in METHODS)
 
         # The next preview result moves the same objects; nothing is created twice.
         def pointers():
@@ -429,9 +443,9 @@ def check_layer_created_toggled_cleared(addon):
 
         # Switched off: hidden, objects kept and still redrawn; switched on: shown again.
         settings.nose_rynn_2010 = False
-        rynn = bpy.data.collections['GNM_CONSTR_nose_rynn_2010']
+        rynn = bpy.data.collections[_cname(scene, 'nose_rynn_2010')]
         assert rynn.hide_viewport and len(rynn.objects) == len(moved[2]['primitives'])
-        assert not any(bpy.data.collections['GNM_CONSTR_' + method].hide_viewport
+        assert not any(bpy.data.collections[_cname(scene, method)].hide_viewport
                        for method in METHODS if method != 'nose_rynn_2010')
         layer.draw(scene, rows)
         _assert_layer(scene, rows)
@@ -447,19 +461,20 @@ def check_layer_created_toggled_cleared(addon):
         assert not rynn_missing['primitives'] and rynn_missing['missing'] == ['Inion']
         layer.draw(scene, [fh_only, rynn_missing])
         _assert_layer(scene, [fh_only, rows[1], rows[3]])
-        assert 'GNM_CONSTR_nose_rynn_2010' not in bpy.data.collections
-        assert [m for m in _layer_names()[2] if m.startswith('GNM_CONSTR_eyes')] == ['GNM_CONSTR_eyes_guyomarch_2012_FH']
+        assert _cname(scene, 'nose_rynn_2010') not in bpy.data.collections
+        assert [m for m in _layer_names()[2] if m.startswith('GNM_CONSTR_eyes')] == [
+            _oname(scene, 'eyes_guyomarch_2012', 'FH')]
         assert not [m for m in _layer_names()[2] if m.startswith('GNM_CONSTR_nose_rynn')]
 
         # clear: one method, then every method with its objects, meshes and collections.
         layer.draw(scene, rows)
         layer.clear(scene, 'nose_tedeschi_oliveira_2016')
-        assert 'GNM_CONSTR_nose_tedeschi_oliveira_2016' not in bpy.data.collections
+        assert _cname(scene, 'nose_tedeschi_oliveira_2016') not in bpy.data.collections
         assert not [o for o in _layer_names()[1] if o.startswith('GNM_CONSTR_nose_tedeschi')]
         _assert_layer(scene, rows[:3])
         # An object of the user's linked into a layer collection stays in the scene.
         user = bpy.data.objects.new('User empty in a construction collection', None)
-        bpy.data.collections['GNM_CONSTR_nose_rynn_2010'].objects.link(user)
+        bpy.data.collections[_cname(scene, 'nose_rynn_2010')].objects.link(user)
         layer.clear(scene)
         assert _layer_names() == ((), (), ()), _layer_names()
         assert scene.objects.get(user.name) == user
@@ -472,6 +487,86 @@ def check_layer_created_toggled_cleared(addon):
         for obj in list(scene.objects):
             bpy.data.objects.remove(obj, do_unlink=True)
         bpy.data.scenes.remove(scene)
+
+
+def _scene_layer(scene):
+    """{collection name: (hidden, {object name: (pointer, world location)})} of a scene's own layer."""
+    return {c.name: (c.hide_viewport, {o.name: (o.as_pointer(), tuple(o.matrix_world.translation))
+                                       for o in c.objects})
+            for c in scene.collection.children if c.name.startswith('GNM_CONSTR_')}
+
+
+def check_layers_per_case(addon):
+    """Two scenes in one file, first with two cases, then with the same case ID (a copied scene):
+    drawing, toggling and clearing one scene's layer never touch the other's."""
+    previous = bpy.context.window.scene
+    layer = addon._core_module('blender_constructions')
+    nose = addon._core_module('constructions.nose')
+    a = bpy.data.scenes.new('Construction case A')
+    b = bpy.data.scenes.new('Construction case B')
+    try:
+        for scene, case in ((a, 'case-a-constructions'), (b, 'case-b-constructions')):
+            scene.unit_settings.system, scene.unit_settings.scale_length = 'METRIC', .001
+            scene.gnm_settings.case_id = case
+        bpy.context.window.scene = a
+        rows = _construction_rows(addon)
+        layer.draw(a, rows)
+        layer.draw(b, rows)
+        _assert_layer(a, rows)
+        _assert_layer(b, rows)
+        b_layer = _scene_layer(b)
+        assert len(b_layer) == len(METHODS) and not set(_scene_layer(a)) & set(b_layer)
+        assert all(name.endswith('_case-b-const') for name in b_layer)
+        assert not ({p for _, objects in _scene_layer(a).values() for p, _ in objects.values()}
+                    & {p for _, objects in b_layer.values() for p, _ in objects.values()})
+
+        # Drawing a new result in A moves A's objects only.
+        moved = _construction_rows(addon, shift=(2., -3., 5.))
+        layer.draw(a, moved)
+        _assert_layer(a, moved)
+        assert _scene_layer(b) == b_layer
+        # A's toggle hides A's collection only.
+        a.gnm_constructions.nose_rynn_2010 = False
+        assert layer.layer_collection(a, 'nose_rynn_2010').hide_viewport
+        assert _scene_layer(b) == b_layer
+        a.gnm_constructions.nose_rynn_2010 = True
+        # B's toggle hides B's collection only.
+        b.gnm_constructions.eyes_guyomarch_2012 = False
+        assert not layer.layer_collection(a, 'eyes_guyomarch_2012').hide_viewport
+        assert layer.layer_collection(b, 'eyes_guyomarch_2012').hide_viewport
+        b.gnm_constructions.eyes_guyomarch_2012 = True
+        assert _scene_layer(b) == b_layer
+        # A row without primitives and clear(A, method) remove A's layer of that method only.
+        layer.draw(a, [nose.rynn_2010({k: v for k, v in NOSE.items() if k != 'Inion'}).as_dict()])
+        assert layer.layer_collection(a, 'nose_rynn_2010') is None
+        layer.clear(a, 'nose_tedeschi_oliveira_2016')
+        assert layer.layer_collection(a, 'nose_tedeschi_oliveira_2016') is None
+        assert _scene_layer(b) == b_layer
+        # clear(A) removes all of A's layer and none of B's.
+        layer.clear(a)
+        assert _scene_layer(a) == {} and _scene_layer(b) == b_layer
+        assert not [o.name for o in bpy.data.objects if o.name.endswith('_case-a-const')]
+        _assert_layer(b, rows)
+
+        # A copied scene keeps the case ID: its layer is still its own, found by its collections.
+        a.gnm_settings.case_id = b.gnm_settings.case_id
+        layer.draw(a, rows)
+        assert len(_scene_layer(a)) == len(METHODS) and not set(_scene_layer(a)) & set(b_layer)
+        assert all(layer.layer_collection(a, m) != layer.layer_collection(b, m) for m in METHODS)
+        assert _scene_layer(b) == b_layer
+        layer.draw(a, moved)
+        a.gnm_constructions.nose_gerasimov_ullrich_stephan_2011 = False
+        assert _scene_layer(b) == b_layer
+        layer.clear(a)
+        assert _scene_layer(a) == {} and _scene_layer(b) == b_layer
+        _assert_layer(b, rows)
+        print('BLENDER_CONSTRUCTION_LAYERS_PER_CASE_PASS: two cases and a copied case in one file; '
+              "draw, toggle and clear in one scene leave the other's layer intact")
+    finally:
+        bpy.context.window.scene = previous
+        for scene in (a, b):
+            layer.clear(scene)
+            bpy.data.scenes.remove(scene)
 
 
 def check_live_layer(addon):
@@ -487,6 +582,7 @@ def check_live_layer(addon):
     skull = addon._LIVE.skull
     try:
         scene.unit_settings.system, scene.unit_settings.scale_length = 'METRIC', .001
+        scene.gnm_settings.case_id = 'live-layer-check'
         addon._LIVE.skull = None
         # The eye layer reads the accepted points of the snapshot's craniometry document.
         _place_eye_points(addon, scene, P)
@@ -544,7 +640,7 @@ def check_live_layer(addon):
                    iterations=3, constructions=rows, construction_reasons=reasons, gerasimov_status=status)
         addon._apply_result(scene, res)
         _assert_layer(scene, [row for row in rows if row['primitives']])
-        assert 'GNM_CONSTR_nose_rynn_2010' not in bpy.data.collections
+        assert _cname(scene, 'nose_rynn_2010') not in bpy.data.collections
         assert scene.gnm_live.gerasimov_status == status
         assert scene.gnm_constructions.status.splitlines() == [
             "Eyes: Guyomarc'h 2012: drawn", 'Nose: Gerasimov (Ullrich & Stephan 2011): drawn',
@@ -560,13 +656,13 @@ def check_live_layer(addon):
 
         # Eyes out of the fit: the eye layer is cleared.
         addon._apply_result(scene, dict(res, constructions=no_eyes, construction_reasons=no_eye_reasons))
-        assert 'GNM_CONSTR_eyes_guyomarch_2012' not in bpy.data.collections
+        assert _cname(scene, 'eyes_guyomarch_2012') not in bpy.data.collections
         assert ("Eyes: Guyomarc'h 2012: eyes not enabled for the fit"
                 in scene.gnm_constructions.status.splitlines())
         # A refused fit has no pose: Gerasimov is cleared, the pose-free layers are drawn.
         addon._apply_result(scene, dict(status='error', error='Synthetic solver refusal', constructions=refused,
                                          construction_reasons=refused_reasons))
-        assert 'GNM_CONSTR_nose_gerasimov_ullrich_stephan_2011' not in bpy.data.collections
+        assert _cname(scene, GERASIMOV) not in bpy.data.collections
         assert scene.gnm_live.gerasimov_status == ''
         _assert_layer(scene, [row for row in refused if row['primitives']])
         # A result without constructions (an exception in the fit) leaves no stale layer.
@@ -733,6 +829,7 @@ def check_constructions_not_exported(addon, directory):
     leave_local_view = None
     try:
         scene.unit_settings.system, scene.unit_settings.scale_length = 'METRIC', .001
+        scene.gnm_settings.case_id = 'export-check-case'
         rows = _construction_rows(addon)
         layer.draw(scene, rows)
         objects = [o for o in scene.objects if o.name.startswith('GNM_CONSTR_')]
@@ -754,7 +851,7 @@ def check_constructions_not_exported(addon, directory):
         scene.collection.objects.link(copy)
         assert sources.generated_surface(copy)
         bpy.data.objects.remove(copy)
-        planes = {f"GNM_CONSTR_{row['method']}_{p['name']}": p['coordinates']
+        planes = {_oname(scene, row['method'], p['name']): p['coordinates']
                   for row in rows for p in row['primitives'] if p['kind'] == 'plane'}
         assert len(planes) == 4
         _check_bone_picks(scene, objects, planes)
@@ -770,9 +867,9 @@ def check_constructions_not_exported(addon, directory):
         # The right viewport's local view shows the fitted face: the new layer objects join it.
         space, leave_local_view = _local_view(scene, scene.objects[addon._case_name(addon.GNM_MESH_NAME, scene)])
         res = _check_live_budget(addon, scene)
-        drawn = sorted('GNM_CONSTR_' + row['method'] for row in res['constructions'] if row['primitives'])
-        assert {'GNM_CONSTR_eyes_guyomarch_2012', 'GNM_CONSTR_nose_rynn_2010',
-                'GNM_CONSTR_nose_tedeschi_oliveira_2016'} <= set(drawn), drawn
+        drawn = sorted(_cname(scene, row['method']) for row in res['constructions'] if row['primitives'])
+        assert {_cname(scene, method) for method in ('eyes_guyomarch_2012', 'nose_rynn_2010',
+                                                    'nose_tedeschi_oliveira_2016')} <= set(drawn), drawn
         assert sorted(c.name for c in scene.collection.children if c.name.startswith('GNM_CONSTR_')) == drawn
         assert scene.gnm_live.gerasimov_status.startswith('Gerasimov: '), scene.gnm_live.gerasimov_status
         constructions = {o.name for o in scene.objects if o.name.startswith('GNM_CONSTR_')}
@@ -822,5 +919,6 @@ def run_constructions_checks(addon, directory):
     check_snapshot_eye_observations(addon, directory)
     check_guided_eyes(addon, directory)
     check_layer_created_toggled_cleared(addon)
+    check_layers_per_case(addon)
     check_live_layer(addon)
     check_constructions_not_exported(addon, directory)

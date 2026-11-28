@@ -3641,7 +3641,7 @@ def register():
     bpy.types.Scene.gnm_restoration_active_index = IntProperty(default=0)
     _core_module('blender_workflow').register(sys.modules[__name__])
     _core_module('blender_craniometry').register(sys.modules[__name__])
-    _core_module('blender_constructions').register()
+    _core_module('blender_constructions').register(sys.modules[__name__])
     _core_module('blender_reference_frame').register(sys.modules[__name__])
     _core_module('blender_features').register(sys.modules[__name__])
     _core_module('blender_articulation').register(sys.modules[__name__])

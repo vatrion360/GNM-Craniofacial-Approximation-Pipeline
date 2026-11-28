@@ -1,11 +1,16 @@
 """Blender layer of the nose and eye constructions: one collection per method, diagnostic only.
 
 Main thread only. draw() takes Construction.as_dict() rows (world mm, the marker and skull
-space). The collection GNM_CONSTR_<method> holds one object per primitive,
-GNM_CONSTR_<method>_<primitive>:
+space). Each scene has its own layer, named per case with the add-on's _case_name convention
+like the other live objects: the collection GNM_CONSTR_<method>_<case> holds one object per
+primitive, GNM_CONSTR_<method>_<primitive>_<case>:
 - a point is a sphere empty of 1 mm;
 - a segment is a mesh with one edge;
 - a plane is the 60 x 60 mm square centred at its origin, perpendicular to its normal.
+
+A scene's layer is found among that scene's own child collections by its custom properties,
+never by a file-wide name, so drawing, clearing or toggling one scene never touches another
+scene's layer in the same .blend (not even a copied scene with the same case ID).
 
 The square is an outline without a face, and the meshes have only edges, so a construction
 never occludes a ray cast that picks bone. Construction objects never enter the fit, the face
@@ -33,14 +38,22 @@ PLANE_SIDE_MM = 60.0
 _VERTICES = {'segment': 2, 'plane': 4}
 _EDGES = {'segment': ((0, 1),), 'plane': ((0, 1), (1, 2), (2, 3), (3, 0))}
 _METHOD_KEY, _PRIMITIVE_KEY = 'gnm_construction', 'gnm_construction_primitive'
+_api = None  # the add-on module, set by register()
 
 
-def collection_name(method):
-    return PREFIX + method
+def collection_name(scene, method):
+    """GNM_CONSTR_<method>_<case>, through the add-on's _case_name."""
+    return _api._case_name(PREFIX + method, scene)
 
 
-def object_name(method, primitive):
-    return f'{PREFIX}{method}_{primitive}'
+def object_name(scene, method, primitive):
+    """GNM_CONSTR_<method>_<primitive>_<case>, through the add-on's _case_name."""
+    return _api._case_name(f'{PREFIX}{method}_{primitive}', scene)
+
+
+def layer_collection(scene, method):
+    """The scene's own collection of one method's layer, or None."""
+    return next((c for c in scene.collection.children if c.get(_METHOD_KEY) == method), None)
 
 
 def plane_corners(origin, normal, side_mm=PLANE_SIDE_MM):
@@ -74,8 +87,8 @@ def _fits(obj, primitive):
     return obj.type == 'MESH' and len(obj.data.vertices) == _VERTICES[primitive['kind']]
 
 
-def _new_object(collection, method, primitive, local):
-    name = object_name(method, primitive['name'])
+def _new_object(scene, collection, method, primitive, local):
+    name = object_name(scene, method, primitive['name'])
     if local is None:
         obj = bpy.data.objects.new(name, None)
         obj.empty_display_type = 'SPHERE'
@@ -127,11 +140,11 @@ def _remove(obj):
 
 
 def _collection(scene, method):
-    collection = bpy.data.collections.get(collection_name(method))
+    """The scene's collection of one method, created and linked under the scene when missing."""
+    collection = layer_collection(scene, method)
     if collection is None:
-        collection = bpy.data.collections.new(collection_name(method))
+        collection = bpy.data.collections.new(collection_name(scene, method))
         collection[_METHOD_KEY] = method
-    if scene.collection.children.get(collection.name) is None:
         scene.collection.children.link(collection)
     return collection
 
@@ -171,7 +184,7 @@ def draw(scene, constructions, *, local_view_of=None):
                 _remove(obj)
                 obj = None
             if obj is None:
-                obj = _new_object(collection, method, primitive, local)
+                obj = _new_object(scene, collection, method, primitive, local)
                 created.append(obj)
             _place(obj, centre, local)
         for obj in existing.values():
@@ -181,7 +194,8 @@ def draw(scene, constructions, *, local_view_of=None):
 
 
 def clear(scene, method=None):
-    """Remove the objects, meshes and collection of one method's layer, or of every method. MAIN thread.
+    """Remove the objects, meshes and collection of one method's layer in `scene`, or of every
+    method. MAIN thread. Other scenes' layers are never touched.
 
     Without a method, construction objects moved out of their collection in `scene` go too. An
     object of the user's linked into a layer collection is kept in `scene`.
@@ -190,7 +204,7 @@ def clear(scene, method=None):
         raise ValueError(f'Unknown construction method {method!r}')
     methods = METHODS if method is None else (method,)
     for name in methods:
-        collection = bpy.data.collections.get(collection_name(name))
+        collection = layer_collection(scene, name)
         if collection is None:
             continue
         for obj in list(collection.objects):
@@ -236,8 +250,9 @@ def draw_panel(layout, scene):
 
 
 def _visibility_changed(self, context):
+    """Hide or show the layer collections of the scene that owns these settings."""
     for method in METHODS:
-        collection = bpy.data.collections.get(collection_name(method))
+        collection = layer_collection(self.id_data, method)
         if collection is not None:
             collection.hide_viewport = not getattr(self, method)
 
@@ -262,7 +277,9 @@ class GNMConstructionSettings(PropertyGroup):
 CLASSES = (GNMConstructionSettings,)
 
 
-def register():
+def register(addon):
+    global _api
+    _api = addon
     for cls in CLASSES:
         bpy.utils.register_class(cls)
     bpy.types.Scene.gnm_constructions = PointerProperty(type=GNMConstructionSettings)
