@@ -20,13 +20,19 @@ def sample():
 def test_bundled_sources_are_unverified_and_unconfigured():
     loaded = rules.load_registry()
     document = loaded.document
-    assert len(document['rules']) == 6
+    assert len(document['rules']) == 10
     assert {row['feature'] for row in document['rules']} == {'eyes', 'nose', 'mouth', 'ears'}
+    executable = {'eyes_guyomarch_2012', 'nose_rynn_2010', 'nose_tedeschi_oliveira_2016',
+                  'nose_gerasimov_ullrich_stephan_2011'}
+    stubs = [row for row in document['rules'] if row['id'] not in executable]
+    assert len(stubs) == 6
     assert all(row['status'] == 'needs_verification' and row['tested_error'] is None
-               and row['implementation_id'] is None for row in document['rules'])
-    assert all(row['reference']['citation'] is None for row in document['rules'])
-    assert len([row for row in document['rules'] if row['reference']['doi']]) == 4
-    assert len(loaded.warnings) == 7
+               and row['implementation_id'] is None for row in stubs)
+    assert all(row['status'] == 'needs_verification' and row['tested_error'] is None
+               for row in document['rules'])
+    assert all(row['reference']['citation'] is None for row in stubs)
+    assert len([row for row in stubs if row['reference']['doi']]) == 4
+    assert len(loaded.warnings) == 11
     assert 'case applicability' in loaded.warnings[0]
     assert loaded.sha256 == hashlib.sha256((rules.DATA_DIR/'registry.json').read_bytes()).hexdigest()
     assert loaded.schema_sha256 == hashlib.sha256((rules.DATA_DIR/'schema.json').read_bytes()).hexdigest()
@@ -211,7 +217,7 @@ sys.addaudithook(no_network)
 from urllib.parse import quote_from_bytes
 assert quote_from_bytes(b'a b') == 'a%20b'
 from cranio.rules import load_registry
-assert len(load_registry().document['rules']) == 6
+assert len(load_registry().document['rules']) == 10
 # Negative controls: both guards must still reject the prohibited operations.
 for name in sorted(forbidden):
     try:

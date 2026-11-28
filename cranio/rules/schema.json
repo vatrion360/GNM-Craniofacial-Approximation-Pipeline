@@ -198,7 +198,7 @@
             "string",
             "null"
           ],
-          "pattern": "[a-z][a-z0-9_]*"
+          "pattern": "[a-z][a-z0-9_]*|cranio\\.rules\\.[a-z]+\\.[a-z][a-z0-9_]*"
         },
         "verification": {
           "type": "object",

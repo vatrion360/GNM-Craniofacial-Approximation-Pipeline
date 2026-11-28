@@ -236,6 +236,168 @@
         }
       },
       "notes": "TODO(verify-source): bibliography supplied in TASKS.md; primary text, full citation, exact rule, errors and applicability not verified. No numerical prediction implemented. Ear prediction remains unspecified; future execution policy is unused."
+    },
+    {
+      "id": "eyes_guyomarch_2012",
+      "feature": "eyes",
+      "status": "needs_verification",
+      "reference": {
+        "citation": "Guyomarc'h P, Dutailly B, Couture C, Coqueugniot H (2012). Anatomical Placement of the Human Eyeball in the Orbit—Validation Using CT Scans of Living Adults and Prediction for Facial Approximation. J Forensic Sci 57(5):1271-1275.",
+        "doi": "10.1111/j.1556-4029.2012.02075.x",
+        "supplied_reference": null
+      },
+      "tested_error": null,
+      "applicability": {
+        "sex": [
+          "both; sex-specific regressions did not improve prediction"
+        ],
+        "ancestry": [
+          "French clinical sample; ethnicity not recorded"
+        ],
+        "dentition": [
+          "not applicable"
+        ],
+        "notes": "adults 18-95 years, both orbits"
+      },
+      "implementation_id": "cranio.rules.eyes.predict_guyomarch_2012",
+      "verification": {
+        "source": {
+          "status": "verified",
+          "reviewer": "project author (design approval, 27.11.2026)",
+          "evidence": "Guyomarc'h et al. 2012, Tables 1, 2 and 4; PDF supplied by the author on 27.11.2026",
+          "scope": "proportional placement of oculus anterius; adults; both orbits"
+        },
+        "implementation": {
+          "status": "tested",
+          "reviewer": "implementer",
+          "evidence": "tests/test_constructions_eyes.py and tests/test_rule_gate.py (hand-computed reference cases)",
+          "scope": "proportional placement of oculus anterius; adults; both orbits"
+        },
+        "external": {
+          "status": "not_validated",
+          "reviewer": null,
+          "evidence": null,
+          "scope": null
+        }
+      },
+      "notes": "Executable proportional eyeball placement (oculus anterius), construction in cranio.constructions.eyes. Published SEE (SI 1.4, ML 1.3, AP 2.3 mm) is reference text only. No external validation."
+    },
+    {
+      "id": "nose_rynn_2010",
+      "feature": "nose",
+      "status": "needs_verification",
+      "reference": {
+        "citation": null,
+        "doi": "10.1007/s12024-009-9124-6",
+        "supplied_reference": "Rynn C, Wilkinson CM, Peters HL (2010). Prediction of nasal morphology from the skull. Forensic Sci Med Pathol 6:20-34."
+      },
+      "tested_error": null,
+      "applicability": {
+        "sex": null,
+        "ancestry": null,
+        "dentition": null,
+        "notes": null
+      },
+      "implementation_id": null,
+      "verification": {
+        "source": {
+          "status": "not_verified",
+          "reviewer": null,
+          "evidence": null,
+          "scope": null
+        },
+        "implementation": {
+          "status": "not_tested",
+          "reviewer": null,
+          "evidence": null,
+          "scope": null
+        },
+        "external": {
+          "status": "not_validated",
+          "reviewer": null,
+          "evidence": null,
+          "scope": null
+        }
+      },
+      "notes": "Diagnostic only: executable construction in cranio.constructions.nose, never used in the fit. TODO(verify-source): primary text, exact rule, errors and applicability not verified."
+    },
+    {
+      "id": "nose_tedeschi_oliveira_2016",
+      "feature": "nose",
+      "status": "needs_verification",
+      "reference": {
+        "citation": null,
+        "doi": null,
+        "supplied_reference": "Tedeschi-Oliveira SV et al. (2016). Forensic Sci Int 266:123-129."
+      },
+      "tested_error": null,
+      "applicability": {
+        "sex": null,
+        "ancestry": null,
+        "dentition": null,
+        "notes": null
+      },
+      "implementation_id": null,
+      "verification": {
+        "source": {
+          "status": "not_verified",
+          "reviewer": null,
+          "evidence": null,
+          "scope": null
+        },
+        "implementation": {
+          "status": "not_tested",
+          "reviewer": null,
+          "evidence": null,
+          "scope": null
+        },
+        "external": {
+          "status": "not_validated",
+          "reviewer": null,
+          "evidence": null,
+          "scope": null
+        }
+      },
+      "notes": "Diagnostic only: executable construction in cranio.constructions.nose, never used in the fit. TODO(verify-source): primary text, exact rule, errors and applicability not verified."
+    },
+    {
+      "id": "nose_gerasimov_ullrich_stephan_2011",
+      "feature": "nose",
+      "status": "needs_verification",
+      "reference": {
+        "citation": null,
+        "doi": null,
+        "supplied_reference": "Gerasimov method as evaluated by Ullrich and Stephan (2011). J Forensic Sci 56(2):470-474."
+      },
+      "tested_error": null,
+      "applicability": {
+        "sex": null,
+        "ancestry": null,
+        "dentition": null,
+        "notes": null
+      },
+      "implementation_id": null,
+      "verification": {
+        "source": {
+          "status": "not_verified",
+          "reviewer": null,
+          "evidence": null,
+          "scope": null
+        },
+        "implementation": {
+          "status": "not_tested",
+          "reviewer": null,
+          "evidence": null,
+          "scope": null
+        },
+        "external": {
+          "status": "not_validated",
+          "reviewer": null,
+          "evidence": null,
+          "scope": null
+        }
+      },
+      "notes": "Diagnostic only: executable construction in cranio.constructions.nose, never used in the fit. TODO(verify-source): primary text, exact rule, errors and applicability not verified."
     }
   ]
 }

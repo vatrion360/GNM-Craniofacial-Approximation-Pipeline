@@ -16,6 +16,15 @@ class NotConfigured(RuntimeError):
         super().__init__(f'{rule_id}: NotConfigured; '+ '; '.join(self.missing))
 
 
+class NotAuthorized(RuntimeError):
+    """A rule exists but is not authorized for the requested use."""
+
+    def __init__(self, rule_id: str, reasons: tuple[str, ...]):
+        self.rule_id = rule_id
+        self.reasons = tuple(reasons)
+        super().__init__(f'{rule_id}: NotAuthorized; '+ '; '.join(self.reasons))
+
+
 def _finite(value: object, name: str) -> None:
     if type(value) not in (int, float):
         raise ValueError(f'{name}: a finite number is required, not a boolean or string')

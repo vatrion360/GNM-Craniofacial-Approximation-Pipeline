@@ -73,7 +73,11 @@ def test_unknown_and_inapplicable_are_distinct():
         assert result.as_dict()['sd'] is None
 
 
-@pytest.mark.parametrize('rule_id', [row['id'] for row in load_registry().document['rules'] if row['feature'] != 'ears'])
+STUB_IDS = ('eyes_stephan_davidson_2008', 'eyes_stephan_huang_davidson_2009',
+            'mouth_stephan_evaluation', 'mouth_stephan_murphy_2008', 'nose_projection_guidelines')
+
+
+@pytest.mark.parametrize('rule_id', STUB_IDS)
 def test_unconfigured_rules_never_read_or_modify_observations(rule_id):
     observations = {'synthetic': [1., 2., 3.]}
     original = copy.deepcopy(observations)
@@ -135,7 +139,9 @@ def test_readiness_is_deterministic_and_does_not_mutate_registry():
     first = readiness(registry)
     assert first == readiness(registry) and before == registry.document
     assert [row['execution_status'] for row in first['rules']].count('not_configured') == 5
-    assert first['rules'][-1]['execution_status'] == 'unused'
+    by_id = {row['id']: row for row in first['rules']}
+    assert by_id['ears_guyomarch_stephan_2012']['execution_status'] == 'unused'
+    assert [row['execution_status'] for row in first['rules']].count('available') == 4
     assert all(row['result']['prediction'] is None and row['result']['sd'] is None
                and row['result']['applicable'] is None for row in first['rules'])
     assert first['registry']['sha256'] == registry.sha256
@@ -169,7 +175,7 @@ def no_network(event, args):
 builtins.__import__ = guarded
 sys.addaudithook(no_network)
 from cranio.rules.engine import readiness
-assert len(readiness()['rules']) == 6
+assert len(readiness()['rules']) == 10
 '''
     result = subprocess.run([sys.executable, '-I', '-S', '-c', script,
                              str(Path(__file__).resolve().parents[1])], capture_output=True, text=True)
