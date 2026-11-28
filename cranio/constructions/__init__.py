@@ -43,3 +43,18 @@ class Construction:
             'missing': list(self.missing),
             'notes': list(self.notes),
         }
+
+
+def xyz(v):
+    """Coordinates as a tuple of Python floats."""
+    return tuple(float(x) for x in v)
+
+
+def segment(name, role, a, b):
+    return Primitive(name, 'segment', role, (xyz(a), xyz(b)))
+
+
+def line(name, through, direction, half_length_mm=20.0):
+    """Axis segment of ``half_length_mm`` each way through a point."""
+    return segment(name, 'axis', through - half_length_mm * direction,
+                   through + half_length_mm * direction)

@@ -8,7 +8,7 @@ from dlom, in a frame built on the four-point Frankfort plane.
 """
 import numpy as np
 
-from . import Construction, Primitive
+from . import Construction, Primitive, line, segment, xyz
 from .frames import mean_plane, project_onto_plane, solve_planes, unit
 
 GUYOMARCH_CODES = ('po_R', 'po_L', 'or_R', 'or_L', 'd_R', 'd_L', 'ec_R', 'ec_L',
@@ -23,22 +23,8 @@ SAMPLE_RANGE_MM = {'OBH_R': (29.0, 44.1), 'OBH_L': (28.4, 45.6),
                    'OBB_R': (33.0, 45.3), 'OBB_L': (33.2, 45.6)}
 PUBLISHED_SEE_MM = {'superoinferior': 1.4, 'mediolateral': 1.3, 'anteroposterior': 2.3}
 
-_HALF_LINE_MM = 20.0
 _SAGITTAL_NOTE = ('sagittal orientation: porion-porion direction projected on FH '
                   '(interpretation; the article does not specify it)')
-
-
-def _t(v):
-    return tuple(float(x) for x in v)
-
-
-def _segment(name, role, a, b):
-    return Primitive(name, 'segment', role, (_t(a), _t(b)))
-
-
-def _line(name, through, direction):
-    return _segment(name, 'axis', through - _HALF_LINE_MM * direction,
-                    through + _HALF_LINE_MM * direction)
 
 
 def guyomarch_2012(points):
@@ -54,7 +40,7 @@ def guyomarch_2012(points):
     left = unit(project_onto_plane(pts['po_L'] - pts['po_R'], n_fh), 'porion-porion on FH')
     measures = {'FH_rms_mm': rms}
     notes = [_SAGITTAL_NOTE]
-    primitives = [Primitive('FH', 'plane', 'axis', (_t(centre), _t(n_fh)))]
+    primitives = [Primitive('FH', 'plane', 'axis', (xyz(centre), xyz(n_fh)))]
 
     sk_present = [pts[c] for c in ('sk_R', 'sk_L') if c in pts]
     d_present = [pts[c] for c in ('d_R', 'd_L') if c in pts]
@@ -67,7 +53,7 @@ def guyomarch_2012(points):
     po_mid = (pts['po_R'] + pts['po_L']) / 2
     if anterior @ (np.mean(d_present, axis=0) - po_mid) < 0:
         anterior = -anterior
-    axes = {'superior': _t(superior), 'left': _t(left), 'anterior': _t(anterior)}
+    axes = {'superior': xyz(superior), 'left': xyz(left), 'anterior': xyz(anterior)}
 
     predicted = {}
     for s in ('L', 'R'):
@@ -84,7 +70,7 @@ def guyomarch_2012(points):
             [superior @ sk - SI_FRACTION * obh,
              lat @ d + ML_FRACTION * obb,
              anterior @ dlom + AP_FRACTION * obh])
-        predicted[f'oa_{s}'] = _t(oa)
+        predicted[f'oa_{s}'] = xyz(oa)
         measures[f'OBH_{s}'] = obh
         measures[f'OBB_{s}'] = obb
         for name, value in ((f'OBH_{s}', obh), (f'OBB_{s}', obb)):
@@ -92,12 +78,12 @@ def guyomarch_2012(points):
             if not lo <= value <= hi:
                 notes.append(f'{name} = {value:.1f} mm outside the article sample range [{lo}, {hi}]')
         primitives += [
-            _line(f'SOM_{s}', sk, lat), _line(f'IOM_{s}', orb, lat),
-            _line(f'MOM_{s}', d, superior), _line(f'LOM_{s}', ec, superior),
-            _line(f'DLOM_{s}', dlom, superior),
-            _segment(f'OBH_{s}', 'measure', sk, sk - obh * superior),
-            _segment(f'OBB_{s}', 'measure', d, ec),
-            Primitive(f'oa_{s}', 'point', 'prediction', (_t(oa),)),
+            line(f'SOM_{s}', sk, lat), line(f'IOM_{s}', orb, lat),
+            line(f'MOM_{s}', d, superior), line(f'LOM_{s}', ec, superior),
+            line(f'DLOM_{s}', dlom, superior),
+            segment(f'OBH_{s}', 'measure', sk, sk - obh * superior),
+            segment(f'OBB_{s}', 'measure', d, ec),
+            Primitive(f'oa_{s}', 'point', 'prediction', (xyz(oa),)),
         ]
 
     return Construction(method, predicted, tuple(primitives), axes, measures, missing,
