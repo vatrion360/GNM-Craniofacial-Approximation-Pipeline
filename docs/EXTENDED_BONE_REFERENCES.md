@@ -1,10 +1,14 @@
 # A4.1 — optional extended bone-reference catalogue
 
 The standard lists remain **the 80 catalog skin/tissue markers, 22 bone references and 14
-Table 3 chords**. In Blender, **Add Extended Bone References (+12)** explicitly
-extends the bone list to 34 positions. It adds no skin targets, tissue depths,
-GNM vertices, measurement constraints or automatic mirroring. The existing fit,
-marker-count lambda and 14 measurement controls are unchanged.
+Table 3 chords**. In Blender, **Add Extended Bone References (+16)** explicitly
+extends the bone list to 38 positions: the 12 references below plus the four
+Guyomarc'h 2012 orbit points (`sk_R`, `sk_L`, `dlom_R`, `dlom_L`). **Add Feature
+Bone References** brings it to 42. It adds no skin targets, tissue depths, GNM
+vertices, measurement constraints or automatic mirroring. The existing fit,
+marker-count lambda and 14 measurement controls are unchanged; the orbit points
+reach the fit only through the Guyomarc'h eye rule, when the case puts the eyes in
+the fit ([nose and eye constructions](NOSE_EYE_CONSTRUCTIONS.md)).
 
 ## Catalogue and duplicate prevention
 
@@ -18,6 +22,12 @@ marker-count lambda and 14 measurement controls are unchanged.
 | `or_R`, `or_L` | Orbitale, using the existing Orbitale (former Suborbitale) definition | `Orbitale_Right`, `Orbitale_Left`; not the infraorbital-foramen markers |
 | `co_R`, `co_L` | Condylion right/left | None configured |
 | `zm_R`, `zm_L` | Zygomaxillare right/left | None configured |
+| `sk_R`, `sk_L` | Supraconchion right/left: "The highest point on the orbital rim" (Guyomarc'h et al. 2012, Table 1, after Bräuer 1988) | None; not a marker (`MidSupraorbital_*` does not stand in for it) |
+| `dlom_R`, `dlom_L` | Deepest lateral orbital margin right/left: "The deepest point on the lateral orbital rim" (Guyomarc'h et al. 2012, Table 1, after Stephan & Davidson 2008) | None; not a marker |
+
+The four orbit points (`cranio.landmarks.ORBIT_REFERENCE_EXTENSIONS`) come with
+the article's definition text and source filled in; the operator still reviews
+them on each case.
 
 Basion (`ba`), Bregma (`b`), Opisthocranion (`op`) and bilateral Frontotemporale
 (`ft_R`, `ft_L`) already exist in the standard bone registry and are not added
@@ -43,7 +53,7 @@ existing marker values stay in the original registry and case, not duplicated he
 ## Placement and definition review
 
 1. Open **Cranial Measurements (Table 3)** and press **Add Extended Bone References
-   (+12)**. Repeating either initialization button preserves current placements,
+   (+16)**. Repeating either initialization button preserves current placements,
    case definitions, sources, notes, tissue controls and review state. The standard
    button never removes extended references already in a saved scene.
 2. Choose a reference and **Place Bone Reference** on a registered surface.
@@ -106,7 +116,7 @@ See [execution and deviations](TASK_A4_1.md).
 
 ## Optional feature extension (A4.3)
 
-The original INIT/INIT_EXTENDED actions still produce 22/34 rows. The separate
-**Add Feature Bone References** action extends to 38 with Prosthion, Pogonion
+The original INIT/INIT_EXTENDED actions produce 22/38 rows. The separate
+**Add Feature Bone References** action extends to 42 with Prosthion, Pogonion
 and bilateral Gonion bone records. These reuse existing marker associations
 and bone definitions; they do not add tissue targets. See [features](CRANIAL_FEATURES.md).

@@ -8,8 +8,9 @@ dependent measurements. The sources and definitions must be reviewed by the oper
 ## Blender and offline workflow
 
 The original reference initialization remains **22** rows; extended initialization
-remains **34**. **Add Feature Bone References** explicitly initializes **38** by
-adding `pr` (Prosthion), `pg` (Pogonion), `go_R` and `go_L`. These reuse bone-site
+gives **38** (with the four Guyomarc'h 2012 orbit points). **Add Feature Bone
+References** explicitly initializes **42** by adding `pr` (Prosthion), `pg`
+(Pogonion), `go_R` and `go_L`. These reuse bone-site
 text already in `paper_reference.py` (Table 2), still requiring case review.
 They associate with existing `Prosthion`, `Pogonion`, `Gonion_Right` and `Gonion_Left`
 markers (old labels `Prosthion_BuzaSup`, `Gonion_Dr`, `Gonion_St` are aliases). They do not add tissue targets or guess GNM vertices. The existing

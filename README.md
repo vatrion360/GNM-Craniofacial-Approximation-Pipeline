@@ -141,18 +141,23 @@ See [fragment registration, input preparation and scoring](docs/FRAGMENT_PROPOSA
 See [how to prepare reference annotations](docs/PLACEMENT_ATLAS.md). Viewing a
 reference never places a marker in the case or changes its fit weight or review status.
 
-The craniometry panel also offers **Add Extended Bone References (+12)**:
-34 bone positions instead of the standard 22, while the tissue markers and
+The craniometry panel also offers **Add Extended Bone References (+16)**:
+38 bone positions instead of the standard 22, while the tissue markers and
 14 chords remain unchanged. This opt-in catalogue adds Subspinale, mandibular
-references, Porion, orbital-rim references, Condylion and Zygomaxillare. Known
-counterparts reuse existing marker labels; unconfigured definitions require
-operator text and source before confirmation. No new tissue depths, GNM indices
-or fitting constraints are guessed. See [placement, review and compatibility](docs/EXTENDED_BONE_REFERENCES.md).
+references, Porion, orbital-rim references, Condylion, Zygomaxillare and the
+Guyomarc'h 2012 orbit points supraconchion (`sk_R`/`sk_L`) and deepest lateral
+orbital-rim point (`dlom_R`/`dlom_L`). **Add Feature Bone References** brings the
+list to 42. Known counterparts reuse existing marker labels; unconfigured
+definitions require operator text and source before confirmation. No new tissue
+depths, GNM indices or marker fitting constraints are guessed; only the
+Guyomarc'h eye rule reads the orbit points, when the eyes are put in the fit
+([nose and eye constructions](docs/NOSE_EYE_CONSTRUCTIONS.md)). See
+[placement, review and compatibility](docs/EXTENDED_BONE_REFERENCES.md).
 
 | Bone-reference control | Default | Effect |
 |---|---|---|
 | Add 22 Bone References / 14 Measurements | Existing initialization | Original reference set, current case work preserved |
-| Add Extended Bone References (+12) | Off until clicked | Add the optional references without new skin targets |
+| Add Extended Bone References (+16) | Off until clicked | Add the optional references without new skin targets |
 | Case landmark definition / Definition source | Empty when unconfigured | Required before confirming a new reference; edits invalidate review |
 
 For a manual depth scenario, check one or more rows using the **left-hand adjustment checkboxes**, enter **Change (%)**, choose **Increase** or **Decrease**, and press **Apply to Selected Depths**. The operation changes the current mm values in that same list and moves existing skin targets along their current axes. Selection is independent of **Include in fit**. Repeated applications compound; use Undo to revert. Only Blender provides this control; an exported CSV contains the edited targets without any additional offline multiplier.
@@ -332,7 +337,7 @@ explicit configuration/review. [Workflow and geometric conventions](docs/CRANIAL
 
 | Control / command | Default | Behavior |
 |---|---|---|
-| Add Feature Bone References | Not initialized | Extend 22/34 bone rows to 38; reuse pr/pg/go skin-marker associations without new targets |
+| Add Feature Bone References | Not initialized | Extend 22/38 bone rows to 42; reuse pr/pg/go skin-marker associations without new targets |
 | Cranial Features → Write Blank Protocol | Explicit action | Null definitions, no norms/error values |
 | Compute / Export Reviewed Features | Explicit action | Write fresh JSON and Blender text; unavailable features remain explicit |
 | `python -m cranio.features template` | Explicit command | `--output` blank configuration |
@@ -401,37 +406,47 @@ separate; default live/offline fitting is unchanged.
 
 ## Anatomical-rule evidence registry (A3.1)
 
-Eye, nose, mouth and ear rule metadata can be inspected offline. The bundled
-bibliographic leads are **unverified and unimplemented**; missing formulas,
-errors and applicability remain null. The registry does not change the face or
-activate constraints. [Schema, review states and limitations](docs/ANATOMICAL_RULES.md).
+Eye, nose, mouth and ear rule metadata can be inspected offline. Ten rules are
+bundled. The six original bibliographic leads stay **unverified and
+unimplemented**; their missing formulas, errors and applicability remain null.
+Four rules have code-owned constructions: the **Guyomarc'h 2012 eye rule**
+(source verified, implementation tested) can enter the fit behind the
+verification gate, when the case document puts the eyes in the fit; the three
+nose rules (Gerasimov, Rynn 2010, Tedeschi-Oliveira 2016) are diagnostic only and
+come from source interpretations not yet verified. The registry alone never
+changes the face or activates a constraint. [Schema, review states and
+limitations](docs/ANATOMICAL_RULES.md); [nose and eye
+constructions](docs/NOSE_EYE_CONSTRUCTIONS.md).
 
 | Command / field | Default | Behavior |
 |---|---|---|
-| `python -m cranio.rules inspect` | Bundled unverified catalogue | Print metadata, warnings and content/schema hashes |
+| `python -m cranio.rules inspect` | Bundled catalogue | Print metadata, warnings and content/schema hashes |
 | `inspect --input PATH` | No external file | Validate one explicit local JSON; no network access |
 | `template --id ID --output PATH` | Explicit action | Write an empty catalogue; refuse overwrite |
-| `status` / `verification` | `needs_verification` / unreviewed | Distinguish source verification, implementation testing and external evidence |
-| `implementation_id`, `tested_error`, applicability | Unconfigured | No execution, imputed errors or presumed case applicability |
+| `status` / `verification` | `needs_verification` / per rule | Distinguish source verification, implementation testing and external evidence |
+| `implementation_id`, `tested_error`, applicability | Unconfigured except the eye rule | Identifiers only; execution is code-owned, no imputed errors or presumed case applicability |
 
 Registry/schema data ship in both the wheel and addon ZIP. The optional Blender
-panel below exposes their status; numerical rule predictions remain pending.
+panel below exposes their status.
 
 ## Anatomical-rule contracts (A3.2 infrastructure)
 
-The rule API now distinguishes unconfigured formulas, unused features and unknown
-case applicability. No numerical anatomical predictor is enabled. [Contracts and
-remaining source requirements](docs/ANATOMICAL_RULES.md#a32-contract-and-unavailable-rule-handling).
+The rule API distinguishes unconfigured formulas, unused features, unknown case
+applicability and the use of a result. [Contracts and remaining source
+requirements](docs/ANATOMICAL_RULES.md#a32-contract-and-unavailable-rule-handling);
+[the verification gate](docs/ANATOMICAL_RULES.md#construction-rules-and-the-verification-gate).
 
 | Command / API | Behavior |
 |---|---|
-| `python -m cranio.rules status [--input PATH] [--rule ID]` | Case-free readiness JSON; five bundled leads unconfigured, ear prediction unused |
-| `cranio.rules.engine.predict(...)` | Source-missing stubs raise `NotConfigured`; unused rules return null predictions/SD/applicability |
+| `python -m cranio.rules status [--input PATH] [--rule ID]` | Case-free readiness JSON; four construction rules available, five bundled leads unconfigured, ear prediction unused |
+| `cranio.rules.engine.predict(..., use='diagnostic')` | Runs a routed construction (an unverified source is labelled `source not verified`); the old stubs still raise `NotConfigured`; unused rules return null predictions/SD/applicability |
+| `cranio.rules.engine.predict(..., use='fit')` | Only a verified, tested rule outside the diagnostic-only nose set; otherwise `NotAuthorized` with the reasons |
 | `Prediction` / `RuleResult` | Explicit units, finite values, immutable results and tri-state applicability; no SD imputation |
 
 A valid status report exits successfully even when no predictions are available.
-Changing registry review flags cannot activate a formula. Source-confirmed
-formulas and their numerical reference tests are still required to complete A3.2.
+Changing registry review flags cannot activate a formula: routes are code-owned and
+the nose rules are refused for the fit whatever their registry rows say. The other
+leads still need source-confirmed formulas and numerical reference tests.
 
 ## Optional native-mesh feature measurements (A3.3 core)
 

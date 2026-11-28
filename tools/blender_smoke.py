@@ -79,7 +79,7 @@ with tempfile.TemporaryDirectory() as directory:
     assert all(row['status'] == 'needs_verification' for row in registry.document['rules'])
     assert all(row['implementation_id'] is None for row in registry.document['rules']
                if row['id'] not in executable)
-    assert registry.warnings and registry.record()['execution'] == 'not_implemented'
+    assert registry.warnings and registry.record()['execution'] == 'gated_rules'
     print('BLENDER_RULE_REGISTRY_PASS')
     availability = addon._core_module('rules.engine').readiness(registry)
     statuses = {r['id']: r['execution_status'] for r in availability['rules']}

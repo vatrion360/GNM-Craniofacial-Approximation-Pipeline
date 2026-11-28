@@ -1,7 +1,12 @@
-"""Fail-closed dispatch for A3.2 stubs, not an executable formula catalogue.
+"""Fail-closed dispatch of code-owned rule routes, not a dynamic formula catalogue.
 
 Only fixed code-owned IDs are routed. Registry status/implementation_id cannot
-load Python, evaluate expressions or activate predictions. No formula is enabled.
+load Python, evaluate expressions or activate predictions. Four routes execute a
+construction (IMPLEMENTED): the Guyomarc'h 2012 eyes and the Gerasimov, Rynn 2010
+and Tedeschi-Oliveira 2016 noses. The remaining A3.2 stubs raise NotConfigured or
+return unused nulls. ``use='fit'`` passes only a rule whose registry row has a
+verified source and a tested implementation and that is outside FIT_FORBIDDEN, so
+the nose rules stay diagnostic whatever their registry rows say.
 """
 from collections.abc import Mapping
 

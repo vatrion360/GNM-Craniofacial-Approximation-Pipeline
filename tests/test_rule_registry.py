@@ -17,7 +17,14 @@ def sample():
     return document
 
 
-def test_bundled_sources_are_unverified_and_unconfigured():
+def test_bundled_stubs_stay_unverified_and_unconfigured_beside_four_constructions():
+    """The six A3.2 leads stay unverified stubs; four rows have code-owned constructions.
+
+    Only eyes_guyomarch_2012 is source-verified and implementation-tested (it may enter the
+    fit). The three nose rows keep implementation_id null and an unverified source although
+    their constructions execute in diagnostic mode: the engine routes by code-owned ID, never
+    by implementation_id, and FIT_FORBIDDEN keeps them out of the fit.
+    """
     loaded = rules.load_registry()
     document = loaded.document
     assert len(document['rules']) == 10
@@ -147,7 +154,7 @@ def test_validated_requires_separate_review_claims_and_does_not_enable_execution
     path = tmp_path/'registry.json'
     path.write_text(json.dumps(document))
     loaded = rules.load_registry(path)
-    assert loaded.record()['execution'] == 'not_implemented'
+    assert loaded.record()['execution'] == 'gated_rules'
     assert loaded.document['rules'][0]['status'] == 'validated'
     assert any('case applicability' in w for w in loaded.warnings)
     for kind, field in [('source', 'citation'), ('implementation', 'implementation_id')]:
@@ -193,7 +200,7 @@ def test_cli_is_deterministic_and_templates_do_not_replace_inputs(tmp_path):
     command = [sys.executable, '-m', 'cranio.rules', 'inspect']
     first = subprocess.run(command, capture_output=True, check=True).stdout
     assert first == subprocess.run(command, capture_output=True, check=True).stdout
-    assert json.loads(first)['record']['execution'] == 'not_implemented'
+    assert json.loads(first)['record']['execution'] == 'gated_rules'
     missing = subprocess.run(command+['--input', str(tmp_path/'missing.json')], capture_output=True)
     assert missing.returncode == 2 and b'Rule registry:' in missing.stderr
 

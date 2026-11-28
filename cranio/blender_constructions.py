@@ -9,8 +9,11 @@ primitive, GNM_CONSTR_<method>_<primitive>_<case>:
 - a plane is the 60 x 60 mm square centred at its origin, perpendicular to its normal.
 
 A scene's layer is found among that scene's own child collections by its custom properties,
-never by a file-wide name, so drawing, clearing or toggling one scene never touches another
-scene's layer in the same .blend (not even a copied scene with the same case ID).
+never by a file-wide name, so drawing, clearing or toggling one scene does not touch the layer
+of another scene that has its own collections (a separate case, or a Full Copy of a scene).
+Scenes that share collections (a Linked Copy) also share the layer: a draw or clear in one
+shows in the other. A layer collection the user nests inside another collection is not found
+as the scene's layer, so the next draw adds a new one beside it.
 
 The square is an outline without a face, and the meshes have only edges, so a construction
 never occludes a ray cast that picks bone. Construction objects never enter the fit, the face

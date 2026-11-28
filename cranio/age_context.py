@@ -1,7 +1,12 @@
-"""Operator-declared age intervals: a tissue-table audit, never a fitting rule.
+"""Operator-declared age intervals: a tissue-table audit, never a fitting target.
 
 Bounds imply neither a distribution nor a confidence level. Operator review is
 not independent validation. All unknown scientific values stay null.
+
+The declared range also decides the applicability of the Guyomarc'h 2012 eye rule
+(cranio.rules.eyes): its eyes enter the fit only with a declared lower bound of at
+least 18 years. The age changes no target, sigma or tissue value; an unreviewed
+estimate or an upper bound past 95 years is noted, not refused.
 """
 import argparse
 import copy

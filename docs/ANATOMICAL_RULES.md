@@ -1,9 +1,13 @@
 # Anatomical-rule evidence registry (A3.1)
 
 The registry records evidence metadata for candidate eye, nose, mouth and ear
-rules. It does not predict anatomy, load implementations, score a face, choose
-weights or modify any fitting result. It is available in the Python package and
-Blender addon ZIP; a Blender rule panel and numerical rules are separate tasks.
+rules. The registry itself does not predict anatomy, load implementations, score a
+face, choose weights or modify any fitting result. It is available in the Python
+package and Blender addon ZIP. Four rows now have code-owned constructions that
+`cranio.rules.engine` runs (the Guyomarc'h 2012 eyes, which may enter the fit
+behind the verification gate, and three diagnostic nose rules); see
+[Construction rules and the verification gate](#construction-rules-and-the-verification-gate)
+and [Nose and eye constructions](NOSE_EYE_CONSTRUCTIONS.md).
 
 ## Inspect and prepare
 
@@ -90,7 +94,7 @@ scientific approval badge or automatic anatomy adjustment follows from a status.
 
 ## Bundled bibliography and limitations
 
-Six entries preserve only the bibliographic leads supplied in TASKS.md:
+Six original entries preserve only the bibliographic leads supplied in TASKS.md:
 Stephan & Davidson (2008), Stephan/Huang/Davidson (2009), Stephan's mouth-width
 evaluation, Stephan & Murphy (2008), the supplied nose-projection guideline title,
 and Guyomarc'h & Stephan (2012). All remain `needs_verification`, including the ear
@@ -99,17 +103,28 @@ Four supplied DOIs are retained. Missing titles, full citations, nose authors/DO
 formulas, coefficients, tested errors and applicability are not completed from
 memory or secondary sources. Primary texts were not verified for this increment.
 
-A3.2 will implement only source-confirmed formulas with hand-computed tests.
-A3.3/A3.4 will separately address reviewed model correspondences, comparisons and
-Blender display. This registry introduces no GNM indices, anatomical constants,
-confidence estimates, tissue updates, new fitting defaults or runtime dependency.
-CT validation remains independent and is not replaced by metadata/schema tests.
+Four later entries carry the nose and eye constructions: `eyes_guyomarch_2012`
+(full citation; source `verified`, reviewer the project author by design approval,
+evidence Tables 1, 2 and 4 of the article PDF; implementation `tested`; external
+evidence `not_validated`; `implementation_id`
+`cranio.rules.eyes.predict_guyomarch_2012`), and `nose_gerasimov_ullrich_stephan_2011`,
+`nose_rynn_2010`, `nose_tedeschi_oliveira_2016` (source `not_verified`,
+implementation `not_tested`, `implementation_id` null although their constructions
+run in diagnostic mode). All ten rows keep the aggregate status `needs_verification`.
+
+Every other lead is implemented only after a source-confirmed formula with
+hand-computed tests. A3.3/A3.4 separately address reviewed model correspondences,
+comparisons and Blender display. This registry introduces no GNM indices,
+anatomical constants, confidence estimates, tissue updates, new fitting defaults or
+runtime dependency. CT validation remains independent and is not replaced by
+metadata/schema tests.
 
 ## A3.2 contract and unavailable-rule handling
 
-This increment supplies **interfaces and stubs only**. No source-confirmed eye,
-nose or mouth formula has been supplied for implementation. It does not complete
-the numerical-prediction part of A3.2, and it does not validate case observations.
+The six original leads remain **interfaces and stubs**: no source-confirmed formula
+has been supplied for them, and they do not validate case observations. The four
+construction rules are described in
+[Construction rules and the verification gate](#construction-rules-and-the-verification-gate).
 
 ```bash
 python -m cranio.rules status
@@ -126,12 +141,13 @@ No input coordinates, model or scan are needed for this diagnostic.
 
 Declared registry status and execution status are distinct. Five bundled source
 leads report `not_configured`; the ear lead reports `unused` and an unspecified
-feature while its bibliographic status remains `needs_verification`. A custom
-unknown rule ID cannot trigger an import or expression evaluation. An
-`implementation_id` or `validated` flag never enables code automatically.
+feature while its bibliographic status remains `needs_verification`; the four
+construction rules report `available`. A custom unknown rule ID cannot trigger an
+import or expression evaluation. An `implementation_id` or `validated` flag never
+enables code automatically.
 
 The Python API is `cranio.rules.engine.predict(rule_id, observations=None,
-registry=...)`. Eye, mouth and nose stubs raise `NotConfigured`, with `rule_id`
+registry=..., use='diagnostic')`. The old eye, mouth and nose stubs raise `NotConfigured`, with `rule_id`
 and a tuple of missing requirements. Ear/explicitly unused rules return null
 prediction, null SD and unknown applicability. Stubs deliberately do not read,
 validate or mutate observations: anatomy-specific input conventions must come
@@ -167,3 +183,32 @@ error statistics are handled, and bind execution to the reviewed implementation.
 There is no JSON coefficient evaluator, externally loaded Python or guessed
 regression in this release. A3.3 comparisons and A3.4 Blender display remain
 separate tasks; the ordinary fitting pipeline never calls these stubs.
+
+## Construction rules and the verification gate
+
+Four code-owned routes execute a construction of `cranio/constructions/` (pure
+NumPy geometry from bone points in world mm):
+
+| Rule ID | Construction | Registry review | Use |
+|---|---|---|---|
+| `eyes_guyomarch_2012` | Guyomarc'h et al. 2012 proportional eyeball apex (oa) per side | source verified, implementation tested | May enter the fit |
+| `nose_gerasimov_ullrich_stephan_2011` | Gerasimov tangents, Ullrich & Stephan 2011 interpretation | source not verified | Diagnostic only |
+| `nose_rynn_2010` | Rynn 2010 PA/PV pronasale | source not verified | Diagnostic only |
+| `nose_tedeschi_oliveira_2016` | Tedeschi-Oliveira 2016 right-angle apex | source not verified | Diagnostic only |
+
+`engine.predict(..., use='diagnostic')` runs any routed rule; a result from an
+unverified source carries the note `source not verified`. `use='fit'` runs a rule
+only when its registry row has a `verified` source and a `tested` implementation
+and the rule is outside `FIT_FORBIDDEN`; otherwise it raises `NotAuthorized` with
+the reasons. `FIT_FORBIDDEN` (the three nose rules) is code-owned: a nose row
+certified in a registry is still refused with `nose rules are diagnostic only`.
+The registry record states this with `execution: gated_rules`.
+
+The eye rule also has an applicability gate: the declared age range
+(`age_at_death_estimate`) must have a lower bound of at least 18 years (the
+article sample is 18-95 years). An undeclared age gives unknown applicability, a
+lower bound under 18 gives `applicable=False`; both keep the eyes out of the fit.
+An unreviewed estimate or an upper bound above 95 years is noted, not refused.
+The published SEE (SI 1.4, ML 1.3, AP 2.3 mm) is reference text only: the fit uses
+only the sigmas entered in the craniometry document. How the eyes reach the fit
+and what the report rows mean is in [Nose and eye constructions](NOSE_EYE_CONSTRUCTIONS.md).

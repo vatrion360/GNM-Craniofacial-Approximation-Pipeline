@@ -1,4 +1,10 @@
-"""Pronasale/projection entry point; no regression coefficients are guessed."""
+"""Pronasale entry points: three diagnostic constructions and the unconfigured projection stub.
+
+Gerasimov (Ullrich & Stephan 2011), Rynn 2010 and Tedeschi-Oliveira 2016 run their
+constructions from source interpretations not yet verified on the primary sources; the
+engine never lets them drive the fit. The projection-guidelines lead guesses no
+regression coefficients and raises NotConfigured.
+"""
 from collections.abc import Mapping
 
 from .contracts import NotConfigured, Prediction, RuleResult

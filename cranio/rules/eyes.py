@@ -1,4 +1,9 @@
-"""Eye-rule entry point; no orbital offsets or coordinate convention inferred."""
+"""Eye-rule entry points: the Guyomarc'h 2012 eyeball apex, and stubs for unconfigured sources.
+
+``predict_guyomarch_2012`` runs the construction of cranio.constructions.eyes with the
+adult-age gate; the older eye leads (``predict``) still infer no orbital offsets or
+coordinate convention and raise NotConfigured.
+"""
 from collections.abc import Mapping
 
 from .contracts import NotConfigured, Prediction, RuleResult

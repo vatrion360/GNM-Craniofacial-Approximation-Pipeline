@@ -17,6 +17,13 @@ Toate căile care transformă markerii într-o față (CLI-ul offline, previzual
 - **Replay donor.** Un caz ghidat semnat cu metoda veche (donor, reviziile 1–4) își reproduce fața semnată prin `python -m cranio.donor_fit`. CLI-ul pe un astfel de CSV dă fața solverului, nu fața semnată. Un caz real 21.0.10 se reproduce la cel mult 1e-6 mm, nu octet cu octet.
 - **Opțiuni retrase.** `--regularization`, `--lambda-*`, `--max-iter`, `--tolerance`, `--clip-sigma`, `--local-correction` și opțiunile TPS, opțiunile dense, `--symmetry-weight`, `--distance-weight`, `--prior-soft-*`, `--measurement-weight` și `--depth-weighting` se opresc cu o explicație; lista completă e în [CHANGELOG](../CHANGELOG.md). Corecția locală TPS și constrângerile dense au fost scoase; runda 2 va aduce osul ca inegalitate și o corecție netezită.
 
+## Construcțiile pentru nas și ochi
+
+- **Nasul** (Gerasimov în interpretarea Ullrich & Stephan 2011, Rynn 2010, Tedeschi-Oliveira 2016) se construiește doar pentru verificare: e desenat și raportat, cu abaterea feței fitate (vertexul 12296) pe axele fiecărei metode, dar nu mută niciodată fața. Formulele vin dintr-o interpretare încă neverificată pe articolele originale și poartă eticheta „source not verified”.
+- **Ochii** (Guyomarc'h et al. 2012, varianta proporțională) intră în fit doar dacă: cele 12 puncte de craniometrie `po`, `or`, `d`, `ec`, `sk`, `dlom` (ambele părți) sunt plasate și confirmate pe o sursă osoasă înregistrată (**Add Extended Bone References (+16)** adaugă `sk` și `dlom`); ambele σ sunt introduse în panoul **Eyes (Guyomarc'h 2012)**; **Eyes in the fit** e bifat; vârsta declarată are limita inferioară de cel puțin 18 ani. Fișierul de vârstă se citește numai la **Apply** (țesuturi), la exportul markerilor și la **Run diagnostics** din fluxul ghidat. SEE-ul publicat (1,4 / 1,3 / 2,3 mm) e doar text de referință.
+- Raportul spune pentru fiecare ochi de ce e sau nu e în fit și dă abaterea pe sus–jos, medial–lateral și antero-posterior. Stratul de construcții are câte un comutator pe metodă și nu ascultă de **Show GNM Ghosts**. O vârstă dată CLI-ului cu `--case-metadata`, absentă din pachet, poate pune ochii în fitul CLI deși Blender i-a lăsat afară.
+- Detalii, motivele din raport și limite: [NOSE_EYE_CONSTRUCTIONS](NOSE_EYE_CONSTRUCTIONS.md) (în engleză).
+
 ## Expresie, dantură, ochi și textură după fit (19.0.0)
 
 După finalizarea și verificarea aproximării, deschide **Post-fit Presentation /

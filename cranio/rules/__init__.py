@@ -2,6 +2,9 @@
 
 A registry status records supplied review claims, not software certification or
 case applicability. This A3.1 module does not import or execute implementation IDs.
+Execution is code-owned: cranio.rules.engine routes fixed rule IDs only, and lets a
+rule drive the fit only with a verified source, a tested implementation and a rule
+outside its diagnostic-only set (the nose rules).
 """
 import copy
 from dataclasses import dataclass
@@ -48,7 +51,9 @@ def validate_registry(document: dict) -> tuple[dict, tuple[str, ...]]:
     schema = _json((DATA_DIR / 'schema.json').read_text(encoding='utf-8'))
     _validate(document, schema, schema, 'registry')
     result = copy.deepcopy(document)
-    warnings = ['Registry metadata does not establish case applicability or authorize rule execution.']
+    warnings = ['Registry metadata does not establish case applicability, and does not by itself '
+                'authorize rule execution: only the code-owned engine gate with a verified source and '
+                'a tested implementation lets a rule drive the fit.']
     seen = set()
     for row in result['rules']:
         identifier = row['id']
@@ -113,10 +118,14 @@ class RuleRegistry:
         return copy.deepcopy(self._document)
 
     def record(self) -> dict:
-        """Stable metadata summary; no timestamp, automatic applicability or score."""
+        """Stable metadata summary; no timestamp, automatic applicability or score.
+
+        ``execution='gated_rules'``: rules run only through the engine's code-owned routes,
+        and fit use passes its verification gate (verified source, tested implementation).
+        """
         return dict(id=self._document['id'], revision=self._document['revision'],
                     sha256=self.sha256, schema_sha256=self.schema_sha256,
-                    warnings=list(self.warnings), execution='not_implemented')
+                    warnings=list(self.warnings), execution='gated_rules')
 
 
 def source_labels(registry: RuleRegistry) -> dict[str, str]:
