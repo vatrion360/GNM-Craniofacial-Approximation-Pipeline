@@ -14,7 +14,7 @@ import pytest
 from pytest import approx
 
 from cranio import craniometry as cm
-from cranio.eye_observations import CORNEA_VERTEX, EYE_LABEL, RULE_ID
+from cranio.eye_observations import CORNEA_VERTEX, EYE_LABEL, EYE_LABELS, RULE_ID
 from cranio.pipeline import _marker_count
 from cranio.solver import Observation
 from test_constructions_eyes import P, _rot
@@ -53,8 +53,12 @@ def _world(points):
     return np.asarray(points, dtype=float) @ R0.T + T0
 
 
-def _write_case(directory, model_path, *, in_fit, left_shift_mm=0.):
-    """Template markers with 5 mm bone positions, a craniometry document and a declared adult age."""
+def _write_case(directory, model_path, *, in_fit, left_shift_mm=0., manifest=True):
+    """Template markers with 5 mm bone positions, a craniometry document and a declared adult age.
+
+    `manifest` writes the current bone-source manifest into the CSV metadata; the document's own
+    bone_sources never decide on their own whether a bone point is current.
+    """
     from cranio.backend import GNMBackend
     from cranio.backend.gnm_backend import OFFICIAL_V3_SHA256
     from cranio.io_csv import write_marker_csv_v3
@@ -71,7 +75,10 @@ def _write_case(directory, model_path, *, in_fit, left_shift_mm=0.):
                          bone_x=bx, bone_y=by, bone_z=bz, tissue_depth_mm=5.,
                          tissue_source='synthetic test'))
     markers = directory / 'markers.csv'
-    write_marker_csv_v3(markers, rows, {'model_sha256': OFFICIAL_V3_SHA256})
+    metadata = {'model_sha256': OFFICIAL_V3_SHA256}
+    if manifest:
+        metadata['bone_sources'] = [dict(id='vault', geometry_sha256=SHA)]
+    write_marker_csv_v3(markers, rows, metadata)
 
     scale = np.linalg.norm(mu[CORNEA_VERTEX['L']] - mu[CORNEA_VERTEX['R']]) / P_OA_SPAN
     cornea_mid = (mu[CORNEA_VERTEX['L']] + mu[CORNEA_VERTEX['R']]) / 2
@@ -97,11 +104,11 @@ def _write_case(directory, model_path, *, in_fit, left_shift_mm=0.):
     return markers, craniometry, case
 
 
-def _run(directory, model_path, *, in_fit=True, left_shift_mm=0., exclude_outliers=False):
+def _run(directory, model_path, *, in_fit=True, left_shift_mm=0., exclude_outliers=False, manifest=True):
     from cranio.config import PipelineConfig
     from cranio.pipeline import run_pipeline
     markers, craniometry, case = _write_case(directory, model_path, in_fit=in_fit,
-                                             left_shift_mm=left_shift_mm)
+                                             left_shift_mm=left_shift_mm, manifest=manifest)
     cfg = PipelineConfig(input=str(markers), npz=model_path, output=str(directory / 'face.obj'),
                          output_stats=str(directory / 'report.txt'), sigma_n_mm=1., sigma_t_mm=1.,
                          craniometry=str(craniometry), case_metadata=str(case),
@@ -147,6 +154,18 @@ def test_eyes_enter_fit(eye_runs):
     assert [o['label'] for o in fitted.report['landmarks']].count(EYE_LABEL['L']) == 0
     assert 'Guyomarch2012_OculusAnterius_Left' in fitted.text
     assert 'eyes not enabled for the fit' in disabled.text
+
+
+@pytest.mark.integration
+def test_eye_points_need_the_current_csv_manifest(tmp_path):
+    """A CSV without a bone-source manifest refuses the eye points, as it refuses the chords."""
+    run = _run(tmp_path / 'no_manifest', _model_path(), manifest=False)
+    for row in run.report['feature_constructions']['eyes']:
+        assert row['status'] == 'not_in_fit'
+        assert row['reason'].startswith('bone point refused: ')
+        assert '(missing or stale bone source)' in row['reason']
+    assert not EYE_LABELS & {m['label'] for m in run.report['solver']['markers']}
+    assert 'bone point refused: ' in run.text
 
 
 @pytest.mark.integration

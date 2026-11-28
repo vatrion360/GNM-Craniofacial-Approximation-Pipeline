@@ -386,10 +386,12 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     model = backend.load()
     # Guyomarc'h 2012 eyes (spec 5.4): one observation per eye, from the authoritative craniometry
     # document only (None without one). Each row says why its eye is or is not in the fit; eye
-    # observations never count towards the marker minimum.
+    # observations never count towards the marker minimum. As for the chords, the current CSV
+    # manifest decides whether a bone source is current, never the document's own bone_sources.
     age = age_context.resolve(_csv_meta)['estimate']
     age_range = None if age is None or age['range_years'] is None else tuple(age['range_years'])
-    eye_obs, eye_rows = eye_observations(document, age_range, vertex_count=model.vertex_count)
+    eye_document = None if document is None else dict(document, bone_sources=_csv_meta.get('bone_sources', []))
+    eye_obs, eye_rows = eye_observations(eye_document, age_range, vertex_count=model.vertex_count)
     sources = _source_labels()
     for row in eye_rows:
         row.update(source=sources[EYE_RULE_ID], fitted_mm=None, z=None, residual_axes_mm=None)
