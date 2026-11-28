@@ -2,10 +2,17 @@
 
 Synthetic geometry and values only; no anatomical evidence. Called by tools/blender_smoke.py.
 """
+import contextlib
+import copy
 import dataclasses
+import importlib
+import io
 import json
+import logging
 import os
 from pathlib import Path
+import subprocess
+import sys
 import time
 from types import SimpleNamespace
 
@@ -41,6 +48,10 @@ NOSE = {'Nasion': (0, 90, 30), 'Inion': (0, -90, 20), 'Bregma': (0, 0, 110),
 POSE = np.array([[-1., 0., 0.], [0., 0., 1.], [0., 1., 0.]])
 PRONASALE_VID = 12296
 LIVE_BUDGET_MS = 100.
+# The fields the eye adapter writes; the CLI report adds post-fit fields (fitted_mm, z, ...).
+EYE_ROW_FIELDS = ('side', 'label', 'status', 'reason', 'predicted_mm')
+# C6 across runtimes (Blender's NumPy and the CLI environment), as in the solver design.
+RUNTIME_TOLERANCE_MM = .001
 
 
 def _same_observations(actual, expected):
@@ -914,6 +925,184 @@ def check_constructions_not_exported(addon, directory):
                 bpy.data.meshes.remove(mesh)
 
 
+def _eye_row_fields(rows, fields=EYE_ROW_FIELDS):
+    """Eye rows on the adapter's own fields, as Blender and the CLI report both write them."""
+    return [{key: row[key] for key in fields} for row in rows]
+
+
+@contextlib.contextmanager
+def _cli_in_blender(addon):
+    """The installed add-on's gnm_reconstruct.py, imported in Blender's own Python and NumPy.
+
+    The CLI imports a top-level `cranio`: it is loaded from the add-on folder (the ZIP's code), then
+    removed with gnm_reconstruct, and the root logger the CLI configures is restored.
+    """
+    folder = Path(addon.__file__).resolve().parent
+
+    def cli_modules():
+        return [name for name in sys.modules
+                if name in ('gnm_reconstruct', 'cranio') or name.startswith('cranio.')]
+    saved = {name: sys.modules.pop(name) for name in cli_modules()}
+    root = logging.getLogger()
+    handlers, level = list(root.handlers), root.level
+    sys.path.insert(0, str(folder))
+    try:
+        cli = importlib.import_module('gnm_reconstruct')
+        assert Path(cli.__file__).resolve().parent == folder, cli.__file__
+        assert Path(sys.modules['cranio.pipeline'].__file__).resolve().parent == folder / 'cranio'
+        yield cli
+    finally:
+        sys.path.remove(str(folder))
+        for name in cli_modules():
+            del sys.modules[name]
+        sys.modules.update(saved)
+        root.handlers[:] = handlers
+        root.setLevel(level)
+
+
+def _run_cli_in_blender(addon, arguments):
+    """gnm_reconstruct.main(arguments) in Blender's runtime.
+
+    Returns (exit code, log, [(eye observations, eye rows)] as the pipeline built them before the
+    fit, [float64 face vertices] as the pipeline exported them).
+    """
+    with _cli_in_blender(addon) as cli:
+        pipeline = sys.modules['cranio.pipeline']
+        calls, faces = [], []
+        build_eyes, export_obj = pipeline.eye_observations, pipeline.export_obj
+
+        def eye_observations(*args, **kwargs):
+            result = build_eyes(*args, **kwargs)
+            calls.append(copy.deepcopy(result))  # the rows gain post-fit fields later
+            return result
+
+        def capture(output, vertices, triangles, **kwargs):
+            faces.append(np.array(vertices, copy=True))
+            return export_obj(output, vertices, triangles, **kwargs)
+        pipeline.eye_observations, pipeline.export_obj = eye_observations, capture
+        log = io.StringIO()
+        with contextlib.redirect_stdout(log):
+            code = cli.main(arguments)
+        return code, log.getvalue(), calls, faces
+
+
+def check_c6_eyes(addon, directory):
+    """C6 end to end with the eyes in the fit: the package the Blender flow exports (markers.csv and
+    the craniometry document, with sk, dlom and feature_rules) and the CLI on that package alone give
+    Blender's eye observations, eye rows and face."""
+    path = os.environ.get('GNM_MODEL_PATH')
+    if not path:
+        print('C6 EYES NOT TESTED: set GNM_MODEL_PATH')
+        return
+    previous = bpy.context.window.scene
+    scene = bpy.data.scenes.new('C6 eye checks')
+    bpy.context.window.scene = scene
+    layer = addon._core_module('blender_constructions')
+    eyes = addon._core_module('eye_observations')
+    meshes = []
+    try:
+        model = _live_eye_case(addon, scene, directory, path)
+        # The package: the marker CSV v4 of the offline fit and the craniometry export.
+        package = Path(directory) / 'c6-eye-package'
+        package.mkdir()
+        csv, document_path = package / 'markers.csv', package / 'craniometry.json'
+        addon._export_markers(scene, str(csv))
+        scene.gnm_craniometry.export_path = str(document_path)
+        assert bpy.ops.gnm.craniometry(action='EXPORT') == {'FINISHED'}
+        _, _, meta = addon._core_module('io_csv').read_marker_csv(csv, {}, {})
+        exported = json.loads(document_path.read_text(encoding='utf-8'))
+        settings = scene.gnm_eyes
+        block = {RULE: dict(in_fit=True, sigma_ap_mm=settings.sigma_ap_mm, sigma_frontal_mm=settings.sigma_frontal_mm)}
+        assert meta['craniometry'].get('feature_rules') == block, meta['craniometry'].get('feature_rules')
+        assert exported.get('feature_rules') == block, exported.get('feature_rules')
+        # sk and dlom, with the FH, d and ec points, are accepted against the package's bone sources.
+        for document in (meta['craniometry'], exported):
+            accepted, refused = addon._core_module('craniometry').accepted_points(
+                dict(document, bone_sources=meta['bone_sources']), eyes.GUYOMARCH_CODES)
+            assert set(accepted) == set(P) and not refused, refused
+        # The age the eyes need travels in the CSV: the CLI needs no --case-metadata.
+        assert meta['age_at_death_estimate']['range_years'] == list(AGE), meta.get('age_at_death_estimate')
+
+        # Blender: the live snapshot's eye observations and the face of its solver (live and finalize).
+        snap = addon._build_snapshot(scene)
+        observations, rows = snap['feature_observations'], snap['feature_rows']
+        assert [row['status'] for row in rows] == ['in_fit', 'in_fit'], rows
+        solution, _ = addon._core_module('preview').fit_preview(model, snap, addon._fit_settings(scene.gnm_live))
+        face = solution.vertices
+        assert face.dtype == np.float64 and eyes.EYE_LABELS <= {m.label for m in solution.markers}
+        # The stored local face is this solver face (in float32 storage).
+        before = set(scene.objects)
+        assert bpy.ops.gnm.finalize_local() == {'FINISHED'}, scene.gnm_live.status_text
+        finalized, = [o for o in scene.objects if o not in before]
+        meshes.append(finalized.data)
+        assert np.array_equal(addon._core_module('blender_postfit').coordinates(finalized.data.vertices),
+                              face.astype(np.float32))
+
+        # The CLI on the package alone, in Blender's runtime: bit for bit.
+        arguments = ['--input', str(csv), '--craniometry', str(document_path), '--npz', path]
+        here = Path(directory) / 'c6-cli-blender-runtime'
+        code, log, calls, faces = _run_cli_in_blender(addon, arguments + ['--output', str(here / 'face.obj')])
+        assert code == 0, log
+        report = json.loads((here / 'face_report.json').read_text(encoding='utf-8'))
+        assert not any('Fit settings differ' in warning for warning in report['warnings']), report['warnings']
+        (cli_observations, cli_rows), = calls
+        assert len(cli_observations) == len(observations) == 2
+        for got, want in zip(cli_observations, observations):
+            assert dataclasses.astuple(got) == dataclasses.astuple(want), (got, want)
+            assert np.array_equal(got.target, want.target), (got.target, want.target)
+        assert cli_rows == rows, (cli_rows, rows)
+        assert _eye_row_fields(report['feature_constructions']['eyes']) == _eye_row_fields(rows)
+        assert eyes.EYE_LABELS <= {marker['label'] for marker in report['solver']['markers']}
+        assert faces and all(f.dtype == face.dtype and np.array_equal(f, face) for f in faces)
+        runtimes = 'external CLI NOT TESTED: set GNM_EXTERNAL_PYTHON'
+
+        # The CLI in its own environment: within 0.001 mm (Blender's NumPy and the CLI's).
+        python = os.environ.get('GNM_EXTERNAL_PYTHON')
+        if python:
+            external = Path(directory) / 'c6-cli-external'
+            process = subprocess.run(
+                [python, str(Path(addon.__file__).with_name('gnm_reconstruct.py')), *arguments,
+                 '--output', str(external / 'face.obj')], capture_output=True, text=True, encoding='utf-8',
+                errors='replace', timeout=300, **addon._core_module('external_python').process_options())
+            assert process.returncode == 0, process.stdout + process.stderr
+            other = json.loads((external / 'face_report.json').read_text(encoding='utf-8'))
+            assert not any('Fit settings differ' in warning for warning in other['warnings']), other['warnings']
+            other_rows = other['feature_constructions']['eyes']
+            assert [row['status'] for row in other_rows] == ['in_fit', 'in_fit'], other_rows
+            # The predicted points are compared below, within the tolerance across runtimes.
+            states = ('side', 'label', 'status', 'reason')
+            assert _eye_row_fields(other_rows, states) == _eye_row_fields(rows, states)
+            targets = np.array([o.target for o in observations])
+            other_targets = np.array([row['predicted_mm'] for row in other_rows], dtype=float)
+            target_mm = float(np.linalg.norm(other_targets - targets, axis=1).max())
+            vertices = np.array([line.split()[1:] for line in (external / 'face.obj').read_text().splitlines()
+                                 if line.startswith('v ')], dtype=float)
+            assert vertices.shape == face.shape, vertices.shape
+            vertex_mm = float(np.linalg.norm(vertices - face, axis=1).max())
+            assert target_mm <= RUNTIME_TOLERANCE_MM and vertex_mm <= RUNTIME_TOLERANCE_MM, (target_mm, vertex_mm)
+            runtimes = (f"external CLI (NumPy {other['software']['numpy']} vs Blender's {np.__version__}): "
+                        f"eye targets {'bit for bit' if np.array_equal(other_targets, targets) else 'differ'}, "
+                        f"max eye target {target_mm:.3g} mm, max vertex {vertex_mm:.3g} mm "
+                        f"(OBJ 6 decimals) <= {RUNTIME_TOLERANCE_MM} mm")
+        print(f'BLENDER_C6_EYES_PASS: package markers.csv + craniometry.json carry sk/dlom, feature_rules and '
+              f'the age; CLI on the package in Blender\'s runtime: eye observations, eye rows and {len(face)} '
+              f'vertices bit for bit; {runtimes}')
+    finally:
+        bpy.context.window.scene = previous
+        addon._stop_live()
+        addon._LIVE.__init__()
+        layer.clear(scene)
+        owned = {o.data for o in scene.objects if o.type == 'MESH'}
+        for obj in list(scene.objects):
+            bpy.data.objects.remove(obj, do_unlink=True)
+        for collection in list(scene.collection.children):
+            bpy.data.collections.remove(collection)
+        bpy.data.scenes.remove(scene)
+        for mesh in owned | set(meshes):
+            if mesh.name in bpy.data.meshes and not mesh.users:
+                bpy.data.meshes.remove(mesh)
+
+
 def run_constructions_checks(addon, directory):
     check_default_document_unchanged(addon)
     check_snapshot_eye_observations(addon, directory)
@@ -922,3 +1111,4 @@ def run_constructions_checks(addon, directory):
     check_layers_per_case(addon)
     check_live_layer(addon)
     check_constructions_not_exported(addon, directory)
+    check_c6_eyes(addon, directory)
