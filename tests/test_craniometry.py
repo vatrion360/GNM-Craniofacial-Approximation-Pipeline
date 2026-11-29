@@ -260,13 +260,21 @@ def test_offline_document_report_and_chord_roundtrip(tmp_path, model_file, exter
     assert report['craniometry']['skipped_chords'][0]['name'] == 'eu-eu'
 
 
-def test_bone_equivalents_are_todays_set_renamed():
+def test_every_step2_point_with_a_same_landmark_marker_copies_to_it():
+    # A step 2 point and the step 4 marker of the same landmark are one bone site; ec and al keep
+    # separate localization protocols and stay unlinked.
     from cranio.craniometry import BONE_EQUIVALENTS
     assert BONE_EQUIVALENTS == {'n': 'Nasion', 'g': 'Glabella', 'ns': 'Nasospinale',
         'd_R': 'Dacryon_Right', 'd_L': 'Dacryon_Left', 'eu_R': 'Eurion_Right', 'eu_L': 'Eurion_Left',
         'zy_R': 'Zygion_Right', 'zy_L': 'Zygion_Left', 'sm': 'Supramentale', 'id': 'Infradentale', 'me': 'Menton',
         'or_R': 'Orbitale_Right', 'or_L': 'Orbitale_Left', 'pr': 'Prosthion', 'pg': 'Pogonion',
-        'go_R': 'Gonion_Right', 'go_L': 'Gonion_Left'}
+        'go_R': 'Gonion_Right', 'go_L': 'Gonion_Left',
+        'ba': 'Basion', 'b': 'Bregma', 'l': 'Lambda', 'o': 'Opisthion', 'op': 'Opisthocranion',
+        'fmt_R': 'FrontomalareTemporale_Right', 'fmt_L': 'FrontomalareTemporale_Left',
+        'ft_R': 'Frontotemporale_Right', 'ft_L': 'Frontotemporale_Left',
+        'po_R': 'Porion_Right', 'po_L': 'Porion_Left', 'ss': 'Subspinale',
+        'zm_R': 'Zygomaxillare_Right', 'zm_L': 'Zygomaxillare_Left'}
+    assert not {'ec_R', 'ec_L', 'al_R', 'al_L'} & set(BONE_EQUIVALENTS)
 
 
 def _feature_rules_doc(**rule):

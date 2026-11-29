@@ -14,16 +14,24 @@ the fit ([nose and eye constructions](NOSE_EYE_CONSTRUCTIONS.md)).
 
 | Bone code | Name | Existing skin-marker route |
 |---|---|---|
-| `ss` (alias `A`) | Subspinale | None configured |
+| `ss` (alias `A`) | Subspinale | `Subspinale` |
 | `sm` (alias `B`) | Supramentale | `Supramentale` |
 | `id` | Infradentale | `Infradentale` (alias `Infradentale_BuzaInf`) |
 | `me` | Menton | `Menton`; not `Gnathion` |
-| `po_R`, `po_L` | Porion right/left | None configured; reference-frame only |
+| `po_R`, `po_L` | Porion right/left | `Porion_Right`, `Porion_Left`; reference-frame only in craniometry |
 | `or_R`, `or_L` | Orbitale, using the existing Orbitale (former Suborbitale) definition | `Orbitale_Right`, `Orbitale_Left`; not the infraorbital-foramen markers |
 | `co_R`, `co_L` | Condylion right/left | None configured |
-| `zm_R`, `zm_L` | Zygomaxillare right/left | None configured |
+| `zm_R`, `zm_L` | Zygomaxillare right/left | `Zygomaxillare_Right`, `Zygomaxillare_Left` |
 | `sk_R`, `sk_L` | Supraconchion right/left: "The highest point on the orbital rim" (Guyomarc'h et al. 2012, Table 1, after Bräuer 1988) | None; not a marker (`MidSupraorbital_*` does not stand in for it) |
 | `dlom_R`, `dlom_L` | Deepest lateral orbital margin right/left: "The deepest point on the lateral orbital rim" (Guyomarc'h et al. 2012, Table 1, after Stephan & Davidson 2008) | None; not a marker |
+
+A step 2 point whose step 4 marker is the same landmark (`bone_equivalent` in
+`cranio/data/landmarks.json`) fills that marker when it is placed, and
+**Add missing counterpart markers** creates it. Since 2026-11-29 this holds for
+every such pair, including `ba`, `b`, `l`, `o`, `op`, `fmt`, `ft`, `po`, `ss`
+and `zm` (the manual test of 2026-11-29 found their markers left unplaced).
+`ec` (Ectoconchion) and `al` (Alare) stay unlinked on purpose: their step 2 and
+step 4 localization protocols differ.
 
 The four orbit points (`cranio.landmarks.ORBIT_REFERENCE_EXTENSIONS`) come with
 the article's definition text and source filled in; the operator still reviews
@@ -60,9 +68,8 @@ existing marker values stay in the original registry and case, not duplicated he
    Placement records that source's identity/hash and preserves observed versus
    reconstructed status. The origin is a valid placement; a missing point remains
    missing. Left and right positions are independent.
-3. Review the definition and its source. For Subspinale, Porion, Condylion and
-   Zygomaxillare, the supplied materials do not provide a verified definition for
-   this extension. `TODO(verify-source)`: enter the specialist's definition and
+3. Review the definition and its source. For Condylion, the supplied materials do
+   not provide a verified definition for this extension. `TODO(verify-source)`: enter the specialist's definition and
    cited protocol in **Case landmark definition** and **Definition source /
    protocol**. These start empty; the software does not guess.
 4. Use **Confirm Definition / Position** only after review. Empty or placeholder

@@ -115,6 +115,10 @@ def read_marker_csv(csv_path, index_to_label, label_to_vertex):
         raise ValueError(f"CSV is missing required columns: {sorted(required)}")
     targets, skipped, seen_labels, seen_vertices = [], [], set(), set()
     bones, records = {}, {}
+    # The add-on exports a marker whose bone is placed but whose depth is not entered with placed=0
+    # and its bone point in unused_bones_mm: report the missing depth, not a missing placement.
+    bone_only = metadata.get('unused_bones_mm')
+    bone_only = set(canonicalize_keys(bone_only)) if isinstance(bone_only, dict) else set()
     for line_number, row in enumerate(parsed, 1):
         try:
             use_for_fit = True
@@ -130,7 +134,8 @@ def read_marker_csv(csv_path, index_to_label, label_to_vertex):
                 if row["placed"] not in ("0", "1"):
                     raise ValueError("placed must be 0 or 1")
                 if row["placed"] == "0":
-                    skipped.append((canonical_label(label), "not placed"))
+                    skipped.append((canonical_label(label), "bone placed, depth not entered"
+                                    if canonical_label(label) in bone_only else "not placed"))
                     continue
                 vertex = int(row["vertex"])
                 weight = float(row["weight"])

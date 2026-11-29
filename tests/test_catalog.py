@@ -85,7 +85,9 @@ def test_craniometry_codes_and_equivalents():
     codes = {lm.craniometry_code for lm in C.CATALOG if lm.craniometry_code}
     assert len(codes) == 38 and 'co_R' in codes and C.BY_ID['Coronale_Right'].craniometry_code is None
     assert {lm.craniometry_code for lm in C.CATALOG if lm.bone_equivalent} == {
-        'n','g','ns','d_R','d_L','eu_R','eu_L','zy_R','zy_L','sm','id','me','or_R','or_L','pr','pg','go_R','go_L'}
+        'n','g','ns','d_R','d_L','eu_R','eu_L','zy_R','zy_L','sm','id','me','or_R','or_L','pr','pg','go_R','go_L',
+        # Step 2 points whose step 4 marker is the same landmark (placing one copies it to the other).
+        'ba','b','l','o','op','fmt_R','fmt_L','ft_R','ft_L','po_R','po_L','ss','zm_R','zm_L'}
 
 
 OLD_48_VERTICES = {  # legacy label -> GNM vertex, frozen from base 653e180 (Pogonion at its 12261 override)

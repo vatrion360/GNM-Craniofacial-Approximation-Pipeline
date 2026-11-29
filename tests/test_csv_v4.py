@@ -78,3 +78,13 @@ def test_v4_weight_column_is_read(tmp_path):
     write_marker_csv_v4(path, [row(0, weight=0.4)])
     targets, _, _ = read_marker_csv(path, {}, {})
     assert targets[0].weight == pytest.approx(0.4)
+
+def test_v4_bone_without_depth_is_reported_as_depth_not_entered(tmp_path):
+    # Manual test 2026-11-29: a marker whose bone was placed but whose depth was not entered was
+    # reported as "not placed". The export keeps its bone in unused_bones_mm; say what is missing.
+    path = tmp_path / 'm.csv'
+    rows = [row(0), row(1), row(2), row(3), row(4, placed=0, x='', y='', z=''), row(5, placed=0, x='', y='', z='')]
+    write_marker_csv_v4(path, rows, {'unused_bones_mm': {'P4': [1., 2., 3.]}})
+    _, skipped, _ = read_marker_csv(path, {}, {})
+    assert ('P4', 'bone placed, depth not entered') in skipped
+    assert ('P5', 'not placed') in skipped

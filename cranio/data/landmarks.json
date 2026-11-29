@@ -1135,7 +1135,7 @@
    "placement_hint": null,
    "aliases": [],
    "craniometry_code": "ba",
-   "bone_equivalent": false
+   "bone_equivalent": true
   },
   {
    "id": "Bregma",
@@ -1155,7 +1155,7 @@
    "placement_hint": null,
    "aliases": [],
    "craniometry_code": "b",
-   "bone_equivalent": false
+   "bone_equivalent": true
   },
   {
    "id": "Coronale_Right",
@@ -1295,7 +1295,7 @@
    "placement_hint": null,
    "aliases": [],
    "craniometry_code": "fmt_R",
-   "bone_equivalent": false
+   "bone_equivalent": true
   },
   {
    "id": "FrontomalareTemporale_Left",
@@ -1315,7 +1315,7 @@
    "placement_hint": null,
    "aliases": [],
    "craniometry_code": "fmt_L",
-   "bone_equivalent": false
+   "bone_equivalent": true
   },
   {
    "id": "Frontotemporale_Right",
@@ -1335,7 +1335,7 @@
    "placement_hint": null,
    "aliases": [],
    "craniometry_code": "ft_R",
-   "bone_equivalent": false
+   "bone_equivalent": true
   },
   {
    "id": "Frontotemporale_Left",
@@ -1355,7 +1355,7 @@
    "placement_hint": null,
    "aliases": [],
    "craniometry_code": "ft_L",
-   "bone_equivalent": false
+   "bone_equivalent": true
   },
   {
    "id": "Incision",
@@ -1415,7 +1415,7 @@
    "placement_hint": null,
    "aliases": [],
    "craniometry_code": "l",
-   "bone_equivalent": false
+   "bone_equivalent": true
   },
   {
    "id": "Mastoidale_Right",
@@ -1515,7 +1515,7 @@
    "placement_hint": null,
    "aliases": [],
    "craniometry_code": "o",
-   "bone_equivalent": false
+   "bone_equivalent": true
   },
   {
    "id": "Opisthocranion",
@@ -1535,7 +1535,7 @@
    "placement_hint": null,
    "aliases": [],
    "craniometry_code": "op",
-   "bone_equivalent": false
+   "bone_equivalent": true
   },
   {
    "id": "Porion_Right",
@@ -1555,7 +1555,7 @@
    "placement_hint": null,
    "aliases": [],
    "craniometry_code": "po_R",
-   "bone_equivalent": false
+   "bone_equivalent": true
   },
   {
    "id": "Porion_Left",
@@ -1575,7 +1575,7 @@
    "placement_hint": null,
    "aliases": [],
    "craniometry_code": "po_L",
-   "bone_equivalent": false
+   "bone_equivalent": true
   },
   {
    "id": "Subspinale",
@@ -1595,7 +1595,7 @@
    "placement_hint": null,
    "aliases": [],
    "craniometry_code": "ss",
-   "bone_equivalent": false
+   "bone_equivalent": true
   },
   {
    "id": "Zygomaxillare_Right",
@@ -1615,7 +1615,7 @@
    "placement_hint": null,
    "aliases": [],
    "craniometry_code": "zm_R",
-   "bone_equivalent": false
+   "bone_equivalent": true
   },
   {
    "id": "Zygomaxillare_Left",
@@ -1635,7 +1635,7 @@
    "placement_hint": null,
    "aliases": [],
    "craniometry_code": "zm_L",
-   "bone_equivalent": false
+   "bone_equivalent": true
   },
   {
    "id": "Zygoorbitale_Right",

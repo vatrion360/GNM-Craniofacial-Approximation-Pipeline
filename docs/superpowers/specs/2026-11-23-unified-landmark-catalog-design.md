@@ -175,6 +175,7 @@ Craniometria rămâne funcțional neschimbată. Doar numele și definițiile vin
   
   Rândurile noi care sunt deja puncte la pasul 2 (ba, b, l, o, op, fmt, ft, po, ss, zm) primesc `bone_equivalent = false`. Astfel, „Add missing counterpart markers”, `copy_bone_marker` și `fill_endpoint` se comportă ca azi.
 - **Porion** își păstrează rolul „doar sistem de referință” în craniometrie. Separat, este și marker în pasul 4.
+- **Actualizare 2026-11-29 [autor]:** testul manual a arătat că markerii acestor 10 coduri rămân neplasați la pasul 4 după plasarea punctului la pasul 2. Ele primesc acum `bone_equivalent = true`, deci punctul de la pasul 2 se copiază în markerul lor. `ec` și `al` rămân separate, intenționat.
 
 ### 5.7 Forma catalogului [propunere; detaliile le stabilește implementatorul]
 

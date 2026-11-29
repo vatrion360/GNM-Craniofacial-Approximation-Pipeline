@@ -18,7 +18,10 @@ def test_weights():
 
 def test_extension_existing_markers_renamed():
     assert L.REFERENCE_EXTENSIONS['or_R']['existing_marker'] == 'Orbitale_Right'
-    assert L.REFERENCE_EXTENSIONS['ss']['existing_marker'] is None and L.REFERENCE_EXTENSIONS['co_R']['name'] == 'Condylion right'
+    assert L.REFERENCE_EXTENSIONS['ss']['existing_marker'] == 'Subspinale'
+    assert L.REFERENCE_EXTENSIONS['po_R']['existing_marker'] == 'Porion_Right'
+    assert L.REFERENCE_EXTENSIONS['zm_L']['existing_marker'] == 'Zygomaxillare_Left'
+    assert L.REFERENCE_EXTENSIONS['co_R']['existing_marker'] is None and L.REFERENCE_EXTENSIONS['co_R']['name'] == 'Condylion right'
 
 
 def test_legacy_table2_source_literal():

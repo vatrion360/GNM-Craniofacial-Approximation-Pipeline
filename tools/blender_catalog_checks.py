@@ -153,7 +153,7 @@ def check_export_reimport(addon, adapter, scene, directory):
     addon._export_markers(scene, str(path))
     targets, skipped, meta = io_csv.read_marker_csv(path, {}, {})
     assert [t.label for t in targets] == ['Nasion']
-    assert ('Glabella', 'not placed') in skipped
+    assert ('Glabella', 'bone placed, depth not entered') in skipped
     assert set(meta['unused_bones_mm']) == {'Glabella'}
     np.testing.assert_allclose(meta['unused_bones_mm']['Glabella'], bone, atol=1e-6, rtol=0)
     assert 'requested_marker_set' not in meta

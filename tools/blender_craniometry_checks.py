@@ -79,7 +79,13 @@ def run_craniometry_checks(addon, directory):
             independent = scene.gnm_donor_distances[0]
             independent.vertex_a, independent.vertex_b = 2, 3
             independent.offset_mm, independent.sigma_mm = 1.5, 1.
-            assert len(scene.gnm_markers) == 2
+            # Basion and Bregma are step 4 markers of the same bone sites: placing the step 2 point fills them.
+            assert len(scene.gnm_markers) == 4
+            for code, label in [('ba', 'Basion'), ('b', 'Bregma')]:
+                copied = scene.gnm_markers[label]
+                assert copied.is_placed and points[code].copied_marker == label
+                assert (copied.bone_empty.matrix_world.translation
+                        - points[code].bone_empty.matrix_world.translation).length < 1e-6
             assert addon._build_snapshot(scene)['chords'][-1].target_mm == 21.5
             binding.sigma_mm = 3.
             assert addon._fingerprint(scene) != before
@@ -159,6 +165,15 @@ def run_craniometry_checks(addon, directory):
         count = len(scene.gnm_markers)
         assert bpy.ops.gnm.craniometry(action='SYNC') == {'FINISHED'}
         assert len(scene.gnm_markers) == count
+        # A step 2 point whose step 4 marker is the same landmark fills that marker when it is placed
+        # (manual test 2026-11-29: placed fmt/ft/po/ss/zm points left their markers unplaced).
+        assert not module.place_reference(bpy.context, points['fmt_R'], Vector((40., 5., 0)), obj)
+        copied = scene.gnm_markers['FrontomalareTemporale_Right']
+        assert copied.is_placed and points['fmt_R'].copied_marker == 'FrontomalareTemporale_Right'
+        assert (copied.bone_empty.matrix_world.translation - Vector((40., 5., 0))).length < 1e-6
+        # Ectoconchion and Alare keep separate localization protocols: no step 4 copy.
+        module.place_reference(bpy.context, points['ec_R'], Vector((35., 8., 0)), obj)
+        assert 'Ectoconchion_Right' not in scene.gnm_markers and not points['ec_R'].copied_marker
         assert bpy.ops.gnm.workflow_action(action='BONE_POINT', label='ba') == {'FINISHED'}
         assert scene.workflow.step == 2 and module.selected_point(scene).code == 'ba'
         # Units and display helper lifetime are explicit.

@@ -46,7 +46,10 @@ def run_extended_reference_checks(addon, directory):
         scene.collection.objects.link(surface)
         addon._register_bone_source(scene, surface)
         bpy.context.view_layer.update()
-        point = select('po_R')
+        # Condylion has no step 4 marker, so its definition must be supplied for the case.
+        # (Porion now reuses its catalogued Porion marker, like Orbitale.)
+        assert core.REFERENCE_EXTENSIONS['po_R']['existing_marker'] == 'Porion_Right'
+        point = select('co_R')
         assert not point.definition_text and not point.definition_source
         module.place_point(bpy.context, point, Vector((0, 0, 0)), surface)
         rejected('REVIEW', 'definition_text')
@@ -105,8 +108,8 @@ def run_extended_reference_checks(addon, directory):
         document = module.document(scene)
         points, _ = core.validate_document(document)
         assert points['po_L']['status'] == 'missing' and points['co_L']['status'] == 'reconstructed'
-        assert points['po_R']['definition_reviewed'] and not points['po_R']['fit_target']
-        assert points['po_R']['xyz_mm'] == [0., 0., 0.]
+        assert points['co_R']['definition_reviewed'] and not points['co_R']['fit_target']
+        assert points['co_R']['xyz_mm'] == [0., 0., 0.]
         scene.gnm_craniometry.export_path = str(Path(directory)/'extended-references.json')
         assert bpy.ops.gnm.craniometry(action='EXPORT') == {'FINISHED'}
         saved = json.loads(Path(scene.gnm_craniometry.export_path).read_text())
@@ -118,7 +121,7 @@ def run_extended_reference_checks(addon, directory):
             targets, _, meta = addon._core_module('io_csv').read_marker_csv(path, {}, {})
             assert not targets  # single existing marker is excluded, new references add no targets
             points, _ = core.validate_document(meta['craniometry'])
-            assert len(points) == 38 and points['po_R']['definition_source'] == 'Synthetic edited protocol'
+            assert len(points) == 38 and points['co_R']['definition_source'] == 'Synthetic edited protocol'
         print('BLENDER_EXTENDED_REFERENCES_PASS: opt-in 38, unchanged 48 skin catalogue, definition gates, reuse, CSV/JSON')
     finally:
         addon._stop_live()
