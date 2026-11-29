@@ -86,7 +86,7 @@ Un folder al cazului cu fișierul `muscle_set.json` și mesh-urile OBJ.
 - `schema_version`, `case_id`, `units: "mm"`, `coordinate_space: "world"`;
 - **`atlas`:** numele și versiunea (BodyParts3D 3.0), citarea, licența (`CC BY-SA 2.1 JP`), URL-ul sursei;
 - **`transfer`:** instrumentul, versiunea, SHA-256 al scriptului, metoda (text liber), raportul (`fit_report.json`, cu SHA-256) și dacă s-a aplicat corecția de contact (`contact_corrected: bool`);
-- **`target_bone`:** amprenta craniului pe care s-a făcut transferul: SHA-256 al tablourilor osului canonic (vârfuri rotunjite ca `export_obj` + triunghiuri, `canonical_bone_mesh`), calculat de același cod NumPy în CLI, în Blender și în unealta de manifest. Astfel, `skull.ply`, `observed_bones.obj` și sursele din scenă dau aceeași amprentă când au aceeași geometrie;
+- **`target_bone`:** amprenta craniului pe care s-a făcut transferul: SHA-256 al tablourilor osului canonic (vârfuri rotunjite ca `export_obj` + triunghiuri, `canonical_bone_mesh`), calculat de același cod NumPy în CLI, în Blender și în unealta de manifest. Astfel, `skull.ply`, `observed_bones.obj` și sursele din scenă dau aceeași amprentă când au aceeași geometrie. *Corectură la implementare (29.11.2026):* măsurat pe cazul manual, același craniu diferă cu până la 3,8e-6 mm între PLY-ul float32 și scena Blender, deci biții diferă. Potrivirea se face pe o semnătură geometrică: numărul de vârfuri și de triunghiuri, hash-ul topologiei, cutia, media și 1024 de vârfuri-eșantion, la 0,01 mm; amprenta SHA rămâne doar informativă;
 - **`muscles[]`:**
   - **identitate:** `fma`, `name`, `side` (`left`/`right`/`midline`), `layer` (`01_Masticatie` … `04_Scalp`);
   - **fișier:** `file`, cu `sha256`;

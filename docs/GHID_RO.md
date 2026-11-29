@@ -39,6 +39,15 @@ Toate căile care transformă markerii într-o față (CLI-ul offline, previzual
   - raportul dă C2 înainte și după, conflictele de la markeri (markerii nu se mută), C1 pe fața finală și deplasarea pe zone.
 - **Cazul tău manual (R = 20 mm):** C2 scade de la 161 la 1, iar cel rămas e markerul fix Eurion_Left. Deplasarea maximă din afara modelului e 25,3 mm. Detalii și limite: [SKULL_FOLLOWING_SKIN](SKULL_FOLLOWING_SKIN.md) (în engleză).
 
+## Musculatura (atlas generic, diagnostic)
+
+- **Ce face.** Mușchii capului (BodyParts3D 3.0, transferați pe craniul cazului cu instrumentul tău din `MuscleFit/`) devin o etapă a reconstrucției. Sunt **estimați, nu măsurați**, și nu schimbă niciodată fața.
+- **Setul cazului.** `python tools/muscle_set_from_transfer.py <folder-transfer> <craniu> --output <caz>/muscle_set` scrie `muscle_set.json`. Unealta folosește `meshes_contact_corrected/` când există. Setul e legat de craniul pe care s-a făcut transferul; pe alt os e „neactual” și nu se măsoară.
+- **În Blender:** panoul **Musculature (generic atlas)**, sub Craniometry: **Register Muscle Set**, comutatoarele pe straturile 01–04 și **Check Musculature**. **Reconstruction stages (muscles)**, din Approximation Record, randează 7 etape × 3 vederi: craniu, cele patru straturi, pielea transparentă, pielea.
+- **În CLI:** `--muscles <muscle_set.json>`, cu `--skull`. Dă raportul `musculature` și harta `face_muscle_gap.ply` (roșu unde mușchiul iese prin piele).
+- **Ce verifică.** Pe marker: primul strat muscular continuu pe rază, comparat cu adâncimea introdusă și cu pielea. Pe mușchi și pe zonă: cât iese prin piele. Pe mușchi: cât intră în os.
+- **Cazul tău (set corectat de contact):** pe fața simplă, 27 de markeri consistenți, 3 cu mușchiul în afara pielii; temporalul iese prin piele la 9,5–14,1 %, deci tâmplele sunt prea scobite. Cu skull-follow, bucinatorul stâng iese până la 25 mm lângă Ectomolare_Left, adică pliul lăsat de corecție. Detalii și limite: [MUSCULATURE](MUSCULATURE.md) (în engleză).
+
 ## Expresie, dantură, ochi și textură după fit (19.0.0)
 
 După finalizarea și verificarea aproximării, deschide **Post-fit Presentation /
