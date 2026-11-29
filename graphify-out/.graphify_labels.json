@@ -21,7 +21,6 @@
   "68": "Approximation Record Docs",
   "70": "Mesh Coherence Docs",
   "74": "Cranial Features & Pose Docs",
-  "77": "Surface Normal Estimation",
   "89": "V21 Workflow Docs (RO)",
   "90": "Presentation & Baseline Docs",
   "92": "Blender Performance Checks",
@@ -34,6 +33,5 @@
   "118": "Offline Pipeline Docs",
   "120": "Anomaly & Check Policy Docs",
   "122": "Blender Articulation Checks",
-  "136": "Addon Standardized Captures",
   "148": "Project Metadata"
 }
