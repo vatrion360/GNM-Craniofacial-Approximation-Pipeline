@@ -118,6 +118,8 @@ def create(context, addon):
     prior_path = addon._prior_path(scene)
     prior = None if prior_path is None else load_prior(Path(prior_path), model.identity_dim)
     vertices, record = finalize.finalize_snapshot(model, snap, settings, prior=prior)
+    if record.get('skull_follow') is not None and hasattr(scene, 'gnm_skull_follow'):
+        scene.gnm_skull_follow.report = addon._core_module('blender_skull_follow').final_status(record['skull_follow'])
     record.update(case_id=scene.gnm_settings.case_id, model_sha256=live.model_hash, map_sha256=map_hash,
         prior_sha256=prior['sha256'] if prior else None, source_object=source.name,
         blender_version=bpy.app.version_string, addon_version=list(addon.bl_info['version']),

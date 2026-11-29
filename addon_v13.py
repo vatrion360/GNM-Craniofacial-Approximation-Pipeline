@@ -2185,8 +2185,9 @@ def _build_snapshot(scene, *, cached=False):
     craniometry = _core_module('blender_craniometry')
     # One case document for the chords and the eyes, with the scene's current bone-source
     # manifest; it is built only when an enabled chord row or the eyes can reach the fit.
+    skull_follow = _core_module('blender_skull_follow')
     document = (craniometry.live_document(scene, cached=cached) if craniometry.chord_rows_enabled(scene)
-                or craniometry.eyes_in_fit(scene) else None)
+                or craniometry.eyes_in_fit(scene) or skull_follow.enabled(scene) else None)
     # C6: chords resolve against the markers that become observations, as in the CLI and guided flow.
     chords, skipped_chords = craniometry.snapshot_chords(
         scene, *_core_module('preview').fitted_markers(rows), doc=document)
@@ -2201,7 +2202,7 @@ def _build_snapshot(scene, *, cached=False):
         if item.is_placed and item.bone_empty is not None and item.label in nose_codes:
             p = item.bone_empty.matrix_world.translation
             bone[item.label] = (p.x, p.y, p.z)
-    return {
+    snap = {
         "case_token": _case_token(scene), "geometry_epoch": _LIVE.geometry_epoch,
         "labels": labels,
         "verts": np.asarray(verts, dtype=np.int64),
@@ -2214,6 +2215,11 @@ def _build_snapshot(scene, *, cached=False):
         # The Guyomarc'h construction layer reads this document, only while the eyes are in the fit.
         "eye_document": document if craniometry.eyes_in_fit(scene) else None,
     }
+    # Skin follows skull: only while on, so a snapshot without it is exactly as before.
+    follow = skull_follow.snapshot_entry(scene, document)
+    if follow is not None:
+        snap['skull_follow'] = follow
+    return snap
 
 
 def _request_refit(scene):
@@ -2348,7 +2354,9 @@ def _compute_fit(snap):
                   feature_rows=list(snap.get('feature_rows', [])),
                   case_token=snap.get('case_token'), geometry_epoch=snap.get('geometry_epoch'))
     try:
-        solution, skipped = preview.fit_preview(model, snap, _LIVE.cfg, _LIVE.prior)
+        solution, follow, skipped = preview.fit_snapshot(model, snap, _LIVE.cfg, _LIVE.prior, live=True)
+        if follow is not None:
+            common['skull_follow_status'] = _core_module('blender_skull_follow').live_status(follow.report)
     except ValueError as exc:
         # The constructions that need no fitted pose are still drawn.
         rows, reasons, _ = _constructions_worker(snap, None, None, None)
@@ -2421,6 +2429,8 @@ def _apply_result(scene, res):
     st.fit_notes = _fit_notes(res)
     st.eye_status = _core_module('blender_craniometry').eye_status(
         res.get('feature_rows', ()), (res.get('solver') or {}).get('markers', ()))
+    if hasattr(scene, 'gnm_skull_follow'):
+        scene.gnm_skull_follow.status = res.get('skull_follow_status', '')
     if status == "error":
         st.status_text = f"Fit failed: {res.get('error', '?')[:140]}"
         # No fitted pose: no Gerasimov layer or status (never a stale estimate); the
@@ -3472,7 +3482,7 @@ def _export_markers(scene, path, *, workflow_state=None):
             if 'reference_frame' in checked:
                 document['reference_frame'] = checked['reference_frame']
         meta['craniometry'] = document
-    elif scene.gnm_cranial_points:
+    elif scene.gnm_cranial_points or _core_module('blender_skull_follow').enabled(scene):
         meta['craniometry'] = _core_module('blender_craniometry').document(scene, manifest, model_digest)
     if 'craniometry' in meta:
         craniometry_sha256 = _core_module('craniometry').document_sha256(meta['craniometry'])
@@ -3493,6 +3503,9 @@ def _export_markers(scene, path, *, workflow_state=None):
                                     prior_weight=settings['prior_weight'] if prior_sha256 else None,
                                     identity_subspace=settings['identity_subspace'],
                                     prior_sha256=prior_sha256, craniometry_sha256=craniometry_sha256)
+        follow = _core_module('blender_skull_follow').block(scene)
+        if follow is not None:
+            meta['fit_settings']['skull_follow'] = follow    # recorded only while on
     _core_module('io_csv').write_marker_csv_v4(path, rows, meta)
     # The shared writer validates the closed temporary before publishing it.
 
@@ -3663,7 +3676,14 @@ class GNM_OT_run_offline(Operator):
                 profile_copy = folder / 'profile_constraint.json'
                 shutil.copy2(profile_arguments[1], profile_copy)
                 arguments += ['--profile-constraint', str(profile_copy)]
-            if settings.offline_dense:
+            skull_follow = _core_module('blender_skull_follow')
+            if skull_follow.enabled(scene):
+                # Skin follows skull: every enabled bone source, as the preview and Finalize use them;
+                # the case document block in the CSV switches the feature on in the CLI.
+                bone_path = folder / 'observed_bones.obj'
+                skull_follow.export_bones(scene, str(bone_path), context.evaluated_depsgraph_get())
+                arguments += ['--skull', str(bone_path), '--skull-normals-reviewed']
+            elif settings.offline_dense:
                 # Registered bones check the marker-skull distance and skin-bone QC; no dense rows.
                 bone_path = folder / 'observed_bones.obj'
                 _export_registered_bones(scene, str(bone_path), context.evaluated_depsgraph_get())
@@ -3741,6 +3761,7 @@ def register():
     bpy.types.Scene.gnm_restoration_active_index = IntProperty(default=0)
     _core_module('blender_workflow').register(sys.modules[__name__])
     _core_module('blender_craniometry').register(sys.modules[__name__])
+    _core_module('blender_skull_follow').register(sys.modules[__name__])
     _core_module('blender_constructions').register(sys.modules[__name__])
     _core_module('blender_reference_frame').register(sys.modules[__name__])
     _core_module('blender_features').register(sys.modules[__name__])
@@ -3787,6 +3808,7 @@ def unregister():
     _core_module('blender_features').unregister()
     _core_module('blender_reference_frame').unregister()
     _core_module('blender_constructions').unregister()
+    _core_module('blender_skull_follow').unregister()
     _core_module('blender_craniometry').unregister()
     _core_module('blender_workflow').unregister()
     _core_module('blender_marker_normals').clear_preview()

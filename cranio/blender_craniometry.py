@@ -309,6 +309,9 @@ def document(scene, manifest=None, model_hash=None, *, include_frame=True):
     rules = feature_rules(scene)
     if rules is not None:
         doc['feature_rules'] = rules
+    follow = _api._core_module('blender_skull_follow').block(scene)
+    if follow is not None:
+        doc['skull_follow'] = follow
     core.measure(doc)
     if include_frame and hasattr(scene, "gnm_reference_frame"):
         _api._core_module("blender_reference_frame").attach_snapshot(scene, doc)
