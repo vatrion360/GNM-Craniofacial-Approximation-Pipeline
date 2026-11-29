@@ -205,6 +205,9 @@ def validate_document(document):
             output[name] = dict(row, **{key: name})
     if 'feature_rules' in document:
         _validate_feature_rules(document['feature_rules'])
+    if 'skull_follow' in document:
+        from .skull_follow.settings import validate_block
+        validate_block(document['skull_follow'])
     donors = document.get('donor_distances', [])
     if not isinstance(donors, list):
         raise ValueError('Craniometry donor_distances must be a list')

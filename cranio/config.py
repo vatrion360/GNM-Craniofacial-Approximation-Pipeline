@@ -59,6 +59,9 @@ class PipelineConfig:
     prior_weight: float = 1.0
     skull_normals_reviewed: bool = False
     skull_flip_normals: bool = False
+    # Skin follows skull (opt-in): the case document block wins; these apply without one.
+    skull_follow: bool = False
+    depth_radius_mm: Optional[float] = None
     geometry_qc: str = 'basic'
     require_qc: bool = False
     anomaly_policy: Optional[str] = None
@@ -115,6 +118,10 @@ class PipelineConfig:
                 raise ValueError(f'{name} not found: {getattr(self, name)}')
         if self.skull and not self.skull_normals_reviewed:
             raise ValueError('Review exterior bone normals and supply --skull-normals-reviewed')
+        from .skull_follow.settings import check_flags
+        check_flags(self.skull_follow, self.depth_radius_mm)
+        if self.skull_follow and not self.skull:
+            raise ValueError('--skull-follow requires --skull with reviewed normals (--skull-normals-reviewed)')
         if self.skull_flip_normals and not self.skull:
             raise ValueError('--skull-flip-normals requires --skull')
         if self.geometry_qc not in ('basic', 'full') or ((self.protocol or self.require_qc) and self.geometry_qc != 'full'):

@@ -70,6 +70,12 @@ def parse_args(argv=None) -> PipelineConfig:
     parser.add_argument('--prior-weight', type=float, default=1.0,
                         help='Multiplier of the demographic prior selected with --prior; refused without --prior')
     parser.add_argument('--skull-normals-reviewed', action="store_true")
+    parser.add_argument('--skull-follow', action='store_true',
+                        help='Skin follows skull: field observations from the case markers, a sigma-smoothed '
+                             'out-of-model correction and a final no-skin-in-bone projection. Needs --skull, '
+                             '--skull-normals-reviewed and --depth-radius-mm; the case document block wins')
+    parser.add_argument('--depth-radius-mm', type=float, default=None,
+                        help='Radius R (mm) within which a marker feeds the tissue depth field; no default')
     parser.add_argument('--skull-flip-normals', action="store_true")
     parser.add_argument('--geometry-qc', default='basic')
     parser.add_argument('--require-qc', action="store_true")
@@ -99,6 +105,8 @@ def parse_args(argv=None) -> PipelineConfig:
         prior_weight=args.prior_weight,
         skull_normals_reviewed=args.skull_normals_reviewed,
         skull_flip_normals=args.skull_flip_normals,
+        skull_follow=args.skull_follow,
+        depth_radius_mm=args.depth_radius_mm,
         geometry_qc=args.geometry_qc,
         require_qc=args.require_qc,
 
