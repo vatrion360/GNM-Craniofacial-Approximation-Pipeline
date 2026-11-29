@@ -28,6 +28,7 @@ Choose **Shared acquisition** for files exported in the same coordinate system. 
 - [Placement atlas: definitions and optional reviewed reference skull](docs/PLACEMENT_ATLAS.md)
 - [Perpendicular marker placement and local normals](docs/MARKER_NORMALS.md)
 - [Table 3 cranial measurements and reviewed skin-distance controls](docs/CRANIOMETRY.md)
+- [Skin follows skull: field observations, smoothed correction and no-skin-in-bone projection (opt-in)](docs/SKULL_FOLLOWING_SKIN.md)
 - [Optional extended bone references and definition review](docs/EXTENDED_BONE_REFERENCES.md)
 - [Opt-in anatomical reference frame and standardized views](docs/REFERENCE_FRAME.md)
 - [Protocol-defined cranial features and conditional intervals](docs/CRANIAL_FEATURES.md)

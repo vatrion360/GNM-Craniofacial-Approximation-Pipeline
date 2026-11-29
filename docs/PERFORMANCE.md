@@ -16,6 +16,11 @@ Fixture: official GNM head model, float32 basis, markers at evenly spaced vertic
 
 All three are within the 100 ms budget (about 9 times under at 80 markers with one thread). The extra time with default threads is BLAS thread start-up on these small matrices. The numbers are from one host and one run of the script; they are not a measurement on the user's workstation or inside an interactive Blender session, where the panel callback, the snapshot build and the mesh update add to the solver time. A live fit inside Blender 5.0 was measured at 56 ms during development with the add-on benchmark (`tools/blender_benchmark.py`, its own fixture), also under 100 ms.
 
+**Skin follows skull (opt-in).**
+- **Why it costs more.** With the feature on, each live tick runs two solves: the markers alone, then step 1 with the field rows of a 100-vertex sample on a cached bone index.
+- **Measured.** The check in `tools/blender_skull_follow_checks.py`, on the official model, 80 markers and a 20k-triangle synthetic bone, measured a fit + apply median of about 170 ms in Blender 5.0 (NumPy 1.26). The CLI environment (NumPy 2.3) gave 78 ms on the 59-marker manual case.
+- **Decision.** The author accepted this over the 100 ms budget on 29.11.2026, to keep the live step deterministic. With the feature off, the preview is unchanged.
+
 The sections below describe the 18.0.1 measurements of the earlier fit (adaptive lambda, LOO, 30 sweeps), which no longer exists; they are kept as history.
 
 ---

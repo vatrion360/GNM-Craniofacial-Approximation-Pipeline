@@ -24,6 +24,21 @@ Toate căile care transformă markerii într-o față (CLI-ul offline, previzual
 - Raportul spune pentru fiecare ochi de ce e sau nu e în fit și dă abaterea pe sus–jos, medial–lateral și antero-posterior. Stratul de construcții are câte un comutator pe metodă și nu ascultă de **Show GNM Ghosts**. O vârstă dată CLI-ului cu `--case-metadata`, absentă din pachet, poate pune ochii în fitul CLI deși Blender i-a lăsat afară.
 - Detalii, motivele din raport și limite: [NOSE_EYE_CONSTRUCTIONS](NOSE_EYE_CONSTRUCTIONS.md) (în engleză).
 
+## Pielea urmărește craniul (opțional)
+
+- **Ce face.** După fitul pe markeri, trei pași țin pielea afară din os și o trag spre grosimile markerilor cazului:
+  - pasul 1, în model: observații de câmp în solver;
+  - pasul 2, în afara modelului: o corecție netezită cu σ, cu intensitatea aleasă prin GCV;
+  - pasul 3: proiecția finală, după care nu mai rămâne piele în os.
+- **Câmpul de grosime** vine numai din markerii cazului: în fit, `FULL` sau `NORMAL`, cu adâncime și σ introduse, os observat, pe o zonă GNM a feței. Un marker contează în raza **R** pe care o introduci. R nu are valoare implicită.
+- **Pielea fără zonă** (calota, fosa temporală, ceafa, gâtul) primește doar interdicția de a intra în os. Musculatura capului va fi o fază separată.
+- **Pornire.** În Blender: panoul **Skin follows skull** de sub Craniometry, cu comutatorul și **Field radius R (mm)**. În CLI: `--skull-follow --depth-radius-mm R`, cu `--skull` și `--skull-normals-reviewed`. Blocul `skull_follow` din documentul cazului are prioritate. Cu funcția oprită, fața și hash-urile rămân identice.
+- **Ieșiri.**
+  - `face_statistical.obj` e fața pasului 1, iar `face.obj` fața finală;
+  - `face_skull_follow_correction.ply` e harta deplasării din afara modelului;
+  - raportul dă C2 înainte și după, conflictele de la markeri (markerii nu se mută), C1 pe fața finală și deplasarea pe zone.
+- **Cazul tău manual (R = 20 mm):** C2 scade de la 161 la 1, iar cel rămas e markerul fix Eurion_Left. Deplasarea maximă din afara modelului e 25,3 mm. Detalii și limite: [SKULL_FOLLOWING_SKIN](SKULL_FOLLOWING_SKIN.md) (în engleză).
+
 ## Expresie, dantură, ochi și textură după fit (19.0.0)
 
 După finalizarea și verificarea aproximării, deschide **Post-fit Presentation /
