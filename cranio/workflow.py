@@ -17,6 +17,10 @@ EXACT_DONOR_REVISION = 4
 DONOR_REVISIONS = (1, DONOR_REVISION, DISTANCE_DONOR_REVISION, EXACT_DONOR_REVISION)
 DONOR_METHOD = 'manual_donor'
 SOLVER_METHOD = 'gnm_statistical'
+# The schema of a solver state in the nine-step workflow. A case recorded before it (schema 1, the
+# eight-step workflow) is refused, not migrated; a signed manual donor state keeps schema 1 (R13).
+SOLVER_STATE_SCHEMA = 2
+OLD_CASE = 'Case created with an earlier version of the add-on: start a new case'
 # Keys add-on 22.0 added to the donor distance rows; a donor state signed before never held them.
 _LATER_DISTANCE_KEYS = ('sigma_confirmed',)
 
@@ -80,7 +84,11 @@ def skull_checks(state):
         yield Issue('Check the known length')
     if not skull['laterality']:
         yield Issue('Review anatomical left and right')
-    for row in skull.get('donor_distances', []):
+
+
+def craniometry_checks(state):
+    """The chord rows the craniometry gives the fit."""
+    for row in state['skull'].get('donor_distances', []):
         problem = donor_distances.issue(row, GNM_V3_VERTEX_COUNT)
         if problem:
             yield Issue(f"{row['name']}: {problem}")
@@ -181,7 +189,9 @@ def value_checks(state):
 
 
 def marker_status(row):
-    """First actionable marker status shared by the list and viewport objects."""
+    """First actionable marker status shared by the list and viewport objects.
+
+    Bone-side only: the GNM correspondence is reviewed in the GNM head step (model-side checks)."""
     if not row['included']:
         return 'Excluded'
     reason = next(placement_errors(row), '')
@@ -193,8 +203,6 @@ def marker_status(row):
         return 'Checking placement source' if reason == 'Checking placement source' else 'Check placement'
     if reason:
         return reason
-    if not row['mapping_reviewed']:
-        return 'Review correspondence'
     if any(value_errors(row)):
         return 'Missing values'
     if not row['target_consistent']:
@@ -265,16 +273,36 @@ class Step:
     optional: bool = False      # findings never block the next step or the export
 
 
-# The workflow order, declared once. Everything else names a step by its key.
-STEPS = (Step('case', 'Case and protocol', case_checks), Step('skull', 'Skull', skull_checks),
-         Step('definitions', 'Donor and definitions', donor_checks), Step('markers', 'Markers', marker_checks),
-         Step('values', 'Values', value_checks), Step('review', 'Review', review_checks),
-         Step('result', 'Result and diagnostics', diagnostic_checks),
-         Step('export', 'Export', lambda state: ()))
+def _markers_checks(state):
+    """Placement (bone side) and the entered values of every used marker."""
+    yield from marker_checks(state)
+    yield from value_checks(state)
+
+
+def _gnm_checks(state):
+    """Model-side checks: the verified GNM head, the reviewed correspondences, then the diagnostic."""
+    yield from donor_checks(state)
+    yield from diagnostic_checks(state)
+
+
+def _none(state):
+    return ()
+
+
+# The workflow order, declared once. Everything else names a step by its key. The steps before the
+# GNM head need only the skull and the entered values (bone-side checks).
+STEPS = (Step('case', 'Case', case_checks), Step('skull', 'Skull', skull_checks),
+         Step('craniometry', 'Craniometry', craniometry_checks), Step('markers', 'Markers', _markers_checks),
+         Step('marker_checks', 'Marker checks', review_checks),
+         Step('musculature', 'Musculature', _none, optional=True),
+         Step('gnm_fit', 'GNM head and fit', _gnm_checks),
+         Step('anatomy', 'Anatomical information', _none, optional=True),
+         Step('export', 'Export', _none))
 KEYS = tuple(step.key for step in STEPS)
 LAST = KEYS[-1]                 # the export step: it also lists the first earlier blocker
-# Steps that offer the manual (non-GNM) target preview.
-PREVIEW_STEPS = ('markers', 'values', 'review')
+# Steps that offer the manual preview (a guided-solver GNM fit: it needs the GNM head and the
+# reviewed correspondences, so it sits beside the live preview).
+PREVIEW_STEPS = ('gnm_fit',)
 
 
 def number(key):
@@ -293,9 +321,17 @@ def panel_id(key):
 
 
 def at_step(context, key):
-    """Whether the Blender scene of ``context`` shows the step ``key`` (False without the workflow)."""
+    """Whether the Blender scene of ``context`` shows the step ``key`` (False without the workflow
+    and for a refused old case)."""
     w = getattr(context.scene, 'workflow', None)
-    return w is not None and step_key(w.step) == key
+    return w is not None and not getattr(w, 'refused', False) and step_key(w.step) == key
+
+
+def require_correspondences(state):
+    """Raise on the first model-side blocker (the GNM head and its reviewed correspondences)."""
+    for issue in donor_checks(state):
+        if not issue.warning:
+            raise ValueError(f"Step {number('gnm_fit')} — {issue.label} {issue.message}".strip())
 
 
 def evaluate(state):
@@ -355,7 +391,10 @@ def validate_exchange(meta, csv_rows, records):
     """
     state = meta['workflow']
     try:
-        if (meta['version'] not in (3, 4) or state['schema'] != 1
+        if state.get('method') == SOLVER_METHOD and state.get('schema') != SOLVER_STATE_SCHEMA:
+            raise ValueError(OLD_CASE)
+        if (meta['version'] not in (3, 4) or state['schema'] != (1 if state['method'] == DONOR_METHOD
+                                                                 else SOLVER_STATE_SCHEMA)
                 or state['method'] not in (DONOR_METHOD, SOLVER_METHOD)
                 or state['case']['donor_hash'] != meta['model_sha256']
                 or any(state['case'][k] != meta[k] for k in ('case_id', 'observer_id', 'protocol_id'))

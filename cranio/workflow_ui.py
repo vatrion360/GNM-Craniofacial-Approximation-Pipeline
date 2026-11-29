@@ -6,7 +6,7 @@ import bpy
 from bpy.types import Panel, UIList
 from mathutils import Vector
 
-from . import blender_atlas, blender_workflow as adapter, workflow, workflow_expert as expert
+from . import blender_atlas, blender_constructions, blender_workflow as adapter, workflow, workflow_expert as expert
 
 
 def action(layout, text, name, *, step='case', label='', icon='NONE', depress=False):
@@ -50,7 +50,7 @@ class GNM_UL_workflow(UIList):
         scene = context.scene
         row = layout.row(align=True)
         row.label(text=item.label)
-        if workflow.step_key(scene.workflow.step) == 'definitions':
+        if workflow.step_key(scene.workflow.step) == 'gnm_fit':
             status = 'Reviewed' if item.mapping_reviewed else 'Review correspondence'
         else:
             status = adapter.marker_status(item, adapter.marker_state(scene, item))
@@ -117,7 +117,7 @@ def markers(layout, context, state):
     scene = context.scene
     placed = [p for p in scene.gnm_cranial_points if p.bone_empty and p.bone_empty.name in scene.objects]
     if placed:
-        body = section(layout, 'gnm_cranial_step4', 'Placed points from step 2')
+        body = section(layout, 'gnm_cranial_step4', 'Placed points from Craniometry')
         if body is not None:
             cm = adapter.addon._core_module('blender_craniometry')
             body.operator('gnm.craniometry', text='Add missing counterpart markers').action = 'SYNC'
@@ -159,6 +159,9 @@ def markers(layout, context, state):
         values = section(layout, 'gnm_step4_values', 'Values for this marker')
         if values is not None:
             marker_values(values, item)
+            pair = adapter.addon._pair_label(item.label)
+            if pair:
+                action(values, bpy.app.translations.pgettext_iface('Copy values to partner') + ' · ' + pair, 'PAIR')
     lines(layout, scene.gnm_settings.normal_status)
     layout.prop(scene.gnm_live, 'show_ghosts')
     props(layout, scene.gnm_settings, 'marker_size_mm', 'peg_thickness_mm')
@@ -167,6 +170,7 @@ def markers(layout, context, state):
         body.operator('gnm.import_marker_csv', icon='IMPORT')
         adapter.addon._core_module('blender_proposals').draw(body, scene)
         adapter.addon._core_module('blender_repeatability').draw(body, scene)
+    marker_batch(layout, context)
 
 
 def marker_values(layout, item):
@@ -184,15 +188,27 @@ def marker_values(layout, item):
     if item.wf_direction == 'VECTOR':
         col.prop(item, 'wf_vector')
     props(col, item, 'wf_sigma_n', 'wf_sigma_t')
-    lines(layout, bpy.app.translations.pgettext_iface(
-        'Normal σ measures uncertainty perpendicular to the bone. Tangent σ measures it along the surface.'))
+    tr = bpy.app.translations.pgettext_iface
+    for text in SIGMA_GUIDE:
+        lines(layout, tr(text))
     if item.wf_direction == 'VECTOR':
         lines(layout, bpy.app.translations.pgettext_iface(
             'The world vector sets the target direction. Both σ values use the bone surface as their reference.'))
     props(col, item, 'wf_source', 'wf_note')
 
 
-def manual_values(layout, context, state):
+# What normal and tangent sigma are and how to read them from a tissue-depth table (step Markers).
+SIGMA_GUIDE = (
+    'Normal σ: uncertainty of the depth along the bone normal. Tangent σ: uncertainty of where the point '
+    'lies on the bone surface.',
+    'From a tissue table: normal σ is the SD of the depth for the declared group. With only the 10th and '
+    '90th percentiles, normal σ ≈ (p90 − p10) / 2.56, assuming a normal distribution.',
+    'Tangent σ is how precisely the point can be located on the bone; it is larger for type II and III '
+    'landmarks than for type I. NORMAL and MINIMUM markers do not need it.')
+
+
+def marker_batch(layout, context):
+    """Values for many markers at once: legacy confirmations, case-wide σ, CSV and tissue tables."""
     s = context.scene
     legacy = sum(adapter.legacy_depth(m) is not None for m in s.gnm_markers)
     if legacy:
@@ -200,12 +216,6 @@ def manual_values(layout, context, state):
         layout.operator('gnm.confirm_all_legacy_depths', text=f'{title} ({legacy})', icon='CHECKMARK')
     # Fills only the sigma fields still empty on placed, included markers; the declaration travels with the CSV.
     layout.operator('gnm.declare_sigma', text='Declare σ for markers without σ', icon='MODIFIER')
-    item = table(layout, s)
-    if item:
-        marker_values(layout, item)
-        pair = adapter.addon._pair_label(item.label)
-        if pair:
-            action(layout, bpy.app.translations.pgettext_iface('Copy values to partner') + ' · ' + pair, 'PAIR')
     row = layout.row(align=True)
     row.operator('gnm.workflow_values', text='Export values CSV', icon='EXPORT').importing = False
     row.operator('gnm.workflow_values', text='Import values CSV', icon='IMPORT').importing = True
@@ -249,7 +259,7 @@ def review(layout, context, state):
         pair = adapter.addon._pair_label(item.label)
         partner = s.gnm_markers.get(pair) if pair else None
         if partner:
-            action(layout, partner.label, 'GO', step='review', label=partner.label)
+            action(layout, partner.label, 'GO', step='marker_checks', label=partner.label)
             if item.is_placed and partner.is_placed:
                 width = (partner.bone_empty.matrix_world.translation - item.bone_empty.matrix_world.translation).length
                 layout.label(text=f'Pair separation   {width:.2f} mm')
@@ -263,6 +273,13 @@ def review(layout, context, state):
     if donor_case(state):
         # Donor-only settings, kept in the state for the replay; a solver case does not use them.
         props(layout, w, 'exact_tips', 'protect', 'k_sigma', 'radius_mm', 'field_sigma_mm')
+    layout.operator('gnm.audit_landmarks')
+    layout.operator('gnm.asymmetry_report')
+
+
+def preview_findings(layout, context, state):
+    """Findings of the manual preview (a GNM fit): protected targets and reversed pairs."""
+    w = context.scene.workflow
     if w.preview and w.preview_protection:
         import json
         preview = json.loads(w.preview_protection)
@@ -270,15 +287,14 @@ def review(layout, context, state):
             layout.label(text='Targets on protected vertices')
             for label, details in preview['markers'].items():
                 icon = 'ERROR' if details['sigma_units'] > w.k_sigma or details.get('gap_mm', 0.) > 1e-4 else 'LOCKED'
-                action(layout, f"{label}   {details['sigma_units']:.2f} σ", 'GO', step='review', label=label, icon=icon)
+                action(layout, f"{label}   {details['sigma_units']:.2f} σ", 'GO', step='marker_checks', label=label,
+                       icon=icon)
     if w.preview and w.preview_pairs:
         import json
         for label, pair in json.loads(w.preview_pairs).items():
             if pair['reversed']:
                 action(layout, label + ' · ' + bpy.app.translations.pgettext_iface('Review laterality'),
-                       'GO', step='review', label=label, icon='ERROR')
-    layout.operator('gnm.audit_landmarks')
-    layout.operator('gnm.asymmetry_report')
+                       'GO', step='marker_checks', label=label, icon='ERROR')
 
 
 def acceptance(layout, report):
@@ -348,7 +364,7 @@ def result(layout, context, state):
                            ('Distance to identity span (RMS mm)', 'identity_span_rms_mm')]:
             if key in report:
                 layout.label(text=f'{bpy.app.translations.pgettext_iface(title)}   {report[key]:.4g}')
-        item = table(layout, s)
+        item = adapter.selected(s)
         if item and item.label in report['markers']:
             row = report['markers'][item.label]
             if 'limit' in row:
@@ -362,7 +378,7 @@ def result(layout, context, state):
             for finding in report['findings']:
                 if finding.get('blocking'):
                     action(layout, finding['label'] + ' · ' + bpy.app.translations.pgettext_iface(fix),
-                           'GO', step='review', label=finding['label'], icon='ERROR')
+                           'GO', step='marker_checks', label=finding['label'], icon='ERROR')
         elif report['findings']:
             layout.prop(w, 'acknowledgement')
             action(layout, 'Accept listed findings', 'ACCEPT')
@@ -392,8 +408,32 @@ def export(layout, context, state):
     files.operator('gnm.capturi_standardizate', text='Save three views (.png)')
 
 
-DRAW = dict(case=case, skull=skull, definitions=definitions, markers=markers, values=manual_values,
-            review=review, result=result, export=export)
+def craniometry(layout, context, state):
+    """The craniometry, features and eyes panels hang under this step."""
+
+
+def musculature(layout, context, state):
+    """The muscle set panel hangs under this step (optional: it never blocks)."""
+
+
+def gnm_fit(layout, context, state):
+    """The GNM head and its correspondences, then the fit: diagnostics, live and offline."""
+    definitions(layout, context, state)
+    preview_findings(layout, context, state)
+    result(layout, context, state)
+
+
+def anatomy(layout, context, state):
+    """Anatomical information after the fit (optional): the nose and eye constructions; the rules
+    and the post-fit presentation hang under this step."""
+    st = context.scene.gnm_live
+    if st.gerasimov_status:
+        layout.label(text=st.gerasimov_status[:170])
+    blender_constructions.draw_panel(layout, context.scene)
+
+
+DRAW = dict(case=case, skull=skull, craniometry=craniometry, markers=markers, marker_checks=review,
+            musculature=musculature, gnm_fit=gnm_fit, anatomy=anatomy, export=export)
 assert tuple(DRAW) == workflow.KEYS, 'every step needs exactly one draw function'
 
 
@@ -418,6 +458,12 @@ class GNM_PT_panel(Panel):
 
     def draw(self, context):
         scene, layout = context.scene, self.layout
+        if scene.workflow.refused:
+            box = layout.box()
+            box.alert = True
+            lines(box, bpy.app.translations.pgettext_iface(workflow.OLD_CASE))
+            box.operator('gnm.new_case_scene', icon='ADD')
+            return
         state = adapter.snapshot(scene)
         step = state['step']
         key = workflow.step_key(step)
@@ -461,10 +507,12 @@ class GNM_PT_panel(Panel):
 def started(n, state):
     """Whether the step at position ``n`` has any input yet (an untouched later step shows an empty circle)."""
     rows = state['markers'].values()
-    return dict(case=lambda: bool(state['case']['observer_id']), skull=lambda: bool(state['skull']['sources']),
-                definitions=lambda: state['donor_verified'], markers=lambda: any(r['placed'] for r in rows),
-                values=lambda: any(r['depth'] is not None for r in rows),
-                review=lambda: any(r['exclusion'] for r in rows), result=lambda: bool(state['diagnostic']),
+    skull = state['skull']
+    return dict(case=lambda: bool(state['case']['observer_id']), skull=lambda: bool(skull['sources']),
+                craniometry=lambda: bool(skull.get('craniometry') or skull.get('donor_distances')),
+                markers=lambda: any(r['placed'] for r in rows),
+                marker_checks=lambda: any(r['exclusion'] for r in rows), musculature=lambda: False,
+                gnm_fit=lambda: bool(state['donor_verified'] or state['diagnostic']), anatomy=lambda: False,
                 export=lambda: False)[workflow.step_key(n)]()
 
 
@@ -478,16 +526,15 @@ class StepPanel:
 
     def draw(self, context):
         state = adapter.snapshot(context.scene)
-        if self.key in ('markers', 'values'):
+        if self.key == 'markers':
             rows = [row for row in state['markers'].values() if row['included']]
-            complete = sum(row['placed'] if self.key == 'markers' else not any(workflow.value_errors(row))
-                           for row in rows)
-            title = bpy.app.translations.pgettext_iface('Placed' if self.key == 'markers' else 'Complete values')
-            caption = f'{title}  {complete} / {len(rows)}'
-            if hasattr(self.layout, 'progress'):
-                self.layout.progress(factor=complete / max(1, len(rows)), text=caption)
-            else:
-                self.layout.label(text=caption)
+            for title, complete in (('Placed', sum(row['placed'] for row in rows)),
+                                    ('Complete values', sum(not any(workflow.value_errors(row)) for row in rows))):
+                caption = f'{bpy.app.translations.pgettext_iface(title)}  {complete} / {len(rows)}'
+                if hasattr(self.layout, 'progress'):
+                    self.layout.progress(factor=complete / max(1, len(rows)), text=caption)
+                else:
+                    self.layout.label(text=caption)
         DRAW[self.key](self.layout, context, state)
         groups = workflow.evaluate(state)
         # Earlier unmet prerequisites remain reachable after jumping tabs.

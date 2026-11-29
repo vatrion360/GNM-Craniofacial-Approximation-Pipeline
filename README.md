@@ -13,7 +13,7 @@ Choose **Shared acquisition** for files exported in the same coordinate system. 
 
 - [Planul de rescriere și optimizare](docs/PLAN_RESCRIERE_V21.md) explică etapele, arhitectura, criteriile de acceptare și lucrul rămas.
 - [Istoricul implementării](docs/ISTORIC_IMPLEMENTARE_V21.md) urmărește fiecare versiune de la 21.0.0 la 21.1.0 și indică dovezile de testare.
-- [Ghidul celor opt pași](docs/FLUX_V21_RO.md) descrie operarea add-onului, recuperarea markerilor într-un caz existent, folosirea distanțelor fără markeri și exportul.
+- [Ghidul celor nouă pași](docs/FLUX_V21_RO.md) descrie operarea add-onului, recuperarea markerilor într-un caz existent, folosirea distanțelor fără markeri și exportul.
 
 ### Installation and specialist references
 

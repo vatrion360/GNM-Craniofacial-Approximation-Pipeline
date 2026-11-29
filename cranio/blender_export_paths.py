@@ -1,4 +1,4 @@
-"""Destinations shared by the step 8 file selectors and saved-fit jobs."""
+"""Destinations shared by the Export step file selectors and saved-fit jobs."""
 import os
 from pathlib import Path
 import re

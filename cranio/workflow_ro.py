@@ -1,7 +1,7 @@
 """Romanian interface labels for the guided Blender workflow."""
 _ro = {
     'Add missing counterpart markers': 'Adaugă markerii corespondenți lipsă',
-    'Placed points from step 2': 'Puncte plasate în pasul 2',
+    'Placed points from Craniometry': 'Puncte plasate în Craniometrie',
     'Bone distance point': 'Punct osos pentru distanțe',
     'Step 4 bone counterpart': 'Corespondent osos în pasul 4',
     'Use catalogue': 'Folosește catalogul',
@@ -13,8 +13,8 @@ _ro = {
     'Export folder': 'Dosar de export',
     'Save session report (.txt)': 'Salvează raportul de sesiune (.txt)',
     'Save three views (.png)': 'Salvează cele trei vederi (.png)',
-    'Step 8 output folder. The default is GNM Exports in your home folder':
-        'Dosarul de ieșire pentru pasul 8. Implicit se folosește GNM Exports din profilul utilizatorului.',
+    'Export step output folder. The default is GNM Exports in your home folder':
+        'Dosarul de ieșire al pasului Export. Implicit se folosește GNM Exports din profilul utilizatorului.',
     'Manual donor distances': 'Distanțe pentru deformarea donorului',
     'Values for this marker': 'Valori pentru acest reper',
     'Add distance from selected measurement': 'Adaugă distanța din măsurătoarea selectată',
@@ -52,8 +52,6 @@ _ro = {
         'Scară pozitivă de incertitudine pentru eroarea perpendiculară pe suprafața locală a osului.',
     'Positive uncertainty scale shared by the two directions in the local tangent plane':
         'Aceeași scară pozitivă de incertitudine pentru ambele direcții din planul tangent.',
-    'Normal σ measures uncertainty perpendicular to the bone. Tangent σ measures it along the surface.':
-        'σ pe normală exprimă incertitudinea perpendicular pe os. σ tangențial o exprimă în planul tangent la os.',
     'The world vector sets the target direction. Both σ values use the bone surface as their reference.':
         'Vectorul global stabilește direcția țintei. Ambele valori σ se raportează la suprafața osului.',
     'Fit the skin to the target along the normal and in the tangent plane':
@@ -112,10 +110,26 @@ _ro = {
     'Show all affected markers': 'Arată toți markerii afectați', 'Complete values': 'Valori complete',
     'Previous result · inputs changed': 'Rezultat anterior · date modificate',
     'Review laterality': 'Verifică lateralitatea', 'Vertices above k × σ': 'Vertecși peste k × σ',
-    'Case and protocol': 'Caz și protocol', 'Skull': 'Craniu',
-    'Donor and definitions': 'Donor și definiții', 'Markers': 'Markeri',
-    'Values': 'Valori', 'Review': 'Revizuire', 'Result and diagnostics': 'Rezultat și diagnostic',
-    'Export': 'Export', 'Next step': 'Pasul următor', 'Expert': 'Expert',
+    'Case': 'Caz', 'Skull': 'Craniu', 'Craniometry': 'Craniometrie', 'Markers': 'Markeri',
+    'Marker checks': 'Verificări markeri', 'Musculature': 'Musculatură', 'GNM head and fit': 'Cap GNM și fit',
+    'Anatomical information': 'Informații anatomice', 'Export': 'Export',
+    'Values': 'Valori', 'Review': 'Revizuire', 'Next step': 'Pasul următor', 'Expert': 'Expert',
+    'Case created with an earlier version of the add-on: start a new case':
+        'Caz creat cu o versiune anterioară a add-on-ului: începe un caz nou.',
+    'New case': 'Caz nou',
+    'Normal σ: uncertainty of the depth along the bone normal. Tangent σ: uncertainty of where the point '
+    'lies on the bone surface.':
+        'σ normal: incertitudinea adâncimii de-a lungul normalei osului. σ tangențial: incertitudinea locului '
+        'în care se află punctul pe suprafața osului.',
+    'From a tissue table: normal σ is the SD of the depth for the declared group. With only the 10th and '
+    '90th percentiles, normal σ ≈ (p90 − p10) / 2.56, assuming a normal distribution.':
+        'Dintr-un tabel de țesut: σ normal este abaterea standard (SD) a adâncimii pentru grupul declarat. '
+        'Dacă tabelul dă doar percentilele 10 și 90, σ normal ≈ (p90 − p10) / 2,56, presupunând o '
+        'distribuție normală.',
+    'Tangent σ is how precisely the point can be located on the bone; it is larger for type II and III '
+    'landmarks than for type I. NORMAL and MINIMUM markers do not need it.':
+        'σ tangențial arată cât de precis poate fi localizat punctul pe os; e mai mare pentru reperele de '
+        'tip II și III decât pentru tipul I. Markerii NORMAL și MINIMUM nu au nevoie de el.',
     'Pseudonymous case ID': 'ID pseudonim al cazului', 'Case ID': 'ID caz',
     'Protocol / revision': 'Protocol / revizie', 'Observer ID': 'ID operator',
     'Operator': 'Operator', 'Scan modality': 'Modalitate de scanare',

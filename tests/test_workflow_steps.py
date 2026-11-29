@@ -11,6 +11,30 @@ from conftest import ready_state_data
 CRANIO = Path(__file__).resolve().parents[1] / 'cranio'
 
 
+def test_the_nine_steps_in_their_order():
+    assert workflow.KEYS == ('case', 'skull', 'craniometry', 'markers', 'marker_checks', 'musculature',
+                             'gnm_fit', 'anatomy', 'export')
+    assert [s.key for s in workflow.STEPS if s.optional] == ['musculature', 'anatomy']
+
+
+def test_marker_readiness_needs_no_gnm_head():
+    """Steps 1-5 use bone-side checks only: no model and no correspondence before the GNM head step."""
+    case = ready_state_data()
+    case['donor_verified'] = False
+    for row in case['markers'].values():
+        row.update(vertex=None, mapping_reviewed=False)
+    workflow.require_ready(case, through='musculature')
+    assert all(workflow.marker_status(row) == 'Ready' for row in case['markers'].values() if row['included'])
+    with pytest.raises(ValueError, match=f"Step {workflow.number('gnm_fit')}"):
+        workflow.require_correspondences(case)
+
+
+def test_an_old_solver_state_is_refused():
+    state = dict(ready_state_data(), schema=1, method=workflow.SOLVER_METHOD)
+    with pytest.raises(ValueError, match='earlier version'):
+        workflow.validate_exchange(dict(workflow=state, version=4), [], {})
+
+
 def test_keys_are_unique_and_positions_round_trip():
     assert len(set(workflow.KEYS)) == len(workflow.STEPS)
     for n, key in enumerate(workflow.KEYS, 1):
@@ -28,21 +52,21 @@ def test_panel_ids_and_current_step_follow_the_order():
 
 def test_require_ready_takes_a_key_or_a_position():
     case = ready_state_data()
-    workflow.require_ready(case, through='review')
-    workflow.require_ready(case, through=workflow.number('review'))
-    with pytest.raises(ValueError, match=f"Step {workflow.number('result')}"):
+    workflow.require_ready(case, through='marker_checks')
+    workflow.require_ready(case, through=workflow.number('marker_checks'))
+    with pytest.raises(ValueError, match=f"Step {workflow.number('gnm_fit')}"):
         workflow.require_ready(case)        # default: every step before the export
 
 
 def test_an_optional_step_never_blocks(monkeypatch):
     blocker = workflow.Issue('optional finding')
-    steps = tuple(workflow.Step(s.key, s.title, (lambda state: [blocker]) if s.key == 'review' else s.check,
-                                optional=s.key == 'review') for s in workflow.STEPS)
+    steps = tuple(workflow.Step(s.key, s.title, (lambda state: [blocker]) if s.key == 'marker_checks' else s.check,
+                                optional=s.key == 'marker_checks') for s in workflow.STEPS)
     monkeypatch.setattr(workflow, 'STEPS', steps)
     case = ready_state_data()
-    workflow.require_ready(case, through='review')
+    workflow.require_ready(case, through='marker_checks')
     issues = workflow.evaluate(case)
-    assert blocker in issues[workflow.number('review') - 1]
+    assert blocker in issues[workflow.number('marker_checks') - 1]
     assert blocker not in issues[-1]        # the export lists earlier blockers, not optional findings
 
 

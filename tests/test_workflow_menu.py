@@ -8,6 +8,12 @@ from conftest import placed_row, ready_state_data, unplaced_row
 from test_label_aliases import GEOM_SHA, MODEL_SHA, OLD, _row, _workflow_fixture, _write
 
 
+def ready_until_fit(state):
+    """Every blocker before the diagnostic: the bone-side steps, then the GNM correspondences."""
+    workflow.require_ready(state, through='marker_checks')
+    workflow.require_correspondences(state)
+
+
 def _menu(state, used=6):
     """Keep the first `used` markers as they are; the rest of the catalog is untouched menu."""
     for index, label in enumerate(LANDMARK_ORDER):
@@ -18,9 +24,9 @@ def _menu(state, used=6):
 
 def test_unplaced_catalog_rows_require_nothing(ready_state):
     _menu(ready_state)
-    workflow.require_ready(ready_state, through=6)
+    ready_until_fit(ready_state)
     ready_state['markers'].pop(LANDMARK_ORDER[-1])        # absent from the scene is equally free
-    workflow.require_ready(ready_state, through=6)
+    ready_until_fit(ready_state)
 
 
 def test_placed_without_depth_is_warning_only(ready_state):
@@ -29,7 +35,7 @@ def test_placed_without_depth_is_warning_only(ready_state):
     assert issues and all(i.warning for i in issues)
     assert [i.message for i in issues] == ['Enter depth to use this marker']
     assert workflow.marker_status(ready_state['markers']['Bregma']) == 'Depth not entered'
-    workflow.require_ready(ready_state, through=6)
+    ready_until_fit(ready_state)
 
 
 def test_depth_zero_counts_as_entered(ready_state):   # Review Focus 3
@@ -53,22 +59,22 @@ def test_excluded_with_depth_needs_reason(ready_state):
     with pytest.raises(ValueError, match='Document exclusion'):
         workflow.require_ready(ready_state)
     ready_state['markers']['Inion']['exclusion'] = 'Damaged'
-    workflow.require_ready(ready_state, through=6)
+    ready_until_fit(ready_state)
 
 
 def test_excluded_without_depth_or_placement_needs_no_reason(ready_state):
     ready_state['markers']['Inion'] = placed_row(depth=None, included=False, exclusion='')
     ready_state['markers']['Bregma'] = unplaced_row(included=False)
-    workflow.require_ready(ready_state, through=6)
+    ready_until_fit(ready_state)
 
 
 def test_used_markers_still_carry_their_requirements(ready_state):
     ready_state['markers']['Bregma']['sigma_n'] = None
-    with pytest.raises(ValueError, match='Step 5'):
+    with pytest.raises(ValueError, match=f"Step {workflow.number('markers')}"):
         workflow.require_ready(ready_state)
     ready_state['markers']['Bregma']['sigma_n'] = 1.
     ready_state['markers']['Bregma']['mapping_reviewed'] = False
-    with pytest.raises(ValueError, match='Step 3'):
+    with pytest.raises(ValueError, match=f"Step {workflow.number('gnm_fit')}"):
         workflow.require_ready(ready_state)
 
 
@@ -79,15 +85,15 @@ def test_minimum_counts_only_used_markers(ready_state):
         state['markers'][label] = placed_row(index)
     for index, label in enumerate(labels[4:14], 4):       # ten placed, no depth: not counted
         state['markers'][label] = placed_row(index, depth=None)
-    workflow.require_ready(state, through=6)
+    ready_until_fit(state)
     state['markers'][labels[0]]['depth'] = None           # now only three are used
     with pytest.raises(ValueError, match='four placed constraints'):
-        workflow.require_ready(state, through=6)
+        ready_until_fit(state)
     state['markers'][labels[0]]['depth'] = 2.
     for label in labels[:2]:
         state['markers'][label]['constraint'] = 'MINIMUM'
     with pytest.raises(ValueError, match='three full-position'):
-        workflow.require_ready(state, through=6)
+        ready_until_fit(state)
 
 
 def _exchange_fixture(tmp_path, spell, bare=()):
@@ -143,7 +149,7 @@ def test_old_48_label_state_still_ready(tmp_path):
     """A ready state keyed by the old aliases validates as-is and re-keys to catalog IDs."""
     path, case = _workflow_fixture(tmp_path, lambda k: OLD.get(k, k))
     assert set(OLD.values()) <= set(case['markers']) and not set(OLD) & set(case['markers'])
-    workflow.require_ready(case, through=6)
+    ready_until_fit(case)
     _, _, meta = read_marker_csv(path, {}, {})            # real validate_exchange, old spelling
     assert set(meta['marker_records']) == set(LANDMARK_ORDER)
     assert not set(meta['marker_records']) & set(OLD.values())
@@ -157,7 +163,7 @@ def _bare_custom(vertex=None):
 def test_unbound_state_does_not_require_a_used_custom_marker_to_be_valued(ready_state):
     ready_state['markers']['case:custom'] = _bare_custom()
     assert ready_state['settings'].get('correspondence_revision') != 1
-    workflow.require_ready(ready_state, through=6)
+    ready_until_fit(ready_state)
 
 
 def test_bound_state_requires_a_used_custom_marker_to_be_valued(ready_state):
@@ -166,16 +172,16 @@ def test_bound_state_requires_a_used_custom_marker_to_be_valued(ready_state):
     ready_state['case']['donor_hash'] = OFFICIAL_V3_SHA256
     for label, row in ready_state['markers'].items():
         row['mapping_receipt'] = correspondence_key(label, row['vertex'], OFFICIAL_V3_SHA256)
-    workflow.require_ready(ready_state, through=6)
+    ready_until_fit(ready_state)
     ready_state['markers']['case:custom'] = _bare_custom()
     with pytest.raises(ValueError, match='case:custom'):
-        workflow.require_ready(ready_state, through=6)
+        ready_until_fit(ready_state)
 
 
 def test_unbound_state_still_checks_a_used_catalog_marker_under_an_old_spelling(ready_state):
     ready_state['markers']['Orbita_Dr_Ext'] = placed_row(200, mapping_reviewed=False)
     with pytest.raises(ValueError, match='Orbita_Dr_Ext Review skin correspondence'):
-        workflow.require_ready(ready_state, through=6)
+        ready_until_fit(ready_state)
     ready_state['markers']['Orbita_Dr_Ext'] = placed_row(200, sigma_n=None)
-    with pytest.raises(ValueError, match='Step 5.*Orbita_Dr_Ext'):
-        workflow.require_ready(ready_state, through=6)
+    with pytest.raises(ValueError, match=f"Step {workflow.number('markers')}.*Orbita_Dr_Ext"):
+        ready_until_fit(ready_state)

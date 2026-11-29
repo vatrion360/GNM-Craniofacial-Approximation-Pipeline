@@ -24,7 +24,7 @@ python tools/muscle_set_from_transfer.py <transfer-folder> <skull.ply|.obj> --ou
 
 ## 2. Blender
 
-**Musculature (generic atlas)** sits under Cranial Measurements:
+**Musculature (generic atlas)** is the panel of step 6, Musculature (optional; it never blocks). The check runs on the fitted face, so it needs the GNM head of step 7:
 
 - **Register Muscle Set** imports the set as objects marked `gnm_muscle`, one collection per layer, with the layer colours. They can never be registered as observed bone. The panel shows whether the set is current, stale or blocked, against the enabled bone sources.
 - **The layer toggles** (01–04) show or hide each collection.

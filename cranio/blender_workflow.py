@@ -228,6 +228,9 @@ def marker_properties():
 
 class GNMWorkflow(PropertyGroup):
     step: IntProperty(name='Step', min=1, max=len(workflow.STEPS), default=1)
+    # Stamped when the file is saved; a case opened without it was recorded by an earlier add-on.
+    layout_version: IntProperty(default=0, options={'HIDDEN'})
+    refused: BoolProperty(default=False, options={'HIDDEN'})
     expert: BoolProperty(name='Expert')
     modality: StringProperty(name='Scan modality')
     age_range: StringProperty(name='Declared age interval')
@@ -397,7 +400,7 @@ def snapshot(scene, *, verify_placements=False, verify_donor=False, method=None)
             skull['eye_age_reviewed'] = tissue.declared_age_reviewed(scene)
     if distances:
         skull['donor_distances'] = distances
-    return dict(schema=1, method=workflow.SOLVER_METHOD, step=w.step, case=case, skull=skull,
+    return dict(schema=workflow.SOLVER_STATE_SCHEMA, method=workflow.SOLVER_METHOD, step=w.step, case=case, skull=skull,
                 donor_verified=verified, topology_hash=w.topology_hash, markers=markers,
                 settings=workflow.solver_settings(), **review)
 
@@ -416,9 +419,10 @@ def toggle_review(scene, action):
             raise ValueError('Enter a reason and run diagnostics')
         report = json.loads(w.diagnostic)
         if any(finding.get('blocking') for finding in report['findings']):
-            raise ValueError('Resolve the blocking findings in step 6: protected target conflicts, markers '
-                             'over their z limit (reposition or exclude with a reason), or eye observations '
-                             'over their fit limit (check the orbital points and eye sigmas, or turn the eyes off)')
+            raise ValueError('Resolve the blocking findings: protected target conflicts, markers over their '
+                             'z limit (reposition them in Markers, or exclude them with a reason in Marker '
+                             'checks), or eye observations over their fit limit (check the orbital points and '
+                             'eye sigmas, or turn the eyes off)')
         w.accepted_report = workflow.digest(report)
     elif action == 'REVIEWER':
         state = snapshot(scene, verify_placements=True)
@@ -615,7 +619,7 @@ class GNM_OT_import_marker_csv(Operator):
     bl_label = 'Import marker bone points (v3 CSV)'
     bl_description = ('Place markers at the bone points of a v3 marker CSV. Depths return as entered, except '
                       'values an older version may have filled in (automatic legacy source, or no source) that '
-                      'the file does not record as confirmed: they wait for confirmation in step 5. '
+                      'the file does not record as confirmed: they wait for confirmation in Markers. '
                       'Existing placements are kept')
     bl_options = {'REGISTER', 'UNDO'}
     filepath: StringProperty(subtype='FILE_PATH')
@@ -631,7 +635,7 @@ class GNM_OT_import_marker_csv(Operator):
         except (ValueError, OSError, KeyError) as exc:
             self.report({'ERROR'}, str(exc))
             return {'CANCELLED'}
-        self.report({'INFO'}, f'Placed {count} bone points; review their depths in step 5')
+        self.report({'INFO'}, f'Placed {count} bone points; review their depths in Markers')
         return {'FINISHED'}
 
 
@@ -833,9 +837,11 @@ def record_eye_age(scene):
 
 
 def diagnose(scene):
+    require_current_case(scene)
     record_eye_age(scene)
     state = snapshot(scene, verify_placements=True)
-    workflow.require_ready(state, through='review')
+    workflow.require_ready(state, through='marker_checks')
+    workflow.require_correspondences(state)
     model = loaded_model(scene)
     donor = scene.objects.get(addon._case_name(addon.GNM_MESH_NAME, scene))
     if not donor or not np.array_equal(blender_postfit.topology(donor.data), model.triangles):
@@ -861,6 +867,7 @@ def diagnose(scene):
 
 
 def checked_state(scene):
+    require_current_case(scene)
     state = snapshot(scene, verify_placements=True)
     workflow.require_ready(state)
     if state['diagnostic']['geometry'] != geometry_receipt(scene):
@@ -899,6 +906,7 @@ class GNM_OT_workflow_action(Operator):
     def execute(self, context):
         scene = context.scene
         try:
+            require_current_case(scene)
             if self.action == 'GO':
                 scene.workflow.step = self.step
                 index = scene.gnm_markers.find(self.label)
@@ -913,7 +921,7 @@ class GNM_OT_workflow_action(Operator):
                 if index < 0:
                     raise ValueError('Cranial point is missing')
                 scene.gnm_craniometry.active_point = index
-                scene.workflow.step = workflow.number('skull')
+                scene.workflow.step = workflow.number('craniometry')
             elif self.action == 'MANUAL_PREVIEW':
                 if scene.gnm_live.live_active:
                     addon._stop_live()
@@ -922,7 +930,7 @@ class GNM_OT_workflow_action(Operator):
             elif self.action == 'NEXT':
                 step = scene.workflow.step
                 workflow.require_ready(snapshot(scene, verify_placements=step >= workflow.number('markers'),
-                                                verify_donor=step >= workflow.number('definitions')), through=step)
+                                                verify_donor=step >= workflow.number('gnm_fit')), through=step)
                 if workflow.step_key(step) == workflow.LAST:
                     result = bpy.ops.gnm.workflow_export('INVOKE_DEFAULT')
                     return {'CANCELLED'} if 'CANCELLED' in result else {'FINISHED'}
@@ -1012,7 +1020,56 @@ def geometry_changed(scene, graph):
         scene.workflow.diagnostic = ''
 
 
-CLASSES = (GNMWorkflow, GNM_OT_workflow_values, GNM_OT_import_marker_csv, GNM_OT_confirm_legacy_depth,
+def has_case_data(scene):
+    """Whether the scene holds a case (markers, a case ID or registered bone)."""
+    return bool(len(scene.gnm_markers) or scene.gnm_settings.case_id.strip() or len(scene.gnm_bone_sources))
+
+
+def refuse_if_old(scene):
+    """Mark a case recorded before the nine-step workflow as refused (on open); True when refused."""
+    w = getattr(scene, 'workflow', None)
+    if w is None:
+        return False
+    if not w.refused and w.layout_version < workflow.SOLVER_STATE_SCHEMA and has_case_data(scene):
+        w.refused = True
+    return w.refused
+
+
+def require_current_case(scene):
+    if scene.workflow.refused:
+        raise ValueError(workflow.OLD_CASE)
+
+
+@bpy.app.handlers.persistent
+def refuse_old_cases(*_):
+    """On open (before the add-on's scene migration): refuse every case saved without the layout stamp."""
+    for scene in bpy.data.scenes:
+        if scene.library is None:
+            refuse_if_old(scene)
+
+
+@bpy.app.handlers.persistent
+def stamp_layout(*_):
+    """Saving records the workflow layout of every case that is not refused."""
+    for scene in bpy.data.scenes:
+        w = getattr(scene, 'workflow', None)
+        if scene.library is None and w is not None and not w.refused:
+            w.layout_version = workflow.SOLVER_STATE_SCHEMA
+
+
+class GNM_OT_new_case_scene(Operator):
+    bl_idname = 'gnm.new_case_scene'
+    bl_label = 'New case'
+    bl_description = 'Start a new case in a new scene; the refused old case stays in the file unchanged'
+
+    def execute(self, context):
+        scene = bpy.data.scenes.new('GNM case')
+        scene.workflow.layout_version = workflow.SOLVER_STATE_SCHEMA
+        context.window.scene = scene
+        return {'FINISHED'}
+
+
+CLASSES = (GNMWorkflow, GNM_OT_new_case_scene, GNM_OT_workflow_values, GNM_OT_import_marker_csv, GNM_OT_confirm_legacy_depth,
            GNM_OT_confirm_all_legacy_depths, GNM_OT_workflow_action, GNM_OT_workflow_export)
 
 
@@ -1025,6 +1082,8 @@ def register(module):
     bpy.types.Scene.workflow = PointerProperty(type=GNMWorkflow)
     workflow_ui.register()
     bpy.app.handlers.depsgraph_update_post.append(geometry_changed)
+    bpy.app.handlers.save_pre.append(stamp_layout)
+    bpy.app.handlers.load_post.insert(0, refuse_old_cases)
     for handlers in (bpy.app.handlers.load_post, bpy.app.handlers.undo_post, bpy.app.handlers.redo_post):
         handlers.append(blender_placement.reset)
         handlers.append(blender_mapping.reset)
@@ -1037,6 +1096,10 @@ def unregister():
     if bpy.app.timers.is_registered(preview_tick):
         bpy.app.timers.unregister(preview_tick)
     bpy.app.handlers.depsgraph_update_post.remove(geometry_changed)
+    if stamp_layout in bpy.app.handlers.save_pre:
+        bpy.app.handlers.save_pre.remove(stamp_layout)
+    if refuse_old_cases in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.remove(refuse_old_cases)
     for handlers in (bpy.app.handlers.load_post, bpy.app.handlers.undo_post, bpy.app.handlers.redo_post):
         handlers.remove(blender_placement.reset)
         handlers.remove(blender_mapping.reset)

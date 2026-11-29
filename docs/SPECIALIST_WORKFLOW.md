@@ -8,58 +8,79 @@ Open **3D View → Sidebar → GNM Markers**. The numbered tabs select a step.
 **Next step** checks the current and preceding steps. Select a blocker to
 activate its marker. **Show all affected markers** expands grouped findings.
 The interface follows Blender’s language preference, including Romanian.
+Steps 1–5 need only the skull and the values you enter. The GNM head enters
+at step 7. Musculature (6) and Anatomical information (8) are optional: their
+findings never block the next step or the export. A case saved by an add-on
+before the nine-step workflow is refused when opened. Start a new case with
+**New case**; the old scene stays in the file unchanged.
 
-1. **Case and protocol** records the case, operator, acquisition conditions,
-   declared age interval and sex assessment, and donor identity.
+1. **Case** records the case, operator, acquisition conditions, declared age
+   interval and sex assessment, and donor identity.
 2. **Skull** registers the observed meshes and checks metric scale. Place two
    empties at the endpoints of a known length, select them and enter the
-   reference distance and its tolerance. Record the laterality review.
-3. **Donor and definitions** loads the local GNM v3 archive, verifies its hash
-   and triangle topology, and adds missing definitions to the case. Select a
-   row to inspect its atlas card and donor vertex. Confirming the correspondence
-   records the label, vertex and donor checksum. Picking selects the nearest
-   corner of the clicked donor triangle and records that choice. Reload the
-   model to apply external JSON map edits. Each changed correspondence needs
-   review. When opening a case saved before version 21.0.5, confirm the existing
-   correspondences at step 3 and run diagnostics before the next guided export.
-4. **Markers** places each included marker. Select its landmark type and
-   constraint, inspect the estimated normal and record the review. Replacing a
-   placement or changing its recorded normal requires another review.
+   reference distance and its tolerance. Record the laterality review. The
+   mandible articulation and the anatomical reference frame are here too.
+3. **Craniometry** holds the cranial measurements (Table 3), the cranial
+   features and the eyes. A distance constraint needs its tolerance σ.
+4. **Markers** places each included marker and enters its values. Select its
+   landmark type and constraint, inspect the estimated normal and record the
+   review. Replacing a placement or changing its recorded normal requires
+   another review.
    The bone point, target, peg and donor ghost are small meshes that share a
    status colour, shown through a status material in the default Solid view
-   (and through the object colour in Object Color mode). Grey means unplaced, blue means excluded, and amber
-   indicates pending source verification or missing values. Red calls for
-   review of placement, correspondence, landmark type, normal or target.
-   Green means that the individual marker is ready. The list names the issue.
+   (and through the object colour in Object Color mode). Grey means unplaced,
+   blue means excluded, and amber indicates pending source verification or
+   missing values. Red calls for review of placement, landmark type, normal
+   or target. Green means that the marker is ready on the bone side; its GNM
+   correspondence is reviewed at step 7. The list names the issue.
    Select the landmark type according to the protocol's definition of the bone
    point. Type I locates it at an anatomical junction, type II by local
    curvature, and type III by its position relative to a reference, such as
    an endpoint used to measure maximum width. The constraint separately
    controls how the fit uses that marker. [Bookstein, Morphometric Tools for Landmark Data](https://www.cambridge.org/core/books/abs/morphometric-tools-for-landmark-data/retrospect-and-prospect/F1AD2DBA463A2C5E2EE7C285DA001DB7)
-5. **Values** edits the selected marker. Enter a depth in mm, surface normal
-   or explicit world direction, both positive sigmas in mm, a source and a
-   note. Legacy tissue depths remain visible. Entering a manual depth and
-   direction applies them to the skin target. A bilateral copy is independent
-   and editable. A copied normal uses the partner’s surface normal. An
-   explicit world vector is copied literally and may need reorientation.
-   The values CSV accepts partial tables by label, including incomplete rows.
-   Blank fields clear the corresponding manual inputs. Import checks the
-   whole table before applying edits.
-6. **Review** exposes targets, bilateral widths, depth differences, exclusions,
-   unilateral minimum-thickness constraints and donor region protection.
-   For an included marker with a reviewed normal, the panel resolves the
-   current bone-to-target offset into a signed normal component and a
-   tangential length. For example, a 5 mm target can have +4 mm along the
+   **Values for this marker** takes a depth in mm, surface normal or explicit
+   world direction, both positive sigmas in mm, a source and a note. Normal σ
+   is the uncertainty of the depth along the bone normal; from a tissue table
+   it is the SD of the depth for the declared group or, with only the 10th and
+   90th percentiles, (p90 − p10) / 2.56 under a normal distribution. Tangent σ
+   is how precisely the point can be located on the bone, larger for type II
+   and III landmarks; NORMAL and MINIMUM markers do not need it.
+   Legacy tissue depths remain visible. Entering a manual depth and direction
+   applies them to the skin target. A bilateral copy is independent and
+   editable. A copied normal uses the partner’s surface normal. An explicit
+   world vector is copied literally and may need reorientation. The values CSV
+   accepts partial tables by label, including incomplete rows. Blank fields
+   clear the corresponding manual inputs. Import checks the whole table before
+   applying edits.
+5. **Marker checks** exposes targets, bilateral widths, depth differences,
+   exclusions, unilateral minimum-thickness constraints and dental
+   consistency. For an included marker with a reviewed normal, the panel
+   resolves the current bone-to-target offset into a signed normal component
+   and a tangential length. For example, a 5 mm target can have +4 mm along the
    normal and 3 mm in the tangent plane. These numbers describe the target
    before fitting. Both sigmas use this same surface frame, including when
    a world vector sets the direction of depth.
    Each excluded marker needs a reason. The three full-position anchors needed
    for similarity alignment must be non-collinear, and the complete set of
    fitted donor centres must contain four noncoplanar points.
-7. **Result and diagnostics** fits the donor and checks the current case.
+6. **Musculature** (optional) registers a case muscle set bound to this skull
+   and shows its layers; see [MUSCULATURE](MUSCULATURE.md). The muscle–skin
+   check runs with the fit.
+7. **GNM head and fit** loads the local GNM v3 archive, verifies its hash and
+   triangle topology, and adds missing definitions to the case. Select a row
+   to inspect its atlas card and donor vertex. Confirming the correspondence
+   records the label, vertex and donor checksum. Picking selects the nearest
+   corner of the clicked donor triangle and records that choice. Reload the
+   model to apply external JSON map edits. Each changed correspondence needs
+   review. The live preview and the manual preview may run before every
+   correspondence is reviewed; Run diagnostics, Finalize and the export need
+   them all reviewed. Skin follows skull, the pose sensitivity and the marker
+   diagnosis are here. **Run diagnostics** fits the case and checks it.
    Inspect findings and record the reason for accepting any that remain.
    Editing the inputs invalidates the diagnostic review.
-8. **Export** writes a ZIP with a world-mm OBJ, displacement PLY, marker CSV
+8. **Anatomical information** (optional) shows the nose and eye
+   constructions, the anatomical rules and the post-fit presentation.
+9. **Export** writes a ZIP with a world-mm OBJ, displacement PLY, marker CSV
    v3, JSON review and a reviewer checklist with SHA-256 hashes. A second
    specialist can record a review here. The checklist records whether it took
    place. Reopen a saved case and reload its GNM archive to resume fitting.
@@ -74,7 +95,7 @@ engineering settings. The live timing reports the last evaluation and mesh
 update on the current machine. Full diagnostics run on demand.
 
 Fold screening counts triangles whose area normal collapsed or reversed
-relative to the aligned donor. Step 7 also checks contact between exterior
+relative to the aligned donor. The diagnostic also checks contact between exterior
 skin triangles on the aligned donor and on the result. It skips pairs that
 share a vertex. The reviewer can find the original GNM face indices of every
 new pair in `diagnostic.self_contacts.new_face_pairs` in the exported review.

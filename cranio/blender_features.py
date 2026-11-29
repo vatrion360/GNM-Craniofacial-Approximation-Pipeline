@@ -65,7 +65,7 @@ class GNM_OT_features(Operator):
 
 
 class GNM_PT_features(Panel):
-    bl_parent_id = workflow.panel_id('skull')
+    bl_parent_id = workflow.panel_id('craniometry')
     bl_idname = 'GNM_PT_features'
     bl_label = 'Cranial Features (explicit protocol)'
     bl_space_type, bl_region_type, bl_category = 'VIEW_3D', 'UI', 'GNM Markers'
@@ -73,7 +73,7 @@ class GNM_PT_features(Panel):
 
     @classmethod
     def poll(cls, context):
-        return workflow.at_step(context, 'skull')
+        return workflow.at_step(context, 'craniometry')
 
     def draw(self, context):
         settings, layout = context.scene.gnm_features, self.layout

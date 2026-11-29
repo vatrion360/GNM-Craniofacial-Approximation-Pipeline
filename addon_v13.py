@@ -2572,6 +2572,8 @@ def _migrate_scenes():
     for scene in bpy.data.scenes:
         if scene.library is not None:
             continue  # linked from another file: read-only here, migrated when that file opens
+        if getattr(getattr(scene, 'workflow', None), 'refused', False):
+            continue  # recorded before the nine-step workflow: refused on open, never migrated
         try:
             _core_module('blender_craniometry').keep_legacy_sigma(scene)
         except Exception:  # opening a file must never fail on one scene

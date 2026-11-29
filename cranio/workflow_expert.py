@@ -1,7 +1,6 @@
 """Existing specialist tools grouped by the workflow step that uses them."""
 import textwrap
 from bpy.types import UIList
-from . import blender_constructions
 from . import blender_workflow as adapter
 
 
@@ -132,7 +131,7 @@ def bones(layout, context):
 
 
 def _draw_live_section(layout, context):
-    """Statistical preview on the unified solver, in step 7."""
+    """Statistical preview on the unified solver, in the GNM head and fit step."""
     scene = context.scene
     st = scene.gnm_live
     box = layout.column()
@@ -176,11 +175,8 @@ def _draw_live_section(layout, context):
     rowp2.label(text=st.prior_status)
     pr.label(text='Experimental; not demographic identification')
 
-    db = box.box()
-    db.label(text=st.skull_status)
-    if st.gerasimov_status:
-        db.label(text=st.gerasimov_status[:170])
-    blender_constructions.draw_panel(db, scene)
+    # The nose and eye constructions are drawn in the Anatomical information step.
+    box.label(text=st.skull_status)
     sub = box.box()
     sub.label(text="Advanced:")
     sub.prop(st, "update_hz")

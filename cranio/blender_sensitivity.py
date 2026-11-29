@@ -62,7 +62,7 @@ class GNM_OT_sensitivity(Operator):
 
 
 class GNM_PT_sensitivity(Panel):
-    bl_parent_id = workflow.panel_id('result')
+    bl_parent_id = workflow.panel_id('gnm_fit')
     bl_idname='GNM_PT_sensitivity'
     bl_label='Mandibular Pose Sensitivity (opt-in)'
     bl_space_type,bl_region_type,bl_category='VIEW_3D','UI','GNM Markers'
@@ -70,7 +70,7 @@ class GNM_PT_sensitivity(Panel):
 
     @classmethod
     def poll(cls, context):
-        return workflow.at_step(context, 'result')
+        return workflow.at_step(context, 'gnm_fit')
 
     def draw(self,context):
         st,layout=context.scene.gnm_sensitivity,self.layout

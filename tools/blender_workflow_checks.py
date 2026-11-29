@@ -150,8 +150,13 @@ def check_viewport_status(scene):
 
     def check(status, colour):
         adapter.preview_tick()
+        # The list names the marker status in Markers (it names the correspondence in the GNM step).
+        step, scene.workflow.step = scene.workflow.step, workflow.number('markers')
         ui_list.draw_item(None, bpy.context, layout, scene, item, 0, scene, '')
-        assert labels[-1] == status, labels[-1]
+        scene.workflow.step = workflow.number('gnm_fit')
+        ui_list.draw_item(None, bpy.context, layout, scene, item, 0, scene, '')
+        scene.workflow.step = step
+        assert labels[-3] == status and labels[-1] == 'Reviewed', labels[-4:]   # name, status per row
         for obj in objects:
             np.testing.assert_allclose(obj.color[:3], colour, atol=1e-6, rtol=0, err_msg=obj.name)
             # What the viewport draws: an Empty ignores obj.color, so every marker object is a mesh whose
@@ -163,7 +168,7 @@ def check_viewport_status(scene):
 
     w = scene.workflow
     previous = w.step, w.preview
-    w.step = 4
+    w.step = workflow.number('gnm_fit')        # the manual preview is a GNM fit, offered in that step
     for preview in (False, True):
         w.preview = preview
         check('Ready', (.25, .85, .35))
@@ -240,7 +245,7 @@ def check_marker_guidance(scene):
         item.wf_normal_review = ''
         labels.clear()
         ui.target_components(layout, scene, item)
-        assert not labels and actions[-1].step == 4 and actions[-1].label == item.label
+        assert not labels and actions[-1].step == workflow.number('markers') and actions[-1].label == item.label
         item.wf_normal_review = old_review
     finally:
         view.language = original_language
@@ -392,16 +397,19 @@ def run(directory):
     w = scene.workflow
     blocked(bpy.ops.gnm.workflow_export, directory/'blocked.zip')
     blocked(bpy.ops.gnm.export_csv, directory/'blocked.csv')
+    assert [cls.key for cls in PANELS] == list(workflow.KEYS)
     for index, cls in enumerate(PANELS, 1):
         w.step = index
         assert [panel for panel in PANELS if panel.poll(bpy.context)] == [cls]
-        for panel, owner in [('GNM_PT_craniometry', 2), ('GNM_PT_features', 2),
-                             ('GNM_PT_articulation', 2), ('GNM_PT_rule_checks', 6),
-                             ('GNM_PT_sensitivity', 7), ('GNM_PT_record', 8)]:
+        for panel, key in [('GNM_PT_articulation', 'skull'), ('GNM_PT_reference_frame', 'skull'),
+                           ('GNM_PT_craniometry', 'craniometry'), ('GNM_PT_features', 'craniometry'),
+                           ('GNM_PT_musculature', 'musculature'), ('GNM_PT_skull_follow', 'gnm_fit'),
+                           ('GNM_PT_sensitivity', 'gnm_fit'), ('GNM_PT_rule_checks', 'anatomy'),
+                           ('GNM_PT_postfit', 'anatomy'), ('GNM_PT_record', 'export')]:
             specialist = getattr(bpy.types, panel)
-            assert specialist.bl_parent_id == f'GNM_PT_workflow_{owner}'
-            assert specialist.poll(bpy.context) == (index == owner)
-    w.step = 4
+            assert specialist.bl_parent_id == workflow.panel_id(key), panel
+            assert specialist.poll(bpy.context) == (index == workflow.number(key)), (panel, index)
+    w.step = workflow.number('gnm_fit')
     settings = scene.gnm_settings
     settings.case_id, settings.observer_id, settings.protocol_id = 'synthetic', 'one', 'test'
     settings.acquisition_posture = 'synthetic upright'
@@ -468,7 +476,7 @@ def run(directory):
     lip = 'Prosthion'
     assert 'over the z limit' in w.preview_status and lip in w.preview_status, w.preview_status
     assert json.loads(w.preview_protection)['markers'] == {}
-    w.step = 7
+    w.step = workflow.number('gnm_fit')
     conflict = adapter.diagnose(scene)
     assert conflict['method'] == workflow.SOLVER_METHOD and conflict['markers'][lip]['flagged']
     assert any(row.get('blocking') and row.get('label') == lip and 'reposition or exclude with a reason' in row['message']
@@ -515,8 +523,9 @@ def run(directory):
     bone_length = (sites['Nasion'][0] - sites['Pogonion'][0]).length
     donor_length = np.linalg.norm(addon._LIVE.model.mu[1200] - addon._LIVE.model.mu[3000])
     control.offset_mm = float(donor_length - bone_length + 1.)
-    # A new distance has no sigma: it blocks step 2 (and would be skipped by the fit) until one is entered.
-    assert any('tolerance' in i.message for i in workflow.skull_checks(adapter.snapshot(scene, verify_placements=True)))
+    # A new distance has no sigma: it blocks Craniometry (and would be skipped by the fit) until one is entered.
+    assert any('tolerance' in i.message
+               for i in workflow.craniometry_checks(adapter.snapshot(scene, verify_placements=True)))
     control.sigma_mm = .5
     frame = add_reference_frame(scene, bone, directory, sites['Nasion'][0])
     assert frame['status'] == 'current'
@@ -541,7 +550,7 @@ def run(directory):
         adapter.toggle_review(scene, 'ACCEPT')
     w.reviewer = 'two'
     adapter.toggle_review(scene, 'REVIEWER')
-    w.step = 8
+    w.step = workflow.number('export')
     marker = scene.gnm_markers['Nasion']
     original_vertex = addon._resolve_vertex(marker)
     changed_map = dict(initial_map, landmarks={'Nasion': dict(vertex_index=original_vertex + 1, reviewed=True)})
@@ -562,8 +571,9 @@ def run(directory):
         if scene.gnm_markers[label].use_for_fit:
             assert not report['markers'][label]['flagged'], (label, report['markers'][label])
     _, _, metadata = read_marker_csv(directory/'markers.csv', {}, {})
-    assert metadata['version'] == 4 and metadata['workflow']['step'] == 8
+    assert metadata['version'] == 4 and metadata['workflow']['step'] == workflow.number('export')
     assert metadata['workflow']['method'] == workflow.SOLVER_METHOD
+    assert metadata['workflow']['schema'] == workflow.SOLVER_STATE_SCHEMA
     # R19: the guided CSV document is the state's one plus the current reference-frame snapshot.
     assert metadata['craniometry']['reference_frame'] == frame and frame['status'] == 'current'
     assert {key: value for key, value in metadata['craniometry'].items() if key != 'reference_frame'} == \
@@ -602,7 +612,7 @@ def run(directory):
     bpy.ops.wm.save_as_mainfile(filepath=str(blend))
     bpy.ops.wm.open_mainfile(filepath=str(blend))
     scene = bpy.context.scene
-    assert scene.workflow.step == 8
+    assert scene.workflow.step == workflow.number('export')
     marker = scene.gnm_markers['Nasion']
     assert marker.mapping_reviewed and addon._resolve_vertex(marker) == original_vertex
     marker.gnm_vertex_override = 17821
@@ -617,7 +627,7 @@ def run(directory):
     try:
         adapter.diagnose(scene)
     except ValueError as exc:
-        assert 'Step 3' in str(exc) and 'Nasion' in str(exc)
+        assert f"Step {workflow.number('gnm_fit')}" in str(exc) and 'Nasion' in str(exc)
     else:
         raise AssertionError('Diagnostic accepted a different donor vertex')
     map_path.write_text(json.dumps(initial_map), encoding='utf8')
@@ -644,14 +654,14 @@ def run(directory):
     try:
         adapter.diagnose(scene)
     except ValueError as exc:
-        assert 'Step 2' in str(exc) and 'bone surface' in str(exc)
+        assert f"Step {workflow.number('craniometry')}" in str(exc) and 'bone surface' in str(exc)
     else:
         raise AssertionError('Donor distance accepted stale bone geometry')
     scene.gnm_donor_distances[0].enabled = False
     try:
         adapter.diagnose(scene)
     except ValueError as exc:
-        assert 'Step 4' in str(exc)
+        assert f"Step {workflow.number('markers')}" in str(exc)
     else:
         raise AssertionError('Fresh diagnostic accepted a stale placement')
     blocked(bpy.ops.gnm.workflow_export, directory/'stale-placement.zip')
@@ -665,7 +675,36 @@ def run(directory):
     blocked(bpy.ops.gnm.workflow_export, directory/'stale.zip')
     blocked(bpy.ops.gnm.export_csv, directory/'stale.csv')
     item.wf_sigma_n = 0
-    assert any(i.label == 'Nasion' for i in workflow.evaluate(adapter.snapshot(scene))[4])
+    assert any(i.label == 'Nasion' for i in workflow.evaluate(adapter.snapshot(scene))[workflow.number('markers') - 1])
+
+
+def check_old_case_refused(directory):
+    """A case saved without the nine-step layout stamp is refused on open, untouched, and New case starts over."""
+    scene = bpy.context.scene
+    assert adapter.has_case_data(scene) and not scene.workflow.refused
+    markers = [m.label for m in scene.gnm_markers]
+    old = directory/'old-layout.blend'
+    bpy.app.handlers.save_pre.remove(adapter.stamp_layout)     # as an earlier add-on saved it
+    try:
+        scene.workflow.layout_version = 0
+        bpy.ops.wm.save_as_mainfile(filepath=str(old))
+    finally:
+        bpy.app.handlers.save_pre.append(adapter.stamp_layout)
+    bpy.ops.wm.open_mainfile(filepath=str(old))
+    scene = bpy.context.scene
+    assert scene.workflow.refused and [m.label for m in scene.gnm_markers] == markers
+    assert not any(panel.poll(bpy.context) for panel in PANELS)
+    step = scene.workflow.step
+    try:
+        assert bpy.ops.gnm.workflow_action(action='NEXT') == {'CANCELLED'}
+    except RuntimeError as exc:
+        assert 'earlier version' in str(exc), exc
+    assert scene.workflow.step == step, 'A refused case moved to the next step'
+    assert bpy.ops.gnm.new_case_scene() == {'FINISHED'}
+    fresh = bpy.context.scene
+    assert fresh != scene and not fresh.workflow.refused and not adapter.has_case_data(fresh)
+    assert PANELS[0].poll(bpy.context)
+    print('BLENDER_OLD_CASE_REFUSED_PASS')
 
 
 addon.register()
@@ -674,6 +713,7 @@ try:
         check_donor_pick()
         check_case_geometry(Path(directory))
         run(Path(directory))
+        check_old_case_refused(Path(directory))
     print('BLENDER_WORKFLOW_PASS')
 finally:
     addon.unregister()

@@ -35,7 +35,7 @@ The feature runs three steps after the usual marker fit.
 |---|---|
 | Case document (authoritative) | `skull_follow = {"enabled": true, "radius_mm": R}` in the craniometry document. It is written only while the feature is on, so an older document keeps its SHA-256. |
 | CLI | `--skull-follow --depth-radius-mm R`, with `--skull` and `--skull-normals-reviewed`. The flags apply only to a document without the block; flags that disagree with the block are an error. |
-| Blender | **Skin follows skull** panel under Craniometry: the switch and **Field radius R (mm)** (0 = not entered). |
+| Blender | **Skin follows skull** panel in step 7, GNM head and fit: the switch and **Field radius R (mm)** (0 = not entered). |
 
 **In Blender:**
 - **The bone** is every enabled registered bone source at the current manifest. Every one needs reviewed normals.

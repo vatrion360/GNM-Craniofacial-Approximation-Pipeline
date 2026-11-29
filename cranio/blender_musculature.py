@@ -14,6 +14,8 @@ from bpy.props import BoolProperty, PointerProperty, StringProperty
 from bpy.types import Operator, Panel, PropertyGroup
 import numpy as np
 
+from . import workflow
+
 _api = None
 LAYER_COLOURS = {'01_Masticatie': (.47, .09, .075), '02_Mimica_profunda': (.62, .15, .12),
                  '03_Mimica_superficiala': (.72, .23, .19), '04_Scalp': (.61, .19, .16)}
@@ -252,14 +254,14 @@ class GNM_OT_check_musculature(Operator):
 
 
 class GNM_PT_musculature(Panel):
-    bl_parent_id = 'GNM_PT_craniometry'
+    bl_parent_id = workflow.panel_id('musculature')
     bl_label = 'Musculature (generic atlas)'
     bl_idname = 'GNM_PT_musculature'
     bl_space_type, bl_region_type, bl_category = 'VIEW_3D', 'UI', 'GNM Markers'
 
     @classmethod
     def poll(cls, context):
-        return _core('blender_craniometry').GNM_PT_craniometry.poll(context)
+        return workflow.at_step(context, 'musculature')
 
     def draw(self, context):
         """RNA fields and the last results only; no geometry or file read."""

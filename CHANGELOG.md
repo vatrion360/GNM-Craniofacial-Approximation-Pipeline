@@ -1,3 +1,18 @@
+# Unreleased: the nine-step workflow
+
+The Blender sidebar follows the operator's order: Case, Skull, Craniometry, Markers, Marker checks, Musculature (optional), GNM head and fit, Anatomical information (optional), Export. Steps 1-5 need only the skull and the entered values (bone-side checks); the GNM head, its correspondences and the manual preview move to step 7. Optional steps never block. A case saved before this workflow is refused when opened (solver state schema 2), not migrated. Step numbers in earlier entries and specs refer to the eight-step workflow:
+
+| Before (8 steps) | Now (9 steps) |
+|---|---|
+| 1 Case and protocol | 1 Case |
+| 2 Skull (with craniometry, features, eyes, articulation, reference frame, musculature, skin follows skull) | 2 Skull (articulation, reference frame); 3 Craniometry (measurements, features, eyes); 6 Musculature; 7 skin follows skull |
+| 3 Donor and definitions | 7 GNM head and fit |
+| 4 Markers | 4 Markers |
+| 5 Values | 4 Markers (values for this marker, batch values) |
+| 6 Review (with rules) | 5 Marker checks; rules in 8 Anatomical information |
+| 7 Result and diagnostics (with post-fit, constructions, sensitivity) | 7 GNM head and fit (sensitivity); post-fit and constructions in 8 Anatomical information |
+| 8 Export | 9 Export |
+
 # 5.3.0a1 / add-on 22.0.0
 
 One statistical solver replaces the three deformation paths. `cranio/solver.py` fits pose (R, t) and identity coefficients β jointly by Gauss-Newton, with scale fixed at 1, a fixed prior multiplier λ = 1 (`--prior-strength`) and a cap of 50 iterations (`SOLVER_REVISION = 'gnm-joint-1'`). The offline CLI, the live preview, Blender's finalize, the guided workflow (preview, diagnostic and export), `cranio.evaluation` and `cranio.uncertainty` all call it, so the same inputs give the same face: bit for bit in the same runtime, within 0.001 mm across runtimes (criterion C6; the Blender-versus-CLI check measured at most 3.6e-6 mm). A face from the guided workflow now comes from the GNM statistical model, not from the mean face plus an RBF field. The live fit takes about 11 ms at 80 markers (see [PERFORMANCE](docs/PERFORMANCE.md)).

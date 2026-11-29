@@ -20,7 +20,7 @@ For every flagged marker, the residual on the fitted (statistical) face is split
 ## Where
 
 - **CLI:** `--marker-diagnosis` adds the key `marker_diagnosis` to the JSON report and a section to the text report. Off by default; without it the report is unchanged. With skin follows skull, the markers flagged after the correction are diagnosed too.
-- **Blender (step 7, live section):**
+- **Blender (step 7, GNM head and fit, live section):**
   - **Diagnose Flagged Markers** runs on the face Finalize would store, so its rows are those of the CLI on the exported package.
   - Each proposal has a button **#vertex (now → proposed mm)**. It sets only the marker's vertex override and leaves the correspondence **unreviewed**, so you still confirm it.
   - The full table goes to the text block `GNM_Marker_Diagnosis_<case>`.

@@ -4,6 +4,29 @@ Addon-ul oferă **un singur set de 80 de markeri**, pipeline offline și verific
 
 Versiunea 18 adaugă separat **22 de repere osoase pentru cele 14 măsurători din Table 3**. Nu le adaugă automat ca ținte cutanate la markerii din catalog.
 
+## Pașii din Blender (fluxul cu 9 pași)
+
+Panoul **GNM Markers** urmează ordinea în care lucrezi pe un caz:
+
+| Pas | Ce faci |
+|---|---|
+| **1. Caz** | Datele cazului, operatorul, condițiile de achiziție, vârsta și sexul declarate. |
+| **2. Craniu** | Înregistrezi craniul, scara metrică, lungimea cunoscută și lateralitatea; aici sunt și articulația mandibulei și cadrul anatomic de referință. |
+| **3. Craniometrie** | Măsurătorile din Table 3, trăsăturile craniene și ochii. O distanță are nevoie de σ-ul ei. |
+| **4. Markeri** | Plasezi markerii pe os și introduci valorile: adâncimea, direcția, σ, sursa și nota. Lângă câmpurile σ ai explicația de mai jos. |
+| **5. Verificări markeri** | Ținte, lățimi bilaterale, diferențe de adâncime, excluderi cu motiv, dentiția și geometria de poză. Doar verificări pe os. |
+| **6. Musculatură** (opțional) | Setul de mușchi al cazului, legat de craniu, și straturile lui. |
+| **7. Cap GNM și fit** | Modelul GNM, cardurile atlas și corespondențele, skin follows skull, live-ul, previzualizarea manuală, diagnosticul, diagnoza markerilor și sensibilitatea. |
+| **8. Informații anatomice** (opțional) | Construcțiile pentru nas și ochi, regulile anatomice și prezentarea după fit. |
+| **9. Export** | Pachetul revizuit, a doua revizuire, raportul și capturile. |
+
+- **Până la pasul 5 nu ai nevoie de modelul GNM.** Culoarea verde a unui marker înseamnă că e gata pe os; corespondența cu vârful GNM o revizuiești la pasul 7.
+- **Live-ul și previzualizarea manuală** pot rula și cu corespondențe nerevizuite, ca previzualizare. Diagnosticul, Finalize și exportul le cer pe toate revizuite.
+- **Pașii opționali** (6 și 8) nu blochează niciodată pasul următor sau exportul.
+- **Un caz salvat cu un add-on dinaintea acestui flux e refuzat la deschidere.** Datele din scenă rămân neatinse; butonul **Caz nou** pornește un caz într-o scenă nouă.
+
+**Cum alegi σ (pasul 4).** σ normal este incertitudinea adâncimii de-a lungul normalei osului. Dintr-un tabel de țesut, este abaterea standard (SD) pentru grupul declarat. Dacă tabelul dă doar percentilele 10 și 90, σ normal ≈ (p90 − p10) / 2,56, presupunând o distribuție normală. σ tangențial arată cât de precis poate fi localizat punctul pe os; e mai mare pentru reperele de tip II și III decât pentru tipul I. Markerii `NORMAL` și `MINIMUM` nu au nevoie de el.
+
 ## Solverul statistic unic (5.3.0a1 / addon 22.0.0)
 
 Toate căile care transformă markerii într-o față (CLI-ul offline, previzualizarea live, finalizarea din Blender, fluxul ghidat și exportul lui, `cranio.evaluation`, `cranio.uncertainty`) folosesc același solver, `cranio/solver.py`. El potrivește împreună poza rigidă și coeficienții de identitate, cu scara fixată la 1, multiplicatorul priorului 1 și cel mult 50 de iterații. Aceleași intrări dau aceeași față în CLI și în Blender: identică bit cu bit în același mediu și la cel mult 0,001 mm între medii.
@@ -47,7 +70,7 @@ Toate căile care transformă markerii într-o față (CLI-ul offline, previzual
   - **normal:** plasarea sau adâncimea;
   - **mixt.**
 - **Propunerea.** Pentru tangențiali (și micști), propune cel mai apropiat vârf de piele liber, dacă apropie ținta cu cel puțin σ-ul markerului. Nu schimbă nimic singură.
-- **În Blender:** butonul **Diagnose Flagged Markers** din secțiunea live (pasul 7). Butonul **#vârf (acum → propus mm)** setează doar override-ul de vârf; corespondența rămâne nerevizuită, până o confirmi.
+- **În Blender:** butonul **Diagnose Flagged Markers** din secțiunea live (pasul 7, Cap GNM și fit). Butonul **#vârf (acum → propus mm)** setează doar override-ul de vârf; corespondența rămâne nerevizuită, până o confirmi.
 - **În CLI:** `--marker-diagnosis` (cheia `marker_diagnosis` și o secțiune în raport).
 - **Cazul tău:** 42 de markeri semnalați (22 tangențiali, 18 micști, 2 normali), 38 de propuneri. Nu e o cauză globală (scară sau poză): nepotrivirile arată în direcții diferite. Detalii: [MARKER_DIAGNOSIS](MARKER_DIAGNOSIS.md) (în engleză).
 
@@ -163,7 +186,7 @@ Există **un singur set de 80 de markeri**, cu denumiri științifice și latura
 
 **Add Missing Markers** adaugă numai reperele lipsă, ca neplasate; păstrează obiectele, grosimile introduse și selecțiile manuale de vertex și nu adaugă cerințe noi.
 
-**Nicio adâncime nu este predefinită.** Valoarea fiecărui marker o introduci tu, la pasul 5. Valorile din tabelul PDF rămân doar ca referință în documentație și nu se aplică automat. Tabelele proprii, încărcate dintr-un fișier, funcționează ca înainte.
+**Nicio adâncime nu este predefinită.** Valoarea fiecărui marker o introduci tu, la pasul 4 (Markeri). Valorile din tabelul PDF rămân doar ca referință în documentație și nu se aplică automat. Tabelele proprii, încărcate dintr-un fișier, funcționează ca înainte.
 
 **Ce înseamnă „marker folosit”.** Un marker este folosit când este plasat, are adâncimea introdusă și este inclus în fit. Doar markerii folosiți intră în fit, în pragurile minime (cel puțin patru constrângeri plasate și trei ținte complete necoliniare) și în verificările fluxului ghidat. Un marker plasat pe os, fără adâncime, este doar informativ: apare „de completat” și nu blochează exportul. Un marker plasat, cu adâncime, dar exclus explicit cere motivul scris al excluderii.
 

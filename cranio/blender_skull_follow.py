@@ -12,6 +12,8 @@ from bpy.props import BoolProperty, FloatProperty, PointerProperty, StringProper
 from bpy.types import Panel, PropertyGroup
 import numpy as np
 
+from . import workflow
+
 _api = None
 # The last canonical bone mesh, keyed by the manifest rows it was built from, so the live preview
 # reuses one BoneMesh object (and its cached closest-point index) while the bones do not change.
@@ -135,14 +137,14 @@ def final_status(report):
 
 
 class GNM_PT_skull_follow(Panel):
-    bl_parent_id = 'GNM_PT_craniometry'
+    bl_parent_id = workflow.panel_id('gnm_fit')
     bl_label = 'Skin follows skull'
     bl_idname = 'GNM_PT_skull_follow'
     bl_space_type, bl_region_type, bl_category = 'VIEW_3D', 'UI', 'GNM Markers'
 
     @classmethod
     def poll(cls, context):
-        return _api._core_module('blender_craniometry').GNM_PT_craniometry.poll(context)
+        return workflow.at_step(context, 'gnm_fit')
 
     def draw(self, context):
         """RNA fields and the last results only; no geometry or file read."""

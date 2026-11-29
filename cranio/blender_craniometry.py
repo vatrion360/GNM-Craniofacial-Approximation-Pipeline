@@ -891,14 +891,14 @@ def draw_donor_distances(layout, scene):
 
 
 class GNM_PT_craniometry(Panel):
-    bl_parent_id = workflow.panel_id('skull')
+    bl_parent_id = workflow.panel_id('craniometry')
     bl_label = 'Cranial Measurements (Table 3)'
     bl_idname = 'GNM_PT_craniometry'
     bl_space_type, bl_region_type, bl_category = 'VIEW_3D', 'UI', 'GNM Markers'
 
     @classmethod
     def poll(cls, context):
-        return workflow.at_step(context, 'skull')
+        return workflow.at_step(context, 'craniometry')
 
     def draw(self, context):
         scene, layout = context.scene, self.layout

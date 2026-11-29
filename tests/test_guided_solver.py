@@ -52,7 +52,7 @@ def solver_state(model, offsets=None, depth=2.):
         state['markers'][label] = placed_row(vertex, weight=1., target=target, bone=bone, depth=depth,
                                              normal=[0., 0., 1.], bone_status='observed', bone_source_id='vault',
                                              placement_sha256=GEOMETRY, mapping_receipt='')
-    state.update(schema=1, method=workflow.SOLVER_METHOD, settings=workflow.solver_settings())
+    state.update(schema=workflow.SOLVER_STATE_SCHEMA, method=workflow.SOLVER_METHOD, settings=workflow.solver_settings())
     return state
 
 
@@ -110,7 +110,7 @@ def test_flagged_marker_is_blocking_finding(mm_model):
     assert {f['label'] for f in blocking} == flagged
     assert report['protected_markers'] == {}
     _accept(state, report)
-    with pytest.raises(ValueError, match='Step 7.*reposition or exclude with a reason'):
+    with pytest.raises(ValueError, match=f"Step {workflow.number('gnm_fit')}.*reposition or exclude with a reason"):
         workflow.require_ready(state)
 
 
@@ -127,7 +127,7 @@ def test_c3_to_c6_flags_are_acceptable_findings(mm_model):
     assert report['findings'] and not any(f.get('blocking') for f in report['findings'])
     assert any(f['message'].startswith('C4 ') for f in report['findings'])
     _accept(state, report)
-    issues = workflow.evaluate(state)[6]
+    issues = workflow.evaluate(state)[workflow.number('gnm_fit') - 1]
     assert issues and all(issue.warning for issue in issues)
     workflow.require_ready(state)
 

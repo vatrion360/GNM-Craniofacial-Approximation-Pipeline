@@ -175,7 +175,8 @@ def run_craniometry_checks(addon, directory):
         module.place_reference(bpy.context, points['ec_R'], Vector((35., 8., 0)), obj)
         assert 'Ectoconchion_Right' not in scene.gnm_markers and not points['ec_R'].copied_marker
         assert bpy.ops.gnm.workflow_action(action='BONE_POINT', label='ba') == {'FINISHED'}
-        assert scene.workflow.step == 2 and module.selected_point(scene).code == 'ba'
+        assert scene.workflow.step == addon._core_module('workflow').number('craniometry') \
+            and module.selected_point(scene).code == 'ba'
         # Units and display helper lifetime are explicit.
         scene.unit_settings.scale_length = 1.
         try:

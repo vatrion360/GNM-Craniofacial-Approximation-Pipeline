@@ -19,7 +19,8 @@ state = ready_state_data
     ({'placement_issue': 'Checking placement source'}, 'Checking placement source'),
     ({'placement_issue': 'Source changed', 'normal_reviewed': False}, 'Check placement'),
     ({'normal_reviewed': False}, 'Review surface normal'), ({'kind': ''}, 'Choose landmark type'),
-    ({'mapping_reviewed': False}, 'Review correspondence'), ({'sigma_t': None}, 'Missing values'),
+    # Bone-side status: the correspondence is reviewed in the GNM head step.
+    ({'mapping_reviewed': False}, 'Ready'), ({'sigma_t': None}, 'Missing values'),
     # NORMAL and MINIMUM fit the normal direction only: the tangent sigma is not required.
     ({'constraint': 'NORMAL', 'sigma_t': None}, 'Ready'), ({'constraint': 'MINIMUM', 'sigma_t': None}, 'Ready'),
     ({'constraint': 'NORMAL', 'sigma_n': None}, 'Missing values'),
@@ -32,12 +33,13 @@ def test_manual_marker_status(change, status):
 
 def test_steps_and_versioned_acknowledgement():
     case = state()
-    workflow.require_ready(case, through=6)
-    with pytest.raises(ValueError, match='Step 7'):
+    workflow.require_ready(case, through='marker_checks')
+    workflow.require_correspondences(case)
+    with pytest.raises(ValueError, match=f"Step {workflow.number('gnm_fit')}"):
         workflow.require_ready(case)
     report = dict(inputs=workflow.input_digest(case), findings=[dict(message='Inspect fold')])
     case.update(diagnostic=report, acknowledgement='Inspected', accepted_report=workflow.digest(report))
-    assert workflow.evaluate(case)[6][0].warning
+    assert workflow.evaluate(case)[workflow.number('gnm_fit') - 1][0].warning
     workflow.require_ready(case)
     case['markers']['Nasion']['sigma_t'] = 1.5
     with pytest.raises(ValueError, match='current inputs'):
@@ -65,28 +67,29 @@ def test_correspondence_reviews_follow_the_exact_donor_vertex_and_custom_control
     assert [i.label for i in workflow.donor_checks(case)] == ['Nasion']
 
 
-@pytest.mark.parametrize(('step', 'change'), [
-    (1, lambda s: s['case'].update(modality='  ')),
-    (2, lambda s: s['skull'].update(metric=False)),
-    (2, lambda s: s['skull'].update(measured_mm=11.)),
-    (2, lambda s: s['skull'].update(unregistered=['fragment'])),
-    (3, lambda s: s['markers']['Nasion'].update(vertex=None)),
-    (3, lambda s: s['markers']['Nasion'].update(mapping_reviewed=False)),
-    (4, lambda s: s['markers']['Nasion'].update(normal_reviewed=False)),
-    (4, lambda s: s['markers']['Nasion'].update(kind='')),
-    (5, lambda s: s['markers']['Nasion'].update(sigma_t=0.)),
-    (5, lambda s: s['markers']['Nasion'].update(sigma_t=None)),
-    (5, lambda s: s['markers']['Nasion'].update(constraint='NORMAL', sigma_n=None)),
-    (5, lambda s: s['markers']['Nasion'].update(sigma_n=float('inf'))),
-    (5, lambda s: s['markers']['Nasion'].update(note='')),
-    (6, lambda s: s['markers']['Nasion'].update(included=False, exclusion='')),
-    (6, lambda s: s['markers']['Nasion'].update(target_consistent=False)),
+@pytest.mark.parametrize(('key', 'change'), [
+    ('case', lambda s: s['case'].update(modality='  ')),
+    ('skull', lambda s: s['skull'].update(metric=False)),
+    ('skull', lambda s: s['skull'].update(measured_mm=11.)),
+    ('skull', lambda s: s['skull'].update(unregistered=['fragment'])),
+    ('markers', lambda s: s['markers']['Nasion'].update(normal_reviewed=False)),
+    ('markers', lambda s: s['markers']['Nasion'].update(kind='')),
+    ('markers', lambda s: s['markers']['Nasion'].update(sigma_t=0.)),
+    ('markers', lambda s: s['markers']['Nasion'].update(sigma_t=None)),
+    ('markers', lambda s: s['markers']['Nasion'].update(constraint='NORMAL', sigma_n=None)),
+    ('markers', lambda s: s['markers']['Nasion'].update(sigma_n=float('inf'))),
+    ('markers', lambda s: s['markers']['Nasion'].update(note='')),
+    ('marker_checks', lambda s: s['markers']['Nasion'].update(included=False, exclusion='')),
+    ('marker_checks', lambda s: s['markers']['Nasion'].update(target_consistent=False)),
+    ('gnm_fit', lambda s: s['markers']['Nasion'].update(vertex=None)),
+    ('gnm_fit', lambda s: s['markers']['Nasion'].update(mapping_reviewed=False)),
 ])
-def test_each_blocker_is_navigable(step, change):
+def test_each_blocker_is_navigable(key, change):
     case = state()
     change(case)
+    step = workflow.number(key)
     issues = workflow.evaluate(case)[step-1]
-    assert issues and (step < 3 or issues[0].label == 'Nasion')
+    assert issues and (key in ('case', 'skull') or issues[0].label == 'Nasion')
     with pytest.raises(ValueError, match=f'Step {step}'):
         workflow.require_ready(case)
 
@@ -154,7 +157,7 @@ def test_independent_distances_deform_without_endpoint_markers(model_file):
     control['vertices'] = [6, 6]
     with pytest.raises(ValueError, match='distinct'):
         deform(model, case)
-    assert any('distinct' in i.message for i in workflow.skull_checks(case))
+    assert any('distinct' in i.message for i in workflow.craniometry_checks(case))
     del case['skull']['donor_distances']
     case['settings']['donor_revision'] = workflow.DONOR_REVISION
     np.testing.assert_array_equal(deform(model, case)[0], initial)
@@ -250,7 +253,7 @@ def test_official_donor_protected_lips_and_tangential_pogonion():
         np.testing.assert_allclose(surface[rows[label]['vertex']], model.mu[rows[label]['vertex']], atol=1e-8)
     report['inputs'] = workflow.input_digest(case)
     case.update(diagnostic=report, acknowledgement='Read', accepted_report=workflow.digest(report))
-    with pytest.raises(ValueError, match='Step 7.*Protected vertex'):
+    with pytest.raises(ValueError, match=f"Step {workflow.number('gnm_fit')}.*Protected vertex"):
         workflow.require_ready(case)
     case['settings']['protect'] = False
     surface, _, report = deform(model, case)

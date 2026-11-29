@@ -315,7 +315,7 @@ class GNM_OT_postfit_texture(Operator):
 
 
 class GNM_PT_postfit(Panel):
-    bl_parent_id = workflow.panel_id('result')
+    bl_parent_id = workflow.panel_id('anatomy')
     bl_label = 'Post-fit Presentation / GNM UV'
     bl_idname = 'GNM_PT_postfit'
     bl_space_type, bl_region_type, bl_category = 'VIEW_3D', 'UI', 'GNM Markers'
@@ -323,7 +323,7 @@ class GNM_PT_postfit(Panel):
 
     @classmethod
     def poll(cls, context):
-        return workflow.at_step(context, 'result')
+        return workflow.at_step(context, 'anatomy')
 
     def draw(self, context):
         layout, scene = self.layout, context.scene

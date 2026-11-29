@@ -791,9 +791,9 @@ def check_live_layer(addon):
         # The layer belongs to the right viewport with the fitted face.
         drawn = {o.name for o in bpy.data.objects if o.name.startswith('GNM_CONSTR_')}
         assert drawn and drawn <= {o.name for o in addon._gnm_live_objects()}
-        # The live panel: a toggle per method and the status lines, without geometry reads.
+        # The Anatomical information step: a toggle per method and the status lines, without geometry reads.
         layout = HeadlessLayout()
-        addon._draw_live_section(layout, bpy.context)
+        addon._core_module('workflow_ui').anatomy(layout, bpy.context, None)
         assert all((scene.gnm_constructions, method) in layout.props for method in METHODS), layout.props
         assert status in layout.labels and 'Nose: Rynn 2010: missing Bregma' in layout.labels, layout.labels
 

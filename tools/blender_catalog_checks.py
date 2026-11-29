@@ -346,7 +346,7 @@ def _store_diagnostic(adapter, scene, labels):
 
 def _step7(adapter, scene):
     state = adapter.snapshot(scene, verify_placements=True)
-    return [issue.message for issue in adapter.workflow.evaluate(state)[6]]
+    return [issue.message for issue in adapter.workflow.diagnostic_checks(state)]
 
 
 def _make_legacy(migration, scene):
@@ -417,7 +417,7 @@ def check_migration_rename_only(addon, adapter, directory):
         # The diagnostic stays current; acceptance, second review and export key stay valid.
         diag = json.loads(w.diagnostic)
         assert LEGACY_DIAGNOSTIC not in _step7(adapter, scene)
-        step7 = workflow.evaluate(adapter.snapshot(scene, verify_placements=True))[6]
+        step7 = list(workflow.diagnostic_checks(adapter.snapshot(scene, verify_placements=True)))
         assert step7 and all(issue.warning for issue in step7)
         assert w.accepted_report == workflow.digest(diag) == w.export_key
         assert w.reviewed_inputs == workflow.digest([w.reviewer, diag, w.acknowledgement])

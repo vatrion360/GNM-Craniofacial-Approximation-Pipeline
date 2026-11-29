@@ -22,7 +22,7 @@ class GNMRecordSettings(PropertyGroup):
     dental_status: StringProperty(default='')
     report_path: StringProperty(name='Saved fit report JSON', subtype='FILE_PATH')
     output_parent: StringProperty(name='Export folder', subtype='DIR_PATH',
-        description='Step 8 output folder. The default is GNM Exports in your home folder')
+        description='Export step output folder. The default is GNM Exports in your home folder')
     artifacts_path: StringProperty(name='Moved artifacts folder (optional)', subtype='DIR_PATH')
     limitations_path: StringProperty(name='Approved RO/EN limitations (optional)', subtype='FILE_PATH')
     uncertainty_path: StringProperty(name='Existing A2.1 ensemble (optional)', subtype='FILE_PATH')
