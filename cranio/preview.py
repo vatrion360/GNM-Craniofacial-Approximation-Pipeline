@@ -50,11 +50,30 @@ def fit_preview(model, snapshot, settings, prior=None):
     `settings` carries identity_subspace, prior_strength and prior_weight; `prior` is the
     load_prior dict or None. The Prior is built exactly as the CLI builds it. The optional
     snapshot key `feature_observations` (solver Observations, e.g. the eyes) is appended to the
-    marker observations; absent means none.
+    marker observations; absent means none. With the optional key `skull_follow` the live preview
+    runs step 1 of skin follows skull on its small sample and shows that statistical face.
+    """
+    solution, _, skipped = fit_snapshot(model, snapshot, settings, prior, live=True)
+    return solution, skipped
+
+
+def fit_snapshot(model, snapshot, settings, prior=None, *, live):
+    """(Solution, SkullFollowResult or None, skipped). Without `skull_follow` in the snapshot this
+    is the plain solve. `skull_follow` = {'bone': BoneMesh, 'radius_mm': R, 'records': marker
+    records, 'bone_positions': {label: xyz}}; live runs step 1 only, otherwise steps 1-3 (as the CLI).
     """
     observations, skipped = observations_from_snapshot(snapshot)
     observations = observations + list(snapshot.get('feature_observations', ()))
     active = active_components(model, settings.get('identity_subspace', 'all'))
     prior_object = build_prior(prior, active, float(settings.get('prior_strength', 1.)),
                                float(settings.get('prior_weight', 1.)))
-    return solve(model, observations, snapshot.get('chords', ()), prior_object), skipped
+    chords = snapshot.get('chords', ())
+    follow = snapshot.get('skull_follow')
+    if follow is None:
+        return solve(model, observations, chords, prior_object), None, skipped
+    from .skull_follow.run import SkullFollowSettings, skull_follow_fit
+    radius = follow['radius_mm']
+    settings_sf = SkullFollowSettings.for_preview(radius) if live else SkullFollowSettings(radius)
+    result = skull_follow_fit(model, observations, chords, prior_object, follow['bone'], follow['records'],
+                              follow.get('bone_positions', {}), settings_sf)
+    return result.statistical, result, skipped

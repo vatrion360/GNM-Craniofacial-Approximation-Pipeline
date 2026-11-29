@@ -13,7 +13,9 @@ EXCLUDED_GROUPS = ('upper_lip', 'lower_lip', 'eye_sockets', 'ears', 'mouth_sock'
 COVERAGE_MARGIN_MM = 12.0
 # Engineering sample sizes, not anatomical values; both are reported with every run.
 FIELD_SAMPLE = 2000        # finalize and CLI
-LIVE_FIELD_SAMPLE = 200    # live preview, 100 ms budget
+# Live preview, 100 ms budget (fit + apply): 200 gave a 92 ms median fit on the 59-marker manual
+# case with the official model, too close to the budget; 100 gives 78 ms.
+LIVE_FIELD_SAMPLE = 100
 
 
 @dataclass(frozen=True, eq=False)

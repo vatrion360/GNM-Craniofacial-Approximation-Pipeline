@@ -55,7 +55,7 @@ def zone_neighbours(model, zones) -> dict:
     member = np.stack([zones[n] for n in names], axis=1)              # (N, Z)
     tri = np.asarray(model.triangles, dtype=np.int64)
     touched = member[tri[:, 0]] | member[tri[:, 1]] | member[tri[:, 2]]  # (F, Z)
-    t = touched.astype(np.int64)
+    t = touched.astype(np.float64)               # BLAS; counts are exact integers in float64
     adjacent = (t.T @ t) > 0
     np.fill_diagonal(adjacent, True)
     return {a: frozenset(names[j] for j in np.flatnonzero(adjacent[i])) for i, a in enumerate(names)}

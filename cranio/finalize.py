@@ -4,7 +4,7 @@ import numpy as np
 from .acceptance import evaluate
 from .eye_observations import EYE_FLAGGED_MESSAGE, EYE_LABELS
 from .marker_audit import require_unique_landmarks
-from .preview import fit_preview, observations_from_snapshot
+from .preview import fit_snapshot, observations_from_snapshot
 from .quality import geometry_quality
 from .solver import SOLVER_REVISION, posed_mean
 from .validation import finite_array, validate_points
@@ -34,8 +34,13 @@ def finalize_snapshot(model, snap, settings, *, prior=None):
     if len(observations) < MINIMUM_MARKERS:
         raise ValueError(f'Finalization needs at least {MINIMUM_MARKERS} included markers with sigma; '
                          f'{len(observations)} remain after skipping {len(skipped)}')
-    solution, _ = fit_preview(model, snap, settings, prior)
+    solution, follow, _ = fit_snapshot(model, snap, settings, prior, live=False)
     blocked = [label for label in solution.flagged if label not in EYE_LABELS]
+    if follow is not None:
+        # Spec 5.5: a marker past its C1 limit after the out-of-model correction blocks too.
+        from .skull_follow.run import flagged_after
+        blocked += [label for label in flagged_after(follow.report)
+                    if label not in EYE_LABELS and label not in blocked]
     eyes = [label for label in solution.flagged if label in EYE_LABELS]
     problems = []
     if blocked:
@@ -46,7 +51,7 @@ def finalize_snapshot(model, snap, settings, *, prior=None):
     if problems:
         raise ValueError('. '.join(problems))
     acceptance = evaluate(model, solution, observations + list(snap.get('feature_observations', ())))
-    world = solution.vertices
+    world = solution.vertices if follow is None else follow.final_vertices
     stored = np.ascontiguousarray(world, dtype=np.float32)
     rounding = np.linalg.norm(stored.astype(float) - world, axis=1)
     if not np.all(np.isfinite(rounding)) or rounding.max() > .01:
@@ -65,4 +70,9 @@ def finalize_snapshot(model, snap, settings, *, prior=None):
         final_marker_residuals_mm=np.linalg.norm(stored[ids[included]] - targets[included], axis=1).tolist(),
         max_storage_rounding_mm=float(rounding.max()), geometry_quality=qc,
         scope='Basic geometry checks and training residuals only. Bone clearance, self-contact and anatomical accuracy not assessed.')
+    if follow is not None:
+        from .skull_follow.run import json_safe
+        diagnostics['skull_follow'] = json_safe(follow.report)
+        diagnostics['scope'] = ('Basic geometry checks, training residuals and the skin-follows-skull report '
+                                '(C2 against the registered bone). Self-contact and anatomical accuracy not assessed.')
     return stored, diagnostics

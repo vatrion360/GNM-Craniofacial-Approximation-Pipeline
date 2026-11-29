@@ -17,6 +17,32 @@ from .observations import CORRESPONDENCE_PASSES, fit_step1
 from .projection import C2_TOLERANCE_MM, step3_projection
 
 LIVE_PASSES = 1
+_INDEX_CACHE = {}
+
+
+def _zones_for(model):
+    """Face zones and their adjacency, kept for the last model object (they depend on it only)."""
+    entry = _INDEX_CACHE.get('zones')
+    if entry is not None and entry[0] is model:
+        return entry[1], entry[2]
+    zones = face_zones(model)
+    neighbours = zone_neighbours(model, zones)
+    _INDEX_CACHE['zones'] = (model, zones, neighbours)
+    return zones, neighbours
+
+
+def index_for(bone):
+    """The ClosestPointIndex of ``bone``, kept for the last bone object (live preview reuse).
+
+    Keyed by identity: the caller keeps one BoneMesh per bone-source state, so a new state
+    builds a new index and an unchanged one costs nothing.
+    """
+    entry = _INDEX_CACHE.get('last')
+    if entry is not None and entry[0] is bone:
+        return entry[1]
+    index = ClosestPointIndex(bone)
+    _INDEX_CACHE['last'] = (bone, index)
+    return index
 
 
 @dataclass(frozen=True)
@@ -85,12 +111,12 @@ def skull_follow_fit(model, marker_observations, chords, prior, bone, records, b
     """Steps 1-3 (live: step 1). ``index`` may be a prebuilt ClosestPointIndex of ``bone``."""
     clock = {}
     t0 = time.perf_counter()
-    index = index or ClosestPointIndex(bone)
+    index = index or index_for(bone)
     clock['bone_index_s'] = time.perf_counter() - t0
     marker_observations = list(marker_observations)
-    zones = face_zones(model)
+    zones, neighbours = _zones_for(model)
     markers = field_markers(marker_observations, records, bone_positions)
-    field = DepthField(markers, zones, zone_neighbours(model, zones), settings.radius_mm)
+    field = DepthField(markers, zones, neighbours, settings.radius_mm)
 
     t0 = time.perf_counter()
     passes = LIVE_PASSES if settings.live else CORRESPONDENCE_PASSES
@@ -114,7 +140,10 @@ def skull_follow_fit(model, marker_observations, chords, prior, bone, records, b
         'step3': None,
     }
     if settings.live:
-        report['c1_after'] = marker_z(x1, marker_observations)
+        # The live face is the solver's own: its marker results are C1 on that face.
+        report['c1_after'] = [{'label': m.label, 'vertex': m.vertex, 'constraint': m.constraint,
+                               'residual_mm': m.residual_mm, 'z': m.z, 'limit': m.limit, 'flagged': m.flagged}
+                              for m in step1.solution.markers]
         report['timings_s'] = clock
         return SkullFollowResult(step1.solution, x1, np.zeros_like(x1), report)
 

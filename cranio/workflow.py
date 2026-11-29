@@ -346,6 +346,13 @@ def validate_exchange(meta, csv_rows, records):
                 raise ValueError('Eyes in the fit were not part of the reviewed workflow fit')
             if own is not None and eyes_in_fit(own):
                 _check_eye_exchange(meta, state, own)
+            from .skull_follow.settings import resolve as skull_follow
+            if own is None and skull_follow(document) is not None:
+                raise ValueError('Skin follows skull was not part of the reviewed workflow fit')
+            if own is not None and skull_follow(own) is not None:
+                geometry = state['diagnostic']['geometry']
+                if any(geometry.get(row['id']) != row['geometry_sha256'] for row in own.get('bone_sources', [])):
+                    raise ValueError('Skin-follows-skull bone sources differ from the reviewed source geometry')
         if distances:
             points = {point['code']: point for point in document['points']}
             for control in distances:

@@ -19,6 +19,8 @@ from .solver import Observation, Prior, SOLVER_REVISION, posed_mean, solve
 MINIMUM_MARKERS = 4
 VERTEX_SKIP_REASON = 'no donor vertex'
 FLAGGED_MESSAGE = 'Residual exceeds its z limit; reposition or exclude with a reason'
+FLAGGED_AFTER_CORRECTION = ('Residual exceeds its z limit after the skin-follows-skull correction; '
+                            'reposition or exclude with a reason')
 # What the guided fit uses, as the CSV v4 metadata `fit_settings` records it (craniometry_sha256 apart).
 # No demographic prior, so no prior weight applies (None, as the CLI records it without --prior).
 FIT_SETTINGS = dict(prior_strength=1.0, prior_weight=None, identity_subspace='all', prior_sha256=None)
@@ -103,7 +105,22 @@ def _area_normals(points, triangles):
     return np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
 
 
-def deform(model, state, *, diagnostic=False):
+def skull_follow_inputs(state):
+    """(settings or None, records, bone points) for skin follows skull, from the state as the CLI reads
+    them from the exported CSV v4: the case document block, the used rows' depth, bone and status."""
+    from .skull_follow.settings import resolve
+    settings = resolve(state['skull'].get('craniometry'))
+    records, bones = {}, {}
+    for label, row in state['markers'].items():
+        if not workflow.is_used(row) or row.get('bone') is None:
+            continue
+        records[label] = dict(use_for_fit=True, bone_status=row.get('bone_status', 'unspecified'),
+                              tissue_depth_mm=row.get('depth'), bone_xyz_mm=row['bone'])
+        bones[label] = row['bone']
+    return settings, records, bones
+
+
+def deform(model, state, *, diagnostic=False, bone=None):
     """Fit a guided state with the unified solver. Returns (vertices, displacement magnitudes, report).
 
     The magnitudes are the per-vertex distances to the mean face under the fitted pose. The report
@@ -113,15 +130,29 @@ def deform(model, state, *, diagnostic=False):
     With the eyes in the fit (eyes_from_state), their observations join the solve and the
     acceptance as in the CLI, the report gains `eyes` (one row per eye) and an eye kept out of
     the fit is a finding to accept; the marker minimum and the pair rule count markers only.
+    With skin follows skull on in the case document, `bone` (the BoneMesh of the current bone
+    sources) is required; steps 1-3 run as in the CLI, the face is the one after step 3, the report
+    gains `skull_follow`, and a marker past its C1 limit after the correction is blocking.
     """
     observations, skipped = observations_from_state(state)
     if len(observations) < MINIMUM_MARKERS:
         raise ValueError('Enter values for four placed markers to preview')
     chords, chords_skipped = chords_from_state(state, observations)
     eyes, eye_rows = eyes_from_state(state, model.vertex_count)
-    solution = solve(model, observations + eyes, chords, Prior())
+    follow_settings, follow_records, follow_bones = skull_follow_inputs(state)
+    follow = None
+    if follow_settings is None:
+        solution = solve(model, observations + eyes, chords, Prior())
+        vertices = solution.vertices
+    else:
+        if bone is None:
+            raise ValueError('Skin follows skull is on for this case: the bone mesh of the current bone '
+                             'sources is needed')
+        from .skull_follow.run import SkullFollowSettings, skull_follow_fit
+        follow = skull_follow_fit(model, observations + eyes, chords, Prior(), bone, follow_records,
+                                  follow_bones, SkullFollowSettings(follow_settings['radius_mm']))
+        solution, vertices = follow.statistical, follow.final_vertices
     acceptance = evaluate(model, solution, observations + eyes)
-    vertices = solution.vertices
     posed = posed_mean(model, solution)
     findings = []
     report = dict(method=workflow.SOLVER_METHOD, solver_revision=SOLVER_REVISION,
@@ -139,6 +170,11 @@ def deform(model, state, *, diagnostic=False):
     findings.extend(dict(message=flag) for flag in acceptance['flags'])
     findings.extend(dict(label=label, message=f'Not fitted: {reason}') for label, reason in skipped)
     findings.extend(dict(message=f'{name}: chord skipped ({reason})') for name, reason in chords_skipped)
+    if follow is not None:
+        from .skull_follow.run import flagged_after, json_safe
+        report['skull_follow'] = json_safe(follow.report)
+        late = [label for label in flagged_after(follow.report) if label not in solution.flagged]
+        findings.extend(dict(label=label, blocking=True, message=FLAGGED_AFTER_CORRECTION) for label in late)
     if eye_rows is not None:
         report['eyes'] = eye_rows
         findings.extend(dict(label=row['label'], message=f"Eye not fitted: {row['reason']}")
