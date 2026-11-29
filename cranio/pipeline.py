@@ -171,6 +171,58 @@ def _fit_settings_warnings(settings, current):
             'exported one: ' + '; '.join(differ)]
 
 
+def _skull_follow_correction_path(cfg):
+    output = Path(cfg.output)
+    return output.with_name(output.stem + '_skull_follow_correction.ply')
+
+
+def _skull_follow_bone(cfg):
+    """The --skull mesh as the shared NumPy BoneMesh, rounded like export_obj (C6 with Blender)."""
+    from .skull_follow.mesh import BoneMesh, canonical_bone_mesh, read_bone_obj
+    if str(cfg.skull).lower().endswith('.obj'):
+        bone = read_bone_obj(cfg.skull)
+    else:
+        import trimesh
+        mesh = trimesh.load(cfg.skull, process=False)
+        if isinstance(mesh, trimesh.Scene):
+            mesh = mesh.to_geometry()
+        bone = canonical_bone_mesh(np.asarray(mesh.vertices), np.asarray(mesh.faces))
+    if cfg.skull_flip_normals:
+        bone = BoneMesh(bone.vertices, bone.triangles[:, ::-1])
+    return bone
+
+
+def _skull_follow_warnings(report):
+    out = []
+    step2, step3 = report['step2'], report['step3']
+    if step3['c2_after']:
+        out.append(f"Skin follows skull: {step3['c2_after']} skin vertices remain inside the bone after the "
+                   "projection (fixed marker vertices or open bone boundaries); see the skull_follow report")
+    if step3['conflicts']:
+        out.append('Skin follows skull: marker vertices below their clearance (markers never move): ' + ', '.join(
+            f"{c['label'] or c['vertex']} ({c['signed_mm']:.2f} mm, needs {c['delta_min_mm']:.2f})"
+            for c in step3['conflicts']))
+    if step3['open_boundary_skipped']:
+        out.append(f"Skin follows skull: {step3['open_boundary_skipped']} vertices over open bone boundaries were "
+                   "not projected (holes or fragments in the skull mesh)")
+    flagged = [row['label'] for row in report['c1_after'] if row['flagged']]
+    if flagged:
+        out.append('Skin follows skull: markers past their C1 limit on the final face: ' + ', '.join(flagged))
+    if not report['field_marker_count']:
+        out.append('Skin follows skull: no marker feeds the depth field (observed bone, entered depth, FULL or '
+                   'NORMAL, on a face zone); only the no-skin-in-bone projection applied')
+    return out
+
+
+def _skull_follow_summary(report):
+    step2, step3, oom = report['step2'], report['step3'], report['out_of_model']
+    scale = 'none' if step2['scale'] is None else f"{step2['scale']:.4g}"
+    return (f"    field: {report['field_marker_count']} markers, {report['eligible_count']} eligible vertices, "
+            f"{report['passes']} passes; correction {step2['reason']} (GCV scale {scale}, RMS z "
+            f"{step2['rms_z']:.2f}); C2 {step3['c2_before']} -> {step3['c2_after']}; out-of-model max "
+            f"{oom['max_mm']:.2f} mm, mean {oom['mean_mm']:.2f} mm")
+
+
 def _signed_donor_warnings(state, csv_path):
     """R16/R21: a signed manual donor case gets the solver face here; say so and name the replay."""
     from .workflow import DONOR_METHOD, is_signed_donor_case
@@ -269,6 +321,15 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
             # the current export manifest rather than a stale auxiliary manifest.
             document = dict(document, bone_sources=_csv_meta['bone_sources'])
         _csv_meta['craniometry'] = document
+    # Skin follows skull (spec 5.1): the case document block is authoritative, the flags apply without one.
+    from .skull_follow import settings as skull_follow_settings
+    skull_follow = skull_follow_settings.resolve(document, cfg.skull_follow, cfg.depth_radius_mm)
+    if skull_follow is not None and not cfg.skull:
+        raise ValueError('Skin follows skull is enabled for this case: supply --skull with reviewed normals '
+                         '(--skull-normals-reviewed)')
+    correction_ply = _skull_follow_correction_path(cfg)
+    if skull_follow is not None and correction_ply.exists() and not cfg.overwrite:
+        raise ValueError(f'Output already exists: {correction_ply}; use --overwrite')
     model_hash = input_hashes[cfg.npz]
     recorded_hash = _csv_meta.get("model_sha256")
     if recorded_hash and recorded_hash != model_hash:
@@ -282,7 +343,8 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     warnings_list.extend(_fit_settings_warnings(_csv_meta.get('fit_settings'), dict(
         prior_strength=cfg.prior_strength, prior_weight=cfg.prior_weight if cfg.prior else None,
         identity_subspace=cfg.identity_subspace,
-        prior_sha256=input_hashes.get(cfg.prior) if cfg.prior else None, craniometry_sha256=craniometry_sha256)))
+        prior_sha256=input_hashes.get(cfg.prior) if cfg.prior else None, craniometry_sha256=craniometry_sha256,
+        skull_follow=skull_follow)))
     if cfg.exclude:
         excl = set(cfg.exclude)
         skipped.extend((t[0], "manually excluded (--exclude)")
@@ -498,6 +560,17 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
             return 2
         chords, chords_skipped = chords_for(targets)
         solution = solve(model, observations, chords, prior)
+    # --- Skin follows skull (opt-in, spec 5.7): steps 1-3 on the final observation set --------
+    skull_follow_result = None
+    if skull_follow is not None:
+        from .skull_follow.run import SkullFollowSettings, skull_follow_fit
+        logger.info(f"[1] Skin follows skull: R = {skull_follow['radius_mm']:g} mm")
+        skull_follow_result = skull_follow_fit(
+            model, observations, chords, prior, _skull_follow_bone(cfg), records,
+            _csv_meta.get('bone_positions_mm', {}), SkullFollowSettings(skull_follow['radius_mm']))
+        solution = skull_follow_result.statistical
+        warnings_list.extend(_skull_follow_warnings(skull_follow_result.report))
+        logger.info(_skull_follow_summary(skull_follow_result.report))
     fitted_markers = {m.label: m for m in solution.markers}
     for row in eye_rows:
         if row['status'] == 'in_fit':
@@ -530,7 +603,7 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
             + ", ".join(swapped) + ". Check placement in Blender.")
 
     coefficients = solution.coefficients
-    v_final = solution.vertices
+    v_final = solution.vertices if skull_follow_result is None else skull_follow_result.final_vertices
     if profile_prepared is not None:
         from .profile import refine
         coefficients, profile_report = refine(
@@ -586,11 +659,16 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     # Invalidate an older completion record before replacing any of its outputs.
     if cfg.overwrite and Path(cfg.output_json).exists():
         Path(cfg.output_json).unlink()
-    # face_statistical.obj stays, identical to face.obj, for downstream tools that read it.
+    # face_statistical.obj stays, identical to face.obj, for downstream tools that read it; with
+    # skin follows skull it is the in-model face of step 1 and face.obj the face after step 3.
     logger.info(f"[2] Export statistical OBJ: {cfg.output_statistical}")
-    export_obj(cfg.output_statistical, v_final, triangles)
+    export_obj(cfg.output_statistical, v_final if skull_follow_result is None else solution.vertices, triangles)
     logger.info(f"[2] Export OBJ: {cfg.output}")
     export_obj(cfg.output, v_final, triangles)
+    if skull_follow_result is not None:
+        logger.info(f"    Export skull-follow correction PLY (out-of-model displacement): {correction_ply}")
+        export_heatmap_ply(str(correction_ply), v_final, triangles,
+                           np.linalg.norm(skull_follow_result.correction, axis=1))
     logger.info(f"    Export heatmap PLY (displacement from the posed mean): {cfg.output_error_mesh}")
     export_heatmap_ply(cfg.output_error_mesh, v_final, triangles, displacement)
 
@@ -641,11 +719,15 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
                 res_final, warnings_list, extra, active_count=len(prior.active) if prior.active is not None
                 else model.identity_dim, consistency=cons_rows, excluded=excluded,
                 feature_report=feature_constructions, craniometry_report=measurement_report,
-                profile_report=profile_report, sigma_provenance=sigma_provenance)
+                profile_report=profile_report, sigma_provenance=sigma_provenance,
+                skull_follow_report=None if skull_follow_result is None else skull_follow_result.report)
     logger.info(f"    Statistics: {cfg.output_stats}")
     write_run_json(cfg, _csv_meta, model_hash, targets, skipped, excluded, observations, solution, coefficients,
                    acceptance, res_final, displacement, warnings_list, sigma_provenance, chords_skipped,
-                   feature_constructions=feature_constructions)
+                   feature_constructions=feature_constructions,
+                   skull_follow=None if skull_follow_result is None else dict(
+                       skull_follow_result.report, correction_ply=dict(
+                           path=os.path.abspath(correction_ply), sha256=sha256_file(str(correction_ply)))))
     logger.info(f"    Reproducibility report: {cfg.output_json}")
     logger.info("Done.")
     return 3 if (cfg.require_qc or cfg.protocol) and quality['status'] != 'passed_full_checks' else 0

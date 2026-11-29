@@ -87,7 +87,7 @@ def _feature_lines(feature_report):
 
 def write_stats(path, cfg, targets, skipped, observations, solution, coefficients, acceptance, res_final,
                 warnings_list, extra, *, active_count, consistency=None, excluded=None, feature_report=None,
-                craniometry_report=None, profile_report=None, sigma_provenance=None):
+                craniometry_report=None, profile_report=None, sigma_provenance=None, skull_follow_report=None):
     """Raport complet de reconstructie (reproductibilitate / publicatie).
 
     ``cfg`` este un PipelineConfig; ``solution`` este rezultatul lui cranio.solver.solve.
@@ -161,6 +161,8 @@ def write_stats(path, cfg, targets, skipped, observations, solution, coefficient
         for row in craniometry_report['skipped_chords']:
             lines.append(f"  skipped {row['name']}: {row['reason']}")
         lines.append(craniometry_report['interpretation'])
+    if skull_follow_report is not None:
+        lines.extend(_skull_follow_lines(skull_follow_report))
     lines.append("")
     lines.append(f"{'Landmark':22s} {'Vertex':>7s} {'Type':>8s} {'sigma_n':>8s} {'z':>7s} "
                  f"{'Limit':>6s} {'Fit':>9s} {'Final':>9s}")
@@ -187,9 +189,38 @@ def write_stats(path, cfg, targets, skipped, observations, solution, coefficient
         f.write("\n".join(lines))
 
 
+def _skull_follow_lines(r):
+    """Text section of the skin-follows-skull report (spec 5.5-5.6)."""
+    step2, step3, oom = r['step2'], r['step3'], r['out_of_model']
+    scale = 'none' if step2['scale'] is None else f"{step2['scale']:.4g}"
+    lines = ['', f"Skin follows skull (radius R = {r['radius_mm']:g} mm):",
+             f"  depth field: {r['field_marker_count']} markers; {r['eligible_count']} eligible skin vertices; "
+             f"sample {r['field_sample']}; {r['passes']} correspondence passes",
+             f"  step 1 rows: {r['field_rows']['normal']} NORMAL, {r['field_rows']['minimum']} MINIMUM; "
+             f"{r['field_rows']['flagged']} field rows past their z limit (reported, never blocking)",
+             f"  step 2 correction: {step2['reason']}; GCV scale {scale}; RMS z {step2['rms_z']:.2f} over "
+             f"{step2['point_count']} points",
+             f"  step 3 projection: C2 (skin > {0.05:g} mm inside bone, within 30 mm) {step3['c2_before']} -> "
+             f"{step3['c2_after']}; {step3['moved_count']} vertices moved, max lift {step3['max_lift_mm']:.2f} mm; "
+             f"{step3['open_boundary_skipped']} skipped over open bone boundaries",
+             f"  out-of-model displacement: max {oom['max_mm']:.2f} mm, mean {oom['mean_mm']:.2f} mm over moved "
+             f"skin; {oom['percent_skin_moved']:.1f}% of skin moved; {oom['percent_vertices_over_sigma']:.1f}% of "
+             "eligible vertices moved more than their field sigma"]
+    for c in step3['conflicts']:
+        lines.append(f"  conflict: marker {c['label'] or c['vertex']} at {c['signed_mm']:.2f} mm, clearance "
+                     f"{c['delta_min_mm']:.2f} mm (markers never move)")
+    flagged = [row['label'] for row in r['c1_after'] if row['flagged']]
+    lines.append('  C1 on the final face: ' + (', '.join(flagged) + ' past the limit' if flagged else 'no marker flagged'))
+    for zone, row in oom['per_zone'].items():
+        lines.append(f"    {zone:26s} max {row['max_mm']:6.2f} mm, mean {row['mean_mm']:5.2f} mm")
+    lines.append('  The field comes from this case\'s markers only; unzoned skin (vault, temporal fossa, nape, '
+                 'neck) only keeps out of the bone. Not validated on CT pairs.')
+    return lines
+
+
 def write_run_json(cfg, metadata, model_hash, targets, skipped, excluded, observations, solution, coefficients,
                    acceptance, final, displacement, warnings_list, sigma_provenance, chords_skipped, *,
-                   feature_constructions=None):
+                   feature_constructions=None, skull_follow=None):
     """Machine-readable audit trail. Written last; its presence marks completion."""
     import json
     import platform
@@ -270,6 +301,12 @@ def write_run_json(cfg, metadata, model_hash, targets, skipped, excluded, observ
     if not cfg.accept_legacy_depths:
         # Recorded only when used, so reports and baselines from before the option compare equal.
         report['config'].pop('accept_legacy_depths')
+    if not cfg.skull_follow:
+        report['config'].pop('skull_follow')
+        report['config'].pop('depth_radius_mm')
+    if skull_follow is not None:
+        from .skull_follow.run import json_safe
+        report['skull_follow'] = json_safe(skull_follow)
     with atomic_text(cfg.output_json) as stream:
         json.dump(report, stream, indent=2, ensure_ascii=False, allow_nan=False)
         stream.write("\n")
