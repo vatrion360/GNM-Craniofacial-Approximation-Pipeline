@@ -13,6 +13,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from .eligible import candidate_vertices
+
 GCV_SCALES = tuple(10.0 ** (k / 4) for k in range(-12, 13))
 TRANSITION_RINGS = 3          # linear fall-off of the correction over 3 mesh rings
 _GCV_TIE = 1e-12
@@ -159,13 +161,17 @@ def step2_correction(model, vertices, field_points, marker_observations, eligibl
     """The out-of-model correction on the step-1 face ``vertices``.
 
     ``field_points`` = (ids, targets, normals, sigma) of the NORMAL field rows: their residual
-    is the normal part (target - x).n. Markers enter with their own residual and sigma
-    (FULL: the vector; NORMAL: the normal part; MINIMUM: only when violated) and move with
-    the correction. Applied only when RMS(z) > 1 (z per degree of freedom); the weight is 1
-    on the eligible and marker vertices and falls to 0 over TRANSITION_RINGS mesh rings.
+    is the normal part (target - x).n. Markers on the face zones (the vertices that may receive
+    the field) enter with their own residual and sigma (FULL: the vector; NORMAL: the normal
+    part; MINIMUM: only when violated) and move with the correction; markers on unzoned skin
+    (vault, nape) neither enter nor move, as they do not feed the field either. Applied only
+    when RMS(z) > 1 (z per degree of freedom); the weight is 1 on the eligible and face-zone
+    marker vertices and falls to 0 over TRANSITION_RINGS mesh rings.
     """
     x = np.asarray(vertices, dtype=np.float64)
     zero = np.zeros_like(x)
+    zoned = set(candidate_vertices(model, set()).tolist())
+    marker_observations = [o for o in marker_observations if int(o.vertex) in zoned]
     fid, ftarget, fnormal, fsigma = (np.asarray(a) for a in field_points)
     fid = fid.astype(np.int64)
     along = np.einsum('ij,ij->i', ftarget.reshape(-1, 3) - x[fid], fnormal.reshape(-1, 3))

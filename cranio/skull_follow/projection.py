@@ -71,9 +71,9 @@ def step3_projection(model, vertices, index, field, marker_vertices) -> Step3Res
     x = np.array(vertices, dtype=np.float64)
     ids = skin_ids(model)
     fixed = np.isin(ids, np.asarray(sorted(int(v) for v in marker_vertices), dtype=np.int64))
-    c2_before = c2_count(model, x, index)
-
     near = index.query(x[ids], max_distance_mm=C2_SET_DISTANCE_MM)
+    inside = near.found & (near.signed_mm < -C2_TOLERANCE_MM)     # the c2_count set, reused
+    c2_before = int(inside.sum())
     dmin = _clearance(model, ids, near, field)
     open_b = near.found & near.on_open_boundary
     usable = near.found & ~open_b
@@ -105,18 +105,24 @@ def step3_projection(model, vertices, index, field, marker_vertices) -> Step3Res
     x[ids] += lift_all[:, None] * direction
     moved = lift_all > 0
 
-    # Final unsmoothed passes: whatever is still below its clearance goes to it.
+    # Final unsmoothed passes on the moved vertices (the others did not change): whatever is
+    # still below its clearance goes to it.
     for _ in range(FINAL_PASSES):
-        sub = ids[movable]
-        again = index.query(x[sub], max_distance_mm=C2_SET_DISTANCE_MM)
-        need = dmin[movable] - again.signed_mm
+        local = np.flatnonzero(moved & movable)
+        if not len(local):
+            break
+        again = index.query(x[ids[local]], max_distance_mm=C2_SET_DISTANCE_MM)
+        need = dmin[local] - again.signed_mm
         bad = again.found & ~again.on_open_boundary & (need > _REACHED_MM)
         if not bad.any():
             break
-        x[sub[bad]] += need[bad, None] * again.normal[bad]
-        moved[np.flatnonzero(movable)[bad]] = True
+        x[ids[local[bad]]] += need[bad, None] * again.normal[bad]
 
+    local = np.flatnonzero(moved)
+    if len(local):
+        last = index.query(x[ids[local]], max_distance_mm=C2_SET_DISTANCE_MM)
+        inside[local] = last.found & (last.signed_mm < -C2_TOLERANCE_MM)
     return Step3Result(vertices=x, moved_count=int(moved.sum()), conflicts=conflicts,
                        open_boundary_skipped=int(np.sum(open_b & (near.signed_mm < dmin))),
-                       c2_before=c2_before, c2_after=c2_count(model, x, index),
+                       c2_before=c2_before, c2_after=int(inside.sum()),
                        max_lift_mm=float(lift_all.max()) if len(lift_all) else 0.0)
