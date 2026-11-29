@@ -14,7 +14,7 @@ def test_loads_a_valid_set(tmp_path):
     s = mm.load_muscle_set(path)
     assert [m.layer for m in s.muscles] == ['01_Masticatie', '02_Mimica_profunda']
     assert s.contact_corrected and len(s.sha256) == 64
-    status = mm.set_status(s, mm.bone_fingerprint(bone_mesh()))
+    status = mm.set_status(s, bone_mesh())
     assert status['state'] == 'current' and status['reasons'] == []
     assert any('not reviewed' in w for w in status['warnings'])
     summary = mm.summary(s)
@@ -31,14 +31,25 @@ def test_changed_mesh_is_refused(tmp_path):
 
 def test_other_bone_makes_the_set_stale(tmp_path):
     s = mm.load_muscle_set(write_set(tmp_path / 'set'))
-    other = bone_mesh((80.0, 80.0, 80.0))
-    status = mm.set_status(s, mm.bone_fingerprint(other))
-    assert status['state'] == 'stale' and 'other bone geometry' in status['reasons'][0]
+    status = mm.set_status(s, bone_mesh((80.0, 80.0, 80.0)))
+    assert status['state'] == 'stale' and 'bounding box' in status['reasons'][0]
+    moved = bone_mesh()
+    moved = type(moved)(moved.vertices + [0.0, 0.0, 0.02], moved.triangles)
+    assert 'differs by more than' in mm.set_status(s, moved)['reasons'][0]
+
+
+def test_float32_and_obj_copies_of_the_bone_match(tmp_path):
+    s = mm.load_muscle_set(write_set(tmp_path / 'set'))
+    bone = bone_mesh()
+    f32 = type(bone)(bone.vertices.astype(np.float32).astype(np.float64), bone.triangles)
+    assert mm.set_status(s, f32)['state'] == 'current'
+    export_obj(str(tmp_path / 'b.obj'), bone.vertices, bone.triangles)
+    assert mm.set_status(s, read_bone_obj(tmp_path / 'b.obj'))['state'] == 'current'
 
 
 def test_uncorrected_set_warns(tmp_path):
     s = mm.load_muscle_set(write_set(tmp_path / 'set', contact_corrected=False))
-    assert any('contact correction' in w for w in mm.set_status(s, s.target_fingerprint)['warnings'])
+    assert any('contact correction' in w for w in mm.set_status(s, bone_mesh())['warnings'])
 
 
 @pytest.mark.parametrize('field,value', [('layer', '05_Skin'), ('side', 'up'), ('status', 'measured'),
@@ -93,7 +104,7 @@ def test_tool_builds_a_current_set(tmp_path):
     manifest = tool.build(transfer, tmp_path / 'skull.obj', tmp_path / 'out')
     assert manifest['transfer']['contact_corrected'] is False
     s = mm.load_muscle_set(tmp_path / 'out' / 'muscle_set.json')
-    assert mm.set_status(s, mm.bone_fingerprint(read_bone_obj(tmp_path / 'skull.obj')))['state'] == 'current'
+    assert mm.set_status(s, read_bone_obj(tmp_path / 'skull.obj'))['state'] == 'current'
     assert {m.side for m in s.muscles} == {'midline', 'right'}
     with pytest.raises(ValueError, match='Output exists'):
         tool.build(transfer, tmp_path / 'skull.obj', tmp_path / 'out')

@@ -152,14 +152,13 @@ def gap_map(model, face_vertices, muscle_index):
     return out
 
 
-def muscle_check(model, face_vertices, bone, muscle_set, records, labels, bone_fp):
+def muscle_check(model, face_vertices, bone, muscle_set, records, labels):
     """The musculature report (and the gap map) for the face ``face_vertices``.
 
-    ``bone`` is the canonical bone mesh, ``bone_fp`` its fingerprint; a stale set (other bone) is
-    reported with its reasons and not measured. ``records``/``labels``: marker records and the
-    labels of the markers in the fit.
+    ``bone`` is the canonical bone mesh; a stale set (other bone) is reported with its reasons and
+    not measured. ``records``/``labels``: marker records and the labels of the markers in the fit.
     """
-    status = set_status(muscle_set, bone_fp)
+    status = set_status(muscle_set, bone)
     report = {'label': LABEL, 'set': summary(muscle_set), 'status': status,
               'constants': {'G_mm': G_MM, 'G_sensitivity_mm': list(G_SENSITIVITY_MM),
                             'ray_margin_mm': RAY_MARGIN_MM, 'outside_tolerance_mm': OUTSIDE_TOLERANCE_MM,

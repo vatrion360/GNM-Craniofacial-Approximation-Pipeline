@@ -22,7 +22,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from cranio.musculature.manifest import LAYERS, bone_fingerprint, sha256_file, write_manifest  # noqa: E402
+from cranio.musculature.manifest import LAYERS, sha256_file, write_manifest  # noqa: E402
 from cranio.skull_follow.mesh import canonical_bone_mesh, read_bone_obj  # noqa: E402
 
 ATLAS = {'name': 'BodyParts3D', 'version': '3.0', 'license': 'CC BY-SA 2.1 JP',
@@ -83,7 +83,7 @@ def build(transfer, skull, output, meshes_dir=None, tool_script=None):
     if script.is_file():
         transfer_record['script_sha256'] = sha256_file(script)
     manifest = write_manifest(output / 'muscle_set.json', atlas=ATLAS, transfer=transfer_record,
-                              fingerprint=bone_fingerprint(skull_mesh(skull)), muscles=rows)
+                              bone=skull_mesh(skull), muscles=rows)
     return manifest
 
 

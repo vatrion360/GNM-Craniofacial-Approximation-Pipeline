@@ -20,6 +20,10 @@ SIDES = ('left', 'right', 'midline')
 STATUS = 'estimated_generic'
 LABEL = 'Generic atlas (BodyParts3D 3.0), estimated transfer'
 _FINGERPRINT_PREFIX = b'gnm-bone-fingerprint-1\n'
+# The target bone is matched geometrically, not by bits: the same skull read from a float32 PLY,
+# from export_obj (6 decimals) or from the Blender scene (float64 world) differs by ~4e-6 mm.
+SIGNATURE_SAMPLE = 1024
+SIGNATURE_TOLERANCE_MM = 0.01
 
 
 def bone_fingerprint(mesh) -> str:
@@ -56,6 +60,32 @@ def read_mesh_obj(path) -> BoneMesh:
                     raise ValueError(f'{path}:{lineno}: face with fewer than 3 vertices')
                 tris.extend((ids[0], ids[k], ids[k + 1]) for k in range(1, len(ids) - 1))
     return BoneMesh(np.array(verts, dtype=np.float64).reshape(-1, 3), np.array(tris, dtype=np.int64).reshape(-1, 3))
+
+
+def bone_signature(mesh) -> dict:
+    """Topology hash, vertex/triangle counts, bounding box, mean and a fixed vertex sample."""
+    v = np.asarray(mesh.vertices, dtype=np.float64)
+    t = np.ascontiguousarray(mesh.triangles, dtype='<i8')
+    n = min(SIGNATURE_SAMPLE, len(v))
+    idx = (np.arange(n, dtype=np.int64) * len(v)) // max(n, 1)
+    return {'vertex_count': int(len(v)), 'triangle_count': int(len(t)),
+            'triangles_sha256': hashlib.sha256(t.tobytes()).hexdigest(),
+            'bbox_mm': [v.min(axis=0).tolist(), v.max(axis=0).tolist()], 'mean_mm': v.mean(axis=0).tolist(),
+            'sample_mm': v[idx].tolist(), 'tolerance_mm': SIGNATURE_TOLERANCE_MM}
+
+
+def signature_mismatch(signature, mesh):
+    """None when ``mesh`` is the signed geometry within the tolerance; otherwise the reason."""
+    current = bone_signature(mesh)
+    for key, what in (('vertex_count', 'vertex count'), ('triangle_count', 'triangle count'),
+                      ('triangles_sha256', 'triangle topology')):
+        if current[key] != signature[key]:
+            return f'the bone {what} differs from the one the muscles were transferred onto'
+    tol = float(signature['tolerance_mm'])
+    for key, what in (('bbox_mm', 'bounding box'), ('mean_mm', 'mean position'), ('sample_mm', 'vertex positions')):
+        if np.abs(np.asarray(current[key]) - np.asarray(signature[key])).max() > tol:
+            return f'the bone {what} differs by more than {tol:g} mm from the transfer target'
+    return None
 
 
 def sha256_file(path) -> str:
@@ -103,6 +133,10 @@ class MuscleSet:
         return self.manifest['target_bone']['fingerprint']
 
     @property
+    def target_signature(self):
+        return self.manifest['target_bone']['signature']
+
+    @property
     def contact_corrected(self):
         return bool(self.manifest['transfer']['contact_corrected'])
 
@@ -127,6 +161,13 @@ def validate_manifest(manifest):
     if not isinstance(bone, dict):
         raise ValueError('Muscle set: target_bone must be an object')
     _sha(bone.get('fingerprint'), 'target_bone fingerprint')
+    sig = bone.get('signature')
+    keys = ('vertex_count', 'triangle_count', 'triangles_sha256', 'bbox_mm', 'mean_mm', 'sample_mm', 'tolerance_mm')
+    if not isinstance(sig, dict) or set(sig) != set(keys):
+        raise ValueError('Muscle set: target_bone signature must hold ' + ', '.join(keys))
+    tol = sig['tolerance_mm']
+    if not (isinstance(tol, (int, float)) and not isinstance(tol, bool) and math.isfinite(tol) and tol > 0):
+        raise ValueError('Muscle set: target_bone signature tolerance must be positive')
     muscles = manifest.get('muscles')
     if not isinstance(muscles, list) or not muscles:
         raise ValueError('Muscle set: no muscles')
@@ -180,11 +221,12 @@ def load_muscle_set(path) -> MuscleSet:
     return MuscleSet(path=path, manifest=manifest, muscles=tuple(muscles), sha256=sha256_file(path))
 
 
-def set_status(muscle_set: MuscleSet, fingerprint: str) -> dict:
-    """{'state': 'current' | 'stale', 'reasons': [...], 'warnings': [...]} against the case bone."""
+def set_status(muscle_set: MuscleSet, bone) -> dict:
+    """{'state': 'current' | 'stale', 'reasons': [...], 'warnings': [...]} against the case bone mesh."""
     reasons, warnings = [], []
-    if muscle_set.target_fingerprint != fingerprint:
-        reasons.append('the muscles were transferred onto other bone geometry than the current skull')
+    mismatch = signature_mismatch(muscle_set.target_signature, bone)
+    if mismatch is not None:
+        reasons.append('the muscles were transferred onto other bone geometry than the current skull: ' + mismatch)
     if not muscle_set.contact_corrected:
         warnings.append('muscle set without the contact correction: the fraction inside the bone '
                         'reflects the raw atlas transfer')
@@ -204,10 +246,12 @@ def summary(muscle_set: MuscleSet) -> dict:
             'layers': counts, 'reviewed': sum(m.reviewed for m in muscle_set.muscles)}
 
 
-def write_manifest(path, *, atlas, transfer, fingerprint, muscles):
-    """Write a validated manifest. ``muscles`` rows: fma, name, side, layer, file, sha256, review."""
+def write_manifest(path, *, atlas, transfer, bone, muscles):
+    """Write a validated manifest for the target ``bone`` mesh. ``muscles`` rows: fma, name, side,
+    layer, file, sha256, review."""
     manifest = {'schema_version': SCHEMA_VERSION, 'units': 'mm', 'coordinate_space': 'world',
-                'atlas': atlas, 'transfer': transfer, 'target_bone': {'fingerprint': fingerprint},
+                'atlas': atlas, 'transfer': transfer,
+                'target_bone': {'fingerprint': bone_fingerprint(bone), 'signature': bone_signature(bone)},
                 'muscles': [dict(row, status=STATUS) for row in muscles]}
     validate_manifest(manifest)
     Path(path).write_text(json.dumps(manifest, indent=1, ensure_ascii=False, sort_keys=True) + '\n',

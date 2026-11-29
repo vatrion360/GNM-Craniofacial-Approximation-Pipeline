@@ -2,7 +2,7 @@ import numpy as np
 import pytest
 
 from cranio.musculature.check import STATUSES, muscle_check
-from cranio.musculature.manifest import bone_fingerprint, load_muscle_set
+from cranio.musculature.manifest import load_muscle_set
 from cranio.skull_follow.nearest import ClosestPointIndex
 from tests.musculature_synthetic import bone_mesh, face_model, slab, write_set
 from tests.skull_follow_synthetic import BONE_R
@@ -36,7 +36,7 @@ def _case(tmp_path):
 
 def test_marker_layers_and_statuses(tmp_path):
     model, bone, s, records = _case(tmp_path)
-    report, gap = muscle_check(model, model.mu, bone, s, records, list(records), bone_fingerprint(bone))
+    report, gap = muscle_check(model, model.mu, bone, s, records, list(records))
     rows = {r['label']: r for r in report['markers']}
     assert 'Unfit' not in rows
     plate = [r for k, r in rows.items() if k.startswith('M')]
@@ -51,7 +51,7 @@ def test_marker_layers_and_statuses(tmp_path):
 
 def test_muscle_outside_skin_by_muscle_and_zone(tmp_path):
     model, bone, s, records = _case(tmp_path)
-    report, gap = muscle_check(model, model.mu, bone, s, records, list(records), bone_fingerprint(bone))
+    report, gap = muscle_check(model, model.mu, bone, s, records, list(records))
     rows = {r['name']: r for r in report['muscles']}
     assert rows['plate_on_bone']['outside_fraction'] == 0
     cap = rows['right_cap_through_skin']
@@ -67,14 +67,14 @@ def test_muscle_outside_skin_by_muscle_and_zone(tmp_path):
 
 def test_stale_set_is_not_measured(tmp_path):
     model, bone, s, records = _case(tmp_path)
-    report, gap = muscle_check(model, model.mu, bone, s, records, list(records), '0' * 64)
+    report, gap = muscle_check(model, model.mu, bone_mesh((80.0, 80.0, 80.0)), s, records, list(records))
     assert report['status']['state'] == 'stale' and gap is None
     assert report['markers'] == [] and any('not measured' in w for w in report['warnings'])
 
 
 def test_check_is_deterministic(tmp_path):
     model, bone, s, records = _case(tmp_path)
-    a = muscle_check(model, model.mu, bone, s, records, list(records), bone_fingerprint(bone))
-    b = muscle_check(model, model.mu, bone, s, records, list(records)[::-1], bone_fingerprint(bone))
+    a = muscle_check(model, model.mu, bone, s, records, list(records))
+    b = muscle_check(model, model.mu, bone, s, records, list(records)[::-1])
     assert a[0]['markers'] == b[0]['markers'] and a[0]['muscles'] == b[0]['muscles']
     assert np.array_equal(a[1], b[1], equal_nan=True)

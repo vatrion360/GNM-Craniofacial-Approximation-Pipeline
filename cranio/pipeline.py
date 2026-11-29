@@ -690,10 +690,8 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     if cfg.muscles:
         from .musculature.check import muscle_check
         from .musculature.export import export_gap_ply
-        from .musculature.manifest import bone_fingerprint
         bone = _skull_follow_bone(cfg)
-        musculature_report, gap = muscle_check(model, v_final, bone, muscle_set, records,
-                                               labels, bone_fingerprint(bone))
+        musculature_report, gap = muscle_check(model, v_final, bone, muscle_set, records, labels)
         if gap is not None:
             logger.info(f"    Export skin-to-muscle gap PLY: {muscle_gap_ply}")
             export_gap_ply(str(muscle_gap_ply), v_final, triangles, gap)

@@ -9,7 +9,7 @@ import json
 import numpy as np
 
 from cranio.export import export_obj
-from cranio.musculature.manifest import bone_fingerprint, sha256_file, write_manifest
+from cranio.musculature.manifest import sha256_file, write_manifest
 from tests.skull_follow_synthetic import BONE_R, bone_mesh, face_model, icosphere
 
 ATLAS = {'name': 'Synthetic atlas', 'version': '0', 'license': 'test only', 'citation': 'software fixture'}
@@ -47,7 +47,7 @@ def cap(direction, radius, thickness, angle_deg):
     return v, f
 
 
-def write_set(folder, fingerprint=None, *, contact_corrected=True, muscles=None):
+def write_set(folder, bone=None, *, contact_corrected=True, muscles=None):
     """A muscle set folder with muscle_set.json; returns its path."""
     folder.mkdir(parents=True, exist_ok=True)
     (folder / 'meshes').mkdir(exist_ok=True)
@@ -64,7 +64,7 @@ def write_set(folder, fingerprint=None, *, contact_corrected=True, muscles=None)
                          sha256=sha256_file(folder / file), review=dict(reviewed=False, note='')))
     write_manifest(folder / 'muscle_set.json', atlas=ATLAS,
                    transfer=dict(tool='synthetic', method='fixture', contact_corrected=contact_corrected),
-                   fingerprint=fingerprint or bone_fingerprint(bone_mesh()), muscles=rows)
+                   bone=bone if bone is not None else bone_mesh(), muscles=rows)
     return folder / 'muscle_set.json'
 
 

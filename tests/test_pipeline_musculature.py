@@ -1,7 +1,7 @@
 """The CLI with --muscles: a diagnostic zonal check that never changes the face."""
 import json
 
-from cranio.musculature.manifest import bone_fingerprint
+from tests.musculature_synthetic import bone_mesh
 from tests.musculature_synthetic import cap, slab, write_set
 from tests.skull_follow_synthetic import BONE_R
 from tests.test_pipeline_skull_follow import _run, sphere_case  # noqa: F401  (fixture)
@@ -13,8 +13,8 @@ MUSCLES = {
 }
 
 
-def _set(tmp, skull, fingerprint=None):
-    return write_set(tmp / 'muscle_set', fingerprint or bone_fingerprint(skull_mesh(skull)), muscles=MUSCLES)
+def _set(tmp, skull, bone=None):
+    return write_set(tmp / 'muscle_set', bone if bone is not None else skull_mesh(skull), muscles=MUSCLES)
 
 
 def test_off_adds_nothing(sphere_case):  # noqa: F811
@@ -48,7 +48,7 @@ def test_on_reports_without_changing_the_face(sphere_case):  # noqa: F811
 
 def test_stale_set_is_reported_not_measured(sphere_case):  # noqa: F811
     tmp, npz, skull, csv, _ = sphere_case
-    muscles = _set(tmp, skull, fingerprint='0' * 64)
+    muscles = _set(tmp, skull, bone=bone_mesh((80.0, 80.0, 80.0)))
     code, out, report = _run(tmp, npz, csv, '--skull', str(skull), '--skull-normals-reviewed',
                              '--muscles', str(muscles), name='stale')
     assert code == 0 and report['musculature']['status']['state'] == 'stale'
