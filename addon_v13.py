@@ -578,7 +578,9 @@ class GNM_OT_init_markers(Operator):
 
     def execute(self, context):
         scene = context.scene
-        existing = {item.label for item in scene.gnm_markers}
+        # Compared by catalog ID: a marker kept under an older spelling is never added a second time.
+        canonical = _core_module('catalog').canonical_label
+        existing = {canonical(item.label) for item in scene.gnm_markers}
         added = 0
         for label in _MARKER_DATA.LANDMARK_ORDER:
             if label in existing:

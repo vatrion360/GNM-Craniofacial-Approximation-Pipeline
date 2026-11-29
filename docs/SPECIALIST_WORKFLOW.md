@@ -16,13 +16,18 @@ before the nine-step workflow is refused when opened. Start a new case with
 
 1. **Case** records the case, operator, acquisition conditions, declared age
    interval and sex assessment, and donor identity.
-2. **Skull** registers the observed meshes and checks metric scale. Place two
-   empties at the endpoints of a known length, select them and enter the
+2. **Skull** registers the observed meshes and checks metric scale. Pick the
+   two endpoints of a known length with the eyedropper beside A and B: a click
+   on the registered skull puts the endpoint on the nearest vertex of the
+   clicked triangle (two existing objects can be chosen instead). Enter the
    reference distance and its tolerance. Record the laterality review. The
    mandible articulation and the anatomical reference frame are here too.
 3. **Craniometry** holds the cranial measurements (Table 3), the cranial
    features and the eyes. A distance constraint needs its tolerance σ.
-4. **Markers** places each included marker and enters its values. Select its
+4. **Markers** places each included marker and enters its values. **Add
+   missing markers** adds the catalogue markers not yet in the case, unplaced;
+   markers copied from Craniometry and entered values are kept, and a marker
+   kept under an older spelling is not added twice. Select its
    landmark type and constraint, inspect the estimated normal and record the
    review. Replacing a placement or changing its recorded normal requires
    another review.
@@ -66,8 +71,8 @@ before the nine-step workflow is refused when opened. Start a new case with
 6. **Musculature** (optional) registers a case muscle set bound to this skull
    and shows its layers; see [MUSCULATURE](MUSCULATURE.md). The muscle–skin
    check runs with the fit.
-7. **GNM head and fit** loads the local GNM v3 archive, verifies its hash and
-   triangle topology, and adds missing definitions to the case. Select a row
+7. **GNM head and fit** loads the local GNM v3 archive and verifies its hash and
+   triangle topology. Select a row
    to inspect its atlas card and donor vertex. Confirming the correspondence
    records the label, vertex and donor checksum. Picking selects the nearest
    corner of the clicked donor triangle and records that choice. Reload the

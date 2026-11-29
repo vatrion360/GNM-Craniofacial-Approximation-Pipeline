@@ -117,6 +117,11 @@ _ro = {
     'Case created with an earlier version of the add-on: start a new case':
         'Caz creat cu o versiune anterioară a add-on-ului: începe un caz nou.',
     'New case': 'Caz nou',
+    'Pick Vertex': 'Alege vârful',
+    'Click the registered skull: the endpoint goes to the nearest vertex of the clicked triangle. '
+    'Right click or Esc cancels':
+        'Dă clic pe craniul înregistrat: capătul ajunge pe cel mai apropiat vârf al triunghiului ales. '
+        'Clic dreapta sau Esc anulează.',
     'Normal σ: uncertainty of the depth along the bone normal. Tangent σ: uncertainty of where the point '
     'lies on the bone surface.':
         'σ normal: incertitudinea adâncimii de-a lungul normalei osului. σ tangențial: incertitudinea locului '

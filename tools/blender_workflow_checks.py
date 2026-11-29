@@ -462,6 +462,7 @@ def run(directory):
         adapter.set_rows(scene, {item.label: dict(depth=2., direction='NORMAL', dx=0, dy=0, dz=0,
                          sigma_n=.8, sigma_t=1., source='Synthetic', note='Fixture')})
     bpy.context.view_layer.update()
+    check_length_vertex_pick(scene, bone)
     check_marker_guidance(scene)
     assert bpy.ops.gnm.toggle_live() == {'FINISHED'} and scene.gnm_live.live_active
     assert bpy.ops.gnm.workflow_action(action='MANUAL_PREVIEW') == {'FINISHED'}
@@ -676,6 +677,33 @@ def run(directory):
     blocked(bpy.ops.gnm.export_csv, directory/'stale.csv')
     item.wf_sigma_n = 0
     assert any(i.label == 'Nasion' for i in workflow.evaluate(adapter.snapshot(scene))[workflow.number('markers') - 1])
+
+
+def check_length_vertex_pick(scene, bone):
+    """The known-length endpoints snap to the nearest vertex of the clicked bone triangle."""
+    w = scene.workflow
+    previous = w.length_a, w.length_b
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    mesh = bone.evaluated_get(depsgraph).data
+    face = mesh.polygons[0]
+    corners = [bone.matrix_world @ mesh.vertices[i].co for i in face.vertices]
+    click = corners[1].lerp(bone.matrix_world @ face.center, .2)   # inside the triangle, nearest corner 1
+    try:
+        assert adapter.place_length_point(scene, 'A', bone, 0, click, depsgraph) == face.vertices[1]
+        bpy.context.view_layer.update()
+        assert (w.length_a.matrix_world.translation - corners[1]).length < 1e-6
+        assert adapter.place_length_point(scene, 'B', bone, 0, corners[2], depsgraph) == face.vertices[2]
+        assert w.length_a.get('gnm_length_endpoint') == 'A' and w.length_b.get('gnm_length_vertex') == face.vertices[2]
+        assert addon._core_module('blender_sources').generated_surface(w.length_a)
+        moved = w.length_a
+        adapter.place_length_point(scene, 'A', bone, 0, corners[0], depsgraph)
+        assert w.length_a == moved, 'picking again moves the same endpoint'
+    finally:
+        for obj in (w.length_a, w.length_b):
+            if obj is not None and obj.get('gnm_length_endpoint'):
+                bpy.data.objects.remove(obj, do_unlink=True)
+        w.length_a, w.length_b = previous
+    print('BLENDER_LENGTH_VERTEX_PICK_PASS')
 
 
 def check_old_case_refused(directory):

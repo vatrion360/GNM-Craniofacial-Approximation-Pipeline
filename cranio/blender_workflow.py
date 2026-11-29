@@ -493,6 +493,87 @@ class GNM_OT_workflow_values(Operator):
         return {'FINISHED'}
 
 
+LENGTH_POINT_NAMES = {'A': 'GNM_LENGTH_A', 'B': 'GNM_LENGTH_B'}
+
+
+def place_length_point(scene, which, obj, face, location, depsgraph):
+    """Put endpoint ``which`` (A or B) of the known length on the vertex of the hit bone triangle
+    nearest to the click, and make it the scene's endpoint. Returns the vertex index."""
+    if which not in LENGTH_POINT_NAMES:
+        raise ValueError('Choose endpoint A or B')
+    evaluated = obj.evaluated_get(depsgraph)
+    mesh = evaluated.data
+    if not 0 <= face < len(mesh.polygons):
+        raise ValueError('Click a face of a registered bone')
+    world = evaluated.matrix_world
+    vertex = min(mesh.polygons[face].vertices, key=lambda i: ((world @ mesh.vertices[i].co) - location).length)
+    point = world @ mesh.vertices[vertex].co
+    name = addon._case_name(LENGTH_POINT_NAMES[which], scene)
+    empty = scene.objects.get(name)
+    if empty is None:
+        empty = bpy.data.objects.new(name, None)
+        empty.empty_display_type, empty.empty_display_size = 'SPHERE', scene.gnm_settings.marker_size_mm
+        empty.show_name = True
+        scene.collection.objects.link(empty)
+    empty['gnm_generated'] = True
+    empty['gnm_length_endpoint'] = which
+    empty['gnm_length_vertex'] = int(vertex)
+    empty['gnm_length_source'] = obj.name
+    empty.location = point
+    setattr(scene.workflow, 'length_a' if which == 'A' else 'length_b', empty)
+    return int(vertex)
+
+
+class GNM_OT_pick_length_point(Operator):
+    bl_idname = 'gnm.pick_length_point'
+    bl_label = 'Pick Vertex'
+    bl_description = ('Click the registered skull: the endpoint goes to the nearest vertex of the clicked triangle. '
+                      'Right click or Esc cancels')
+    bl_options = {'REGISTER', 'UNDO'}
+    which: EnumProperty(items=[('A', 'A', ''), ('B', 'B', '')])
+
+    def invoke(self, context, event):
+        if not addon._bone_sources(context.scene):
+            self.report({'ERROR'}, 'Register the observed skull first')
+            return {'CANCELLED'}
+        context.window_manager.modal_handler_add(self)
+        self.report({'INFO'}, f'Click the skull for endpoint {self.which}')
+        return {'RUNNING_MODAL'}
+
+    def modal(self, context, event):
+        from bpy_extras import view3d_utils
+        if event.type in {'RIGHTMOUSE', 'ESC'}:
+            return {'CANCELLED'}
+        if event.type != 'LEFTMOUSE' or event.value != 'PRESS':
+            return {'PASS_THROUGH'}
+        hit, location, obj, face = False, None, None, None
+        for area in context.window.screen.areas:
+            if area.type != 'VIEW_3D':
+                continue
+            for region in area.regions:
+                xy = (event.mouse_x - region.x, event.mouse_y - region.y)
+                if region.type != 'WINDOW' or not (0 <= xy[0] < region.width and 0 <= xy[1] < region.height):
+                    continue
+                with context.temp_override(area=area, region=region):
+                    view = context.region_data
+                    if view is None:
+                        continue
+                    origin = view3d_utils.region_2d_to_origin_3d(region, view, xy)
+                    direction = view3d_utils.region_2d_to_vector_3d(region, view, xy)
+                    hit, location, _, obj, face = addon._ray_cast_skull(
+                        context.scene, context.evaluated_depsgraph_get(), origin, direction, return_face=True)
+        if not hit:
+            return {'RUNNING_MODAL'}
+        try:
+            vertex = place_length_point(context.scene, self.which, obj, face, location,
+                                        context.evaluated_depsgraph_get())
+        except ValueError as exc:
+            self.report({'ERROR'}, str(exc))
+            return {'CANCELLED'}
+        self.report({'INFO'}, f'Endpoint {self.which}: {obj.name} vertex {vertex}')
+        return {'FINISHED'}
+
+
 def import_bone_points(context, path):
     """Recreate bone placements from a v3 or v4 marker CSV; every depth in the file is kept.
 
@@ -1069,7 +1150,7 @@ class GNM_OT_new_case_scene(Operator):
         return {'FINISHED'}
 
 
-CLASSES = (GNMWorkflow, GNM_OT_new_case_scene, GNM_OT_workflow_values, GNM_OT_import_marker_csv, GNM_OT_confirm_legacy_depth,
+CLASSES = (GNMWorkflow, GNM_OT_new_case_scene, GNM_OT_pick_length_point, GNM_OT_workflow_values, GNM_OT_import_marker_csv, GNM_OT_confirm_legacy_depth,
            GNM_OT_confirm_all_legacy_depths, GNM_OT_workflow_action, GNM_OT_workflow_export)
 
 

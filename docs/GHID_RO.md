@@ -11,9 +11,9 @@ Panoul **GNM Markers** urmează ordinea în care lucrezi pe un caz:
 | Pas | Ce faci |
 |---|---|
 | **1. Caz** | Datele cazului, operatorul, condițiile de achiziție, vârsta și sexul declarate. |
-| **2. Craniu** | Înregistrezi craniul, scara metrică, lungimea cunoscută și lateralitatea; aici sunt și articulația mandibulei și cadrul anatomic de referință. |
+| **2. Craniu** | Înregistrezi craniul, scara metrică, lungimea cunoscută (capetele A și B se aleg cu pipeta direct pe craniu: punctul ajunge pe cel mai apropiat vârf al triunghiului pe care ai dat clic) și lateralitatea; aici sunt și articulația mandibulei și cadrul anatomic de referință. |
 | **3. Craniometrie** | Măsurătorile din Table 3, trăsăturile craniene și ochii. O distanță are nevoie de σ-ul ei. |
-| **4. Markeri** | Plasezi markerii pe os și introduci valorile: adâncimea, direcția, σ, sursa și nota. Lângă câmpurile σ ai explicația de mai jos. |
+| **4. Markeri** | **Adaugă markerii lipsă** pune în caz markerii din catalog care lipsesc, neplasați (cei copiați din craniometrie rămân, fără dubluri). Plasezi markerii pe os și introduci valorile: adâncimea, direcția, σ, sursa și nota. Lângă câmpurile σ ai explicația de mai jos. |
 | **5. Verificări markeri** | Ținte, lățimi bilaterale, diferențe de adâncime, excluderi cu motiv, dentiția și geometria de poză. Doar verificări pe os. |
 | **6. Musculatură** (opțional) | Setul de mușchi al cazului, legat de craniu, și straturile lui. |
 | **7. Cap GNM și fit** | Modelul GNM, cardurile atlas și corespondențele, skin follows skull, live-ul, previzualizarea manuală, diagnosticul, diagnoza markerilor și sensibilitatea. |

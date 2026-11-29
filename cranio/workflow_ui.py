@@ -76,7 +76,11 @@ def skull(layout, context, state):
     layout.operator('gnm.import_setup', text='Import skull')
     expert.bones(layout, context)
     props(layout, scene.unit_settings, 'system', 'scale_length')
-    props(layout, w, 'length_a', 'length_b', 'known_mm', 'tolerance_mm')
+    for which, name in (('A', 'length_a'), ('B', 'length_b')):
+        row = layout.row(align=True)
+        row.prop(w, name)
+        row.operator('gnm.pick_length_point', text='', icon='EYEDROPPER').which = which
+    props(layout, w, 'known_mm', 'tolerance_mm')
     if w.length_a and w.length_b:
         distance = (w.length_a.matrix_world.translation - w.length_b.matrix_world.translation).length
         layout.label(text=f'{distance:.2f} mm')
@@ -95,7 +99,6 @@ def definitions(layout, context, state):
     if s.workflow.topology_hash:
         layout.label(text='Topology SHA-256')
         lines(layout, s.workflow.topology_hash)
-    layout.operator('gnm.init_workflow_definitions', text='Add missing markers')
     item = table(layout, s)
     if item:
         vertex = adapter.addon._resolve_vertex(item)
@@ -130,6 +133,8 @@ def markers(layout, context, state):
                     action(body, f'{point.code} · {title}', 'BONE_POINT', label=point.code)
     if donor_case(state):
         layout.prop(scene.workflow, 'exact_tips')
+    # The 80 catalogue markers, unplaced; markers copied from Craniometry and entered values are kept.
+    layout.operator('gnm.init_workflow_definitions', text='Add missing markers', icon='ADD')
     layout.operator('gnm.toggle_skull_overlay', depress=scene.gnm_live.overlay_skull)
     item = table(layout, scene)
     if not item:
