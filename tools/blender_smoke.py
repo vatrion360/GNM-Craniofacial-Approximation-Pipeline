@@ -29,6 +29,7 @@ from blender_rule_checks import run_rule_checks
 from blender_constructions_checks import run_constructions_checks
 from blender_skull_follow_checks import run_skull_follow_checks
 from blender_musculature_checks import run_musculature_checks, run_stage_capture_checks
+from blender_marker_diagnosis_checks import run_marker_diagnosis_checks
 from blender_sensitivity_checks import run_sensitivity_checks
 from blender_articulation_checks import run_articulation_checks, run_articulation_undo
 from blender_profile_checks import run_profile_options, run_profile_external
@@ -122,6 +123,7 @@ with tempfile.TemporaryDirectory() as directory:
         run_constructions_checks(addon, directory)
         run_skull_follow_checks(addon, directory)
         run_musculature_checks(addon, directory)
+        run_marker_diagnosis_checks(addon, directory)
         run_profile_options(addon, directory)
         run_articulation_checks(addon, directory)
         run_sensitivity_checks(addon, directory)

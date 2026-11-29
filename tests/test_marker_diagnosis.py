@@ -59,3 +59,10 @@ def test_no_proposal_onto_a_taken_vertex():
     rows = {r['label']: r for r in diagnose(model, sol2.vertices, obs2, sol2.markers, labels=['Slid'])['rows']}
     p = rows['Slid']['proposal']
     assert p is None or p['vertex'] != other
+
+
+def test_a_proposal_must_gain_at_least_the_marker_sigma():
+    model, obs, sol, other = _case()
+    wide = [replace(o, sigma_t=50.0, sigma_n=50.0) if o.label == 'Slid' else o for o in obs]
+    rows = {r['label']: r for r in diagnose(model, sol.vertices, wide, sol.markers, labels=['Slid'])['rows']}
+    assert rows['Slid']['proposal'] is None and rows['Slid']['proposal_min_gain_mm'] == 50.0

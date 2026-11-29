@@ -164,6 +164,7 @@ def _draw_live_section(layout, context):
         f"RMS {st.rms_mm:.2f} mm  |  {st.last_fit_ms:.0f} ms"))
 
     box.operator('gnm.finalize_local', icon='MESH_DATA')
+    adapter.addon._core_module('blender_marker_diagnosis').draw(box, context)
 
     pr = box.box()
     pr.label(text="Demographic prior (optional):")

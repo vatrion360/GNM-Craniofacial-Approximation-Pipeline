@@ -40,6 +40,17 @@ Toate căile care transformă markerii într-o față (CLI-ul offline, previzual
 - **Adâncime nepotrivită.** Un marker a cărui adâncime introdusă diferă de distanța țintei lui până la cel mai apropiat os cu peste 2σₙ nu intră în câmp și nici în corecție (de exemplu, Ectomolare, punct intraoral). Rămâne în fit și apare în raport.
 - **Cazul tău manual (R = 20 mm):** C2 scade de la 161 la 1, iar cel rămas e markerul fix Eurion_Left. Ectomolare L/R și Infradentale ies din câmp, iar pliul de 25 mm din obraz dispare. Corecția mută pielea doar pe normala markerilor, deci nu mai trage vârfurile lateral. Deplasarea maximă din afara modelului e 15,0 mm, iar la tâmple 5,5/10,8 mm (înainte: 22,4 mm la Zygion_R). Nepotrivirea tangențială rămâne vizibilă la C1: 41 de markeri semnalați, față de 43 la fitul simplu. Detalii și limite: [SKULL_FOLLOWING_SKIN](SKULL_FOLLOWING_SKIN.md) (în engleză).
 
+## Diagnoza markerilor semnalați (ajutor de revizuire)
+
+- **Ce face.** Pentru fiecare marker peste limita C1, separă nepotrivirea pe normală de cea tangențială:
+  - **tangențial:** vârful GNM al etichetei stă lângă țintă, deci de revizuit corespondența;
+  - **normal:** plasarea sau adâncimea;
+  - **mixt.**
+- **Propunerea.** Pentru tangențiali (și micști), propune cel mai apropiat vârf de piele liber, dacă apropie ținta cu cel puțin σ-ul markerului. Nu schimbă nimic singură.
+- **În Blender:** butonul **Diagnose Flagged Markers** din secțiunea live (pasul 7). Butonul **#vârf (acum → propus mm)** setează doar override-ul de vârf; corespondența rămâne nerevizuită, până o confirmi.
+- **În CLI:** `--marker-diagnosis` (cheia `marker_diagnosis` și o secțiune în raport).
+- **Cazul tău:** 42 de markeri semnalați (22 tangențiali, 18 micști, 2 normali), 38 de propuneri. Nu e o cauză globală (scară sau poză): nepotrivirile arată în direcții diferite. Detalii: [MARKER_DIAGNOSIS](MARKER_DIAGNOSIS.md) (în engleză).
+
 ## Musculatura (atlas generic, diagnostic)
 
 - **Ce face.** Mușchii capului (BodyParts3D 3.0, transferați pe craniul cazului cu instrumentul tău din `MuscleFit/`) devin o etapă a reconstrucției. Sunt **estimați, nu măsurați**, și nu schimbă niciodată fața.

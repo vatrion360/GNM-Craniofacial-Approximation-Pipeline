@@ -30,6 +30,7 @@ Choose **Shared acquisition** for files exported in the same coordinate system. 
 - [Table 3 cranial measurements and reviewed skin-distance controls](docs/CRANIOMETRY.md)
 - [Skin follows skull: field observations, smoothed correction and no-skin-in-bone projection (opt-in)](docs/SKULL_FOLLOWING_SKIN.md)
 - [Musculature step: generic atlas layers, staged captures and the zonal muscle check (diagnostic, opt-in)](docs/MUSCULATURE.md)
+- [Marker diagnosis: why a flagged marker misfits, with reviewable vertex proposals](docs/MARKER_DIAGNOSIS.md)
 - [Optional extended bone references and definition review](docs/EXTENDED_BONE_REFERENCES.md)
 - [Opt-in anatomical reference frame and standardized views](docs/REFERENCE_FRAME.md)
 - [Protocol-defined cranial features and conditional intervals](docs/CRANIAL_FEATURES.md)

@@ -44,7 +44,8 @@ def diagnose(model, vertices, observations, results, labels=None):
 
     ``observations`` are the solver Observations, ``results`` its MarkerResults (normal_mm,
     tangent_mm). A proposal is offered for tangential and mixed misfit only, when a free
-    skin_exterior vertex lies closer to the target than the current one.
+    skin_exterior vertex brings the target closer by at least the marker's own tangential sigma
+    (sigma_n without one): a smaller gain is within the marker's declared tolerance.
     """
     v = np.asarray(vertices, dtype=np.float64)
     by_label = {o.label: o for o in observations}
@@ -74,7 +75,9 @@ def diagnose(model, vertices, observations, results, labels=None):
             k = int(free[np.argmin(d)])                     # first minimum: lowest vertex index
             now = float(np.linalg.norm(v[o.vertex] - target))
             best = float(d.min())
-            if k != int(o.vertex) and best < now:
+            gain = float(o.sigma_t if o.sigma_t is not None else o.sigma_n)
+            row['proposal_min_gain_mm'] = gain
+            if k != int(o.vertex) and now - best >= gain:
                 row['proposal'] = {'vertex': k, 'target_distance_mm': best, 'current_target_distance_mm': now,
                                    'shift_mm': float(np.linalg.norm(v[k] - v[o.vertex])),
                                    'groups': [names[i] for i in np.flatnonzero(model.vertex_groups[:, k] > .5)
