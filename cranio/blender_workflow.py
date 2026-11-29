@@ -227,7 +227,7 @@ def marker_properties():
 
 
 class GNMWorkflow(PropertyGroup):
-    step: IntProperty(name='Step', min=1, max=8, default=1)
+    step: IntProperty(name='Step', min=1, max=len(workflow.STEPS), default=1)
     expert: BoolProperty(name='Expert')
     modality: StringProperty(name='Scan modality')
     age_range: StringProperty(name='Declared age interval')
@@ -721,9 +721,11 @@ def preview_tick():
         donor = scene.objects.get(addon._case_name(addon.GNM_MESH_NAME, scene))
         blender_mapping.topology_matches(donor, w.topology_hash, refresh=True)
     hashes = blender_placement.source_hashes(scene, refresh=True)
-    if not w.preview or w.step not in (4, 5, 6) or scene.gnm_live.live_active:
+    preview_step = workflow.step_key(w.step) in workflow.PREVIEW_STEPS
+    if not w.preview or not preview_step or scene.gnm_live.live_active:
         sync_colours(scene, hashes)
-        if w.preview_object and ((not w.preview and w.step in (4, 5, 6)) or w.step <= 3 or scene.gnm_live.live_active):
+        before = w.step < workflow.number(workflow.PREVIEW_STEPS[0])
+        if w.preview_object and ((not w.preview and preview_step) or before or scene.gnm_live.live_active):
             hide_preview(scene)
         _preview_key = None
         return .35
@@ -833,7 +835,7 @@ def record_eye_age(scene):
 def diagnose(scene):
     record_eye_age(scene)
     state = snapshot(scene, verify_placements=True)
-    workflow.require_ready(state, through=6)
+    workflow.require_ready(state, through='review')
     model = loaded_model(scene)
     donor = scene.objects.get(addon._case_name(addon.GNM_MESH_NAME, scene))
     if not donor or not np.array_equal(blender_postfit.topology(donor.data), model.triangles):
@@ -876,7 +878,7 @@ class GNM_OT_workflow_action(Operator):
     bl_label = 'Workflow action'
     bl_options = {'REGISTER', 'UNDO'}
     action: StringProperty()
-    step: IntProperty(min=1, max=8)
+    step: IntProperty(min=1, max=len(workflow.STEPS))
     label: StringProperty()
 
     @classmethod
@@ -911,7 +913,7 @@ class GNM_OT_workflow_action(Operator):
                 if index < 0:
                     raise ValueError('Cranial point is missing')
                 scene.gnm_craniometry.active_point = index
-                scene.workflow.step = 2
+                scene.workflow.step = workflow.number('skull')
             elif self.action == 'MANUAL_PREVIEW':
                 if scene.gnm_live.live_active:
                     addon._stop_live()
@@ -919,8 +921,9 @@ class GNM_OT_workflow_action(Operator):
                 preview_tick()
             elif self.action == 'NEXT':
                 step = scene.workflow.step
-                workflow.require_ready(snapshot(scene, verify_placements=step >= 4, verify_donor=step >= 3), through=step)
-                if scene.workflow.step == 8:
+                workflow.require_ready(snapshot(scene, verify_placements=step >= workflow.number('markers'),
+                                                verify_donor=step >= workflow.number('definitions')), through=step)
+                if workflow.step_key(step) == workflow.LAST:
                     result = bpy.ops.gnm.workflow_export('INVOKE_DEFAULT')
                     return {'CANCELLED'} if 'CANCELLED' in result else {'FINISHED'}
                 scene.workflow.step += 1

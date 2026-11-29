@@ -20,6 +20,7 @@ from .mapping import GNM_V3_VERTEX_COUNT
 from .export import atomic_text
 from .rules import load_registry, source_labels
 from .rules.engine import readiness
+from . import workflow
 
 _api = None
 _draw_handle = None
@@ -890,14 +891,14 @@ def draw_donor_distances(layout, scene):
 
 
 class GNM_PT_craniometry(Panel):
-    bl_parent_id = 'GNM_PT_workflow_2'
+    bl_parent_id = workflow.panel_id('skull')
     bl_label = 'Cranial Measurements (Table 3)'
     bl_idname = 'GNM_PT_craniometry'
     bl_space_type, bl_region_type, bl_category = 'VIEW_3D', 'UI', 'GNM Markers'
 
     @classmethod
     def poll(cls, context):
-        return hasattr(context.scene, "workflow") and context.scene.workflow.step == 2
+        return workflow.at_step(context, 'skull')
 
     def draw(self, context):
         scene, layout = context.scene, self.layout

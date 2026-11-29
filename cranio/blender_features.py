@@ -10,6 +10,7 @@ from bpy.types import Operator, Panel, PropertyGroup
 from . import features as core
 from .export import atomic_text
 from .validation import sha256_file, validate_outputs
+from . import workflow
 
 _api = None
 
@@ -64,7 +65,7 @@ class GNM_OT_features(Operator):
 
 
 class GNM_PT_features(Panel):
-    bl_parent_id = 'GNM_PT_workflow_2'
+    bl_parent_id = workflow.panel_id('skull')
     bl_idname = 'GNM_PT_features'
     bl_label = 'Cranial Features (explicit protocol)'
     bl_space_type, bl_region_type, bl_category = 'VIEW_3D', 'UI', 'GNM Markers'
@@ -72,7 +73,7 @@ class GNM_PT_features(Panel):
 
     @classmethod
     def poll(cls, context):
-        return hasattr(context.scene, "workflow") and context.scene.workflow.step == 2
+        return workflow.at_step(context, 'skull')
 
     def draw(self, context):
         settings, layout = context.scene.gnm_features, self.layout

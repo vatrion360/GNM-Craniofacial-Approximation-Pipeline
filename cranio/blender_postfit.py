@@ -12,6 +12,7 @@ from bpy.types import PropertyGroup, Operator, Panel, UIList
 from mathutils import Matrix
 from . import postfit
 from .backend.gnm_backend import OFFICIAL_V3_SHA256
+from . import workflow
 
 _addon = None
 _cache = {}
@@ -314,7 +315,7 @@ class GNM_OT_postfit_texture(Operator):
 
 
 class GNM_PT_postfit(Panel):
-    bl_parent_id = 'GNM_PT_workflow_7'
+    bl_parent_id = workflow.panel_id('result')
     bl_label = 'Post-fit Presentation / GNM UV'
     bl_idname = 'GNM_PT_postfit'
     bl_space_type, bl_region_type, bl_category = 'VIEW_3D', 'UI', 'GNM Markers'
@@ -322,7 +323,7 @@ class GNM_PT_postfit(Panel):
 
     @classmethod
     def poll(cls, context):
-        return hasattr(context.scene, "workflow") and context.scene.workflow.step == 7
+        return workflow.at_step(context, 'result')
 
     def draw(self, context):
         layout, scene = self.layout, context.scene

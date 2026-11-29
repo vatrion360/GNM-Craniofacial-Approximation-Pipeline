@@ -9,6 +9,7 @@ from . import sensitivity as core
 from .features import definition_hash
 from .export import atomic_text
 from .validation import sha256_file, validate_outputs
+from . import workflow
 
 _api = None
 
@@ -61,7 +62,7 @@ class GNM_OT_sensitivity(Operator):
 
 
 class GNM_PT_sensitivity(Panel):
-    bl_parent_id = 'GNM_PT_workflow_7'
+    bl_parent_id = workflow.panel_id('result')
     bl_idname='GNM_PT_sensitivity'
     bl_label='Mandibular Pose Sensitivity (opt-in)'
     bl_space_type,bl_region_type,bl_category='VIEW_3D','UI','GNM Markers'
@@ -69,7 +70,7 @@ class GNM_PT_sensitivity(Panel):
 
     @classmethod
     def poll(cls, context):
-        return hasattr(context.scene, 'workflow') and context.scene.workflow.step == 7
+        return workflow.at_step(context, 'result')
 
     def draw(self,context):
         st,layout=context.scene.gnm_sensitivity,self.layout

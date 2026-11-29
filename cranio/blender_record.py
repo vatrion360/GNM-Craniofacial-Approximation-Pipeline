@@ -9,6 +9,7 @@ from bpy.props import BoolProperty, EnumProperty, PointerProperty, StringPropert
 from bpy.types import Operator, Panel, PropertyGroup
 
 from . import record_job, blender_dental, blender_export_paths
+from . import workflow
 
 _api = None
 _JOB = dict(process=None, log=None, scene=None, folder=None, request=None)
@@ -295,7 +296,7 @@ class GNM_OT_record_cancel(Operator):
 
 
 class GNM_PT_record(Panel):
-    bl_parent_id = 'GNM_PT_workflow_8'
+    bl_parent_id = workflow.panel_id('export')
     bl_idname = 'GNM_PT_record'
     bl_label = 'Approximation Record (saved fit)'
     bl_space_type, bl_region_type, bl_category = 'VIEW_3D', 'UI', 'GNM Markers'
@@ -303,7 +304,7 @@ class GNM_PT_record(Panel):
 
     @classmethod
     def poll(cls, context):
-        return hasattr(context.scene, "workflow") and context.scene.workflow.step == 8
+        return workflow.at_step(context, 'export')
 
     def draw(self, context):
         settings, layout = context.scene.gnm_record, self.layout

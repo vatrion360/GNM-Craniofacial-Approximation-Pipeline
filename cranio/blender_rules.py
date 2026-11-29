@@ -19,6 +19,7 @@ from .rules.engine import readiness
 from .tissue import _json
 from .export import atomic_text
 from .validation import finite_array, sha256_file, validate_outputs
+from . import workflow
 
 _api = None
 
@@ -193,7 +194,7 @@ def draw_cached(layout, settings):
 
 
 class GNM_PT_rule_checks(Panel):
-    bl_parent_id = 'GNM_PT_workflow_6'
+    bl_parent_id = workflow.panel_id('review')
     bl_idname = 'GNM_PT_rule_checks'
     bl_label = 'Anatomical Rules / Feature Snapshot'
     bl_space_type, bl_region_type, bl_category = 'VIEW_3D', 'UI', 'GNM Markers'
@@ -201,7 +202,7 @@ class GNM_PT_rule_checks(Panel):
 
     @classmethod
     def poll(cls, context):
-        return hasattr(context.scene, "workflow") and context.scene.workflow.step == 6
+        return workflow.at_step(context, 'review')
 
     def draw(self, context):
         draw_cached(self.layout, context.scene.gnm_rule_checks)

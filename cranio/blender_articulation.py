@@ -12,6 +12,7 @@ from .blender_occlusion import check_surfaces
 from .export import atomic_text
 from .reference_frame import _source
 from .validation import validate_outputs
+from . import workflow
 
 _api = None
 
@@ -431,7 +432,7 @@ class GNM_OT_articulation(Operator):
 
 
 class GNM_PT_articulation(Panel):
-    bl_parent_id = 'GNM_PT_workflow_2'
+    bl_parent_id = workflow.panel_id('skull')
     bl_idname = 'GNM_PT_articulation'
     bl_label = 'Mandible Articulation (explicit assumption)'
     bl_space_type, bl_region_type, bl_category = 'VIEW_3D', 'UI', 'GNM Markers'
@@ -439,7 +440,7 @@ class GNM_PT_articulation(Panel):
 
     @classmethod
     def poll(cls, context):
-        return hasattr(context.scene, "workflow") and context.scene.workflow.step == 2
+        return workflow.at_step(context, 'skull')
 
     def draw(self, context):
         st, layout = context.scene.gnm_articulation, self.layout

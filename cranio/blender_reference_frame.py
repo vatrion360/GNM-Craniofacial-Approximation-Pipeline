@@ -10,6 +10,7 @@ from mathutils import Matrix, Vector
 
 from . import reference_frame as core
 from .validation import sha256_file
+from . import workflow
 
 _api = None
 
@@ -107,7 +108,7 @@ class GNM_OT_reference_frame(Operator):
 
 
 class GNM_PT_reference_frame(Panel):
-    bl_parent_id = 'GNM_PT_workflow_2'
+    bl_parent_id = workflow.panel_id('skull')
     bl_idname = 'GNM_PT_reference_frame'
     bl_label = 'Anatomical Reference Frame (opt-in)'
     bl_space_type, bl_region_type, bl_category = 'VIEW_3D', 'UI', 'GNM Markers'
@@ -115,7 +116,7 @@ class GNM_PT_reference_frame(Panel):
 
     @classmethod
     def poll(cls, context):
-        return hasattr(context.scene, "workflow") and context.scene.workflow.step == 2
+        return workflow.at_step(context, 'skull')
 
     def draw(self, context):
         layout, settings = self.layout, context.scene.gnm_reference_frame

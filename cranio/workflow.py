@@ -258,27 +258,62 @@ def is_signed_donor_case(state):
 
 @dataclass(frozen=True)
 class Step:
+    """One workflow step. ``key`` is its identity; its number is only its position in STEPS."""
+    key: str
     title: str
     check: object
+    optional: bool = False      # findings never block the next step or the export
 
 
-STEPS = (Step('Case and protocol', case_checks), Step('Skull', skull_checks),
-         Step('Donor and definitions', donor_checks), Step('Markers', marker_checks),
-         Step('Values', value_checks), Step('Review', review_checks),
-         Step('Result and diagnostics', diagnostic_checks),
-         Step('Export', lambda state: ()))
+# The workflow order, declared once. Everything else names a step by its key.
+STEPS = (Step('case', 'Case and protocol', case_checks), Step('skull', 'Skull', skull_checks),
+         Step('definitions', 'Donor and definitions', donor_checks), Step('markers', 'Markers', marker_checks),
+         Step('values', 'Values', value_checks), Step('review', 'Review', review_checks),
+         Step('result', 'Result and diagnostics', diagnostic_checks),
+         Step('export', 'Export', lambda state: ()))
+KEYS = tuple(step.key for step in STEPS)
+LAST = KEYS[-1]                 # the export step: it also lists the first earlier blocker
+# Steps that offer the manual (non-GNM) target preview.
+PREVIEW_STEPS = ('markers', 'values', 'review')
+
+
+def number(key):
+    """The 1-based position of the step ``key``."""
+    return KEYS.index(key) + 1
+
+
+def step_key(n):
+    """The key of the step at position ``n`` (1-based)."""
+    return STEPS[n - 1].key
+
+
+def panel_id(key):
+    """The Blender id of the sidebar panel of step ``key``; specialist panels name it as their parent."""
+    return f'GNM_PT_workflow_{number(key)}'
+
+
+def at_step(context, key):
+    """Whether the Blender scene of ``context`` shows the step ``key`` (False without the workflow)."""
+    w = getattr(context.scene, 'workflow', None)
+    return w is not None and step_key(w.step) == key
 
 
 def evaluate(state):
     issues = [list(step.check(state)) for step in STEPS]
-    earlier = next((i for group in issues[:-1] for i in group if not i.warning), None)
+    earlier = next((i for step, group in zip(STEPS[:-1], issues[:-1]) if not step.optional
+                    for i in group if not i.warning), None)
     if earlier:
         issues[-1].append(earlier)
     return issues
 
 
-def require_ready(state, through=7):
-    for n, group in enumerate(evaluate(state)[:through], 1):
+def require_ready(state, through=None):
+    """Raise on the first blocker of the steps up to ``through`` (a key or a position; default:
+    every step before the export). Optional steps never block."""
+    last = number(through) if isinstance(through, str) else through or number(LAST) - 1
+    for n, (step, group) in enumerate(zip(STEPS[:last], evaluate(state)[:last]), 1):
+        if step.optional:
+            continue
         for issue in group:
             if not issue.warning:
                 raise ValueError(f'Step {n} — {issue.label} {issue.message}'.strip())

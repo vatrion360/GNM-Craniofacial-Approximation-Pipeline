@@ -1,4 +1,4 @@
-"""Blender sidebar for the eight manual-donor workflow steps."""
+"""Blender sidebar for the workflow steps (order and keys: cranio.workflow.STEPS)."""
 import textwrap
 from collections import defaultdict
 
@@ -9,9 +9,10 @@ from mathutils import Vector
 from . import blender_atlas, blender_workflow as adapter, workflow, workflow_expert as expert
 
 
-def action(layout, text, name, *, step=1, label='', icon='NONE', depress=False):
+def action(layout, text, name, *, step='case', label='', icon='NONE', depress=False):
+    """A workflow button; ``step`` is a step key (or a position, for the numbered tabs)."""
     op = layout.operator('gnm.workflow_action', text=text, icon=icon, depress=depress)
-    op.action, op.step, op.label = name, step, label
+    op.action, op.step, op.label = name, workflow.number(step) if isinstance(step, str) else step, label
 
 
 def props(layout, owner, *names):
@@ -49,7 +50,7 @@ class GNM_UL_workflow(UIList):
         scene = context.scene
         row = layout.row(align=True)
         row.label(text=item.label)
-        if scene.workflow.step == 3:
+        if workflow.step_key(scene.workflow.step) == 'definitions':
             status = 'Reviewed' if item.mapping_reviewed else 'Review correspondence'
         else:
             status = adapter.marker_status(item, adapter.marker_state(scene, item))
@@ -123,7 +124,7 @@ def markers(layout, context, state):
             for point in placed:
                 label = cm.counterpart(point) or point.linked_marker
                 if label and scene.gnm_markers.get(label) and scene.gnm_markers[label].bone_empty:
-                    action(body, f'{point.code} · {label}', 'GO', step=4, label=label)
+                    action(body, f'{point.code} · {label}', 'GO', step='markers', label=label)
                 else:
                     title = label or bpy.app.translations.pgettext_iface('Bone distance point')
                     action(body, f'{point.code} · {title}', 'BONE_POINT', label=point.code)
@@ -220,7 +221,7 @@ def target_components(layout, scene, item):
     if not state['included']:
         return
     if not state['normal_reviewed']:
-        action(layout, 'Review surface normal', 'GO', step=4, label=item.label)
+        action(layout, 'Review surface normal', 'GO', step='markers', label=item.label)
         return
     normal = Vector(state['normal'])
     offset = Vector(state['target']) - Vector(state['bone'])
@@ -248,7 +249,7 @@ def review(layout, context, state):
         pair = adapter.addon._pair_label(item.label)
         partner = s.gnm_markers.get(pair) if pair else None
         if partner:
-            action(layout, partner.label, 'GO', step=6, label=partner.label)
+            action(layout, partner.label, 'GO', step='review', label=partner.label)
             if item.is_placed and partner.is_placed:
                 width = (partner.bone_empty.matrix_world.translation - item.bone_empty.matrix_world.translation).length
                 layout.label(text=f'Pair separation   {width:.2f} mm')
@@ -269,13 +270,13 @@ def review(layout, context, state):
             layout.label(text='Targets on protected vertices')
             for label, details in preview['markers'].items():
                 icon = 'ERROR' if details['sigma_units'] > w.k_sigma or details.get('gap_mm', 0.) > 1e-4 else 'LOCKED'
-                action(layout, f"{label}   {details['sigma_units']:.2f} σ", 'GO', step=6, label=label, icon=icon)
+                action(layout, f"{label}   {details['sigma_units']:.2f} σ", 'GO', step='review', label=label, icon=icon)
     if w.preview and w.preview_pairs:
         import json
         for label, pair in json.loads(w.preview_pairs).items():
             if pair['reversed']:
                 action(layout, label + ' · ' + bpy.app.translations.pgettext_iface('Review laterality'),
-                       'GO', step=6, label=label, icon='ERROR')
+                       'GO', step='review', label=label, icon='ERROR')
     layout.operator('gnm.audit_landmarks')
     layout.operator('gnm.asymmetry_report')
 
@@ -361,7 +362,7 @@ def result(layout, context, state):
             for finding in report['findings']:
                 if finding.get('blocking'):
                     action(layout, finding['label'] + ' · ' + bpy.app.translations.pgettext_iface(fix),
-                           'GO', step=6, label=finding['label'], icon='ERROR')
+                           'GO', step='review', label=finding['label'], icon='ERROR')
         elif report['findings']:
             layout.prop(w, 'acknowledgement')
             action(layout, 'Accept listed findings', 'ACCEPT')
@@ -391,7 +392,9 @@ def export(layout, context, state):
     files.operator('gnm.capturi_standardizate', text='Save three views (.png)')
 
 
-DRAW = (case, skull, definitions, markers, manual_values, review, result, export)
+DRAW = dict(case=case, skull=skull, definitions=definitions, markers=markers, values=manual_values,
+            review=review, result=result, export=export)
+assert tuple(DRAW) == workflow.KEYS, 'every step needs exactly one draw function'
 
 
 class GNM_OT_init_workflow_definitions(bpy.types.Operator):
@@ -417,6 +420,7 @@ class GNM_PT_panel(Panel):
         scene, layout = context.scene, self.layout
         state = adapter.snapshot(scene)
         step = state['step']
+        key = workflow.step_key(step)
         if workflow.moved_to_solver(state):
             note = layout.box()
             note.label(text='Fit method', icon='INFO')
@@ -424,7 +428,7 @@ class GNM_PT_panel(Panel):
         groups = workflow.evaluate(state)
         row = layout.row(align=True)
         for n, issues in enumerate(groups, 1):
-            if n == 8 and not issues and scene.workflow.export_key != workflow.digest(state['diagnostic']):
+            if workflow.step_key(n) == workflow.LAST and not issues and scene.workflow.export_key != workflow.digest(state['diagnostic']):
                 icon = 'RADIOBUT_OFF'
             elif not issues:
                 icon = 'CHECKMARK'
@@ -441,9 +445,10 @@ class GNM_PT_panel(Panel):
         action(back, '', 'GO', step=max(1, step - 1), icon='TRIA_LEFT')
         next_button = nav.row(align=True)
         next_button.enabled = not any(not issue.warning for issues in groups[:step] for issue in issues)
-        action(next_button, 'Export reviewed bundle' if step == 8 else 'Next step', 'NEXT',
-               icon='EXPORT' if step == 8 else 'TRIA_RIGHT')
-        if 4 <= step <= 6:
+        last = key == workflow.LAST
+        action(next_button, 'Export reviewed bundle' if last else 'Next step', 'NEXT',
+               icon='EXPORT' if last else 'TRIA_RIGHT')
+        if key in workflow.PREVIEW_STEPS:
             row = layout.row(align=True)
             if scene.gnm_live.live_active:
                 action(row, 'Switch from statistical to manual preview', 'MANUAL_PREVIEW')
@@ -454,11 +459,13 @@ class GNM_PT_panel(Panel):
 
 
 def started(n, state):
+    """Whether the step at position ``n`` has any input yet (an untouched later step shows an empty circle)."""
     rows = state['markers'].values()
-    return (bool(state['case']['observer_id']), bool(state['skull']['sources']),
-            state['donor_verified'], any(r['placed'] for r in rows),
-            any(r['depth'] is not None for r in rows), any(r['exclusion'] for r in rows),
-            bool(state['diagnostic']), False)[n-1]
+    return dict(case=lambda: bool(state['case']['observer_id']), skull=lambda: bool(state['skull']['sources']),
+                definitions=lambda: state['donor_verified'], markers=lambda: any(r['placed'] for r in rows),
+                values=lambda: any(r['depth'] is not None for r in rows),
+                review=lambda: any(r['exclusion'] for r in rows), result=lambda: bool(state['diagnostic']),
+                export=lambda: False)[workflow.step_key(n)]()
 
 
 class StepPanel:
@@ -467,21 +474,21 @@ class StepPanel:
 
     @classmethod
     def poll(cls, context):
-        return context.scene.workflow.step == cls.number
+        return workflow.at_step(context, cls.key)
 
     def draw(self, context):
         state = adapter.snapshot(context.scene)
-        if self.number in (4, 5):
+        if self.key in ('markers', 'values'):
             rows = [row for row in state['markers'].values() if row['included']]
-            complete = sum(row['placed'] if self.number == 4 else not any(workflow.value_errors(row))
+            complete = sum(row['placed'] if self.key == 'markers' else not any(workflow.value_errors(row))
                            for row in rows)
-            title = bpy.app.translations.pgettext_iface('Placed' if self.number == 4 else 'Complete values')
+            title = bpy.app.translations.pgettext_iface('Placed' if self.key == 'markers' else 'Complete values')
             caption = f'{title}  {complete} / {len(rows)}'
             if hasattr(self.layout, 'progress'):
                 self.layout.progress(factor=complete / max(1, len(rows)), text=caption)
             else:
                 self.layout.label(text=caption)
-        DRAW[self.number - 1](self.layout, context, state)
+        DRAW[self.key](self.layout, context, state)
         groups = workflow.evaluate(state)
         # Earlier unmet prerequisites remain reachable after jumping tabs.
         first = next((n for n, group in enumerate(groups[:self.number-1], 1)
@@ -504,12 +511,12 @@ class StepPanel:
                 active = adapter.selected(context.scene)
                 index = (labels.index(active.label) + 1) % len(labels) if active and active.label in labels else 0
                 for target in labels if context.scene.workflow.expand_issues else [labels[index]]:
-                    action(box, target, 'GO', step=first if self.number == 8 and first else self.number,
+                    action(box, target, 'GO', step=first if self.key == workflow.LAST and first else self.number,
                            label=target, icon='VIEWZOOM')
 
 
-PANELS = tuple(type(f'GNM_PT_workflow_{n}', (StepPanel, Panel),
-                    dict(number=n, bl_label=spec.title, __module__=__name__))
+PANELS = tuple(type(workflow.panel_id(spec.key), (StepPanel, Panel),
+                    dict(key=spec.key, number=n, bl_label=spec.title, __module__=__name__))
                for n, spec in enumerate(workflow.STEPS, 1))
 CLASSES = (GNM_OT_init_workflow_definitions, expert.GNM_UL_restoration_regions, expert.GNM_UL_markers,
            GNM_UL_workflow, GNM_PT_panel, *PANELS)
