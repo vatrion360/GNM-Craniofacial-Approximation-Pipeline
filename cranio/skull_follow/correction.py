@@ -137,24 +137,32 @@ class Step2Result:
     scale: float | None
     rms_z: float
     point_count: int
+    markers_without_normal: tuple = ()
 
 
 def _marker_residuals(vertices, marker_observations):
-    """Residual vector (target - x), its sigma and its degrees of freedom, per marker row."""
-    ids, res, sig, dof = [], [], [], []
+    """Per marker row: the normal part of (target - x) along the marker normal, sigma_n, 1 dof.
+
+    Every constraint enters along its normal only (MINIMUM only when violated), as the field rows
+    do: the correction shapes the surface and never drags a marker vertex along it. Tangential
+    misfit (the model's vertex cannot reach the target) stays in the C1 report. A FULL marker
+    without a normal (isotropic sigma) has no direction to split and is left out.
+    Returns (ids, residual vectors, sigma, dof, labels left out for want of a normal).
+    """
+    ids, res, sig, dof, without = [], [], [], [], []
     for o in sorted(marker_observations, key=lambda o: (int(o.vertex), o.label)):
-        e = np.asarray(o.target, float) - vertices[o.vertex]
-        if o.constraint == 'FULL':
-            s = o.sigma_n if o.sigma_t is None else np.sqrt((o.sigma_n ** 2 + 2 * o.sigma_t ** 2) / 3)
-            ids.append(o.vertex), res.append(e), sig.append(float(s)), dof.append(3)
+        if o.normal is None:
+            without.append(o.label)
             continue
+        e = np.asarray(o.target, float) - vertices[o.vertex]
         n = np.asarray(o.normal, float)
+        n = n / np.linalg.norm(n)
         along = float(e @ n)
         if o.constraint == 'MINIMUM':
             along = max(along, 0.0)       # only a violated lower bound pulls
         ids.append(o.vertex), res.append(along * n), sig.append(float(o.sigma_n)), dof.append(1)
     return (np.array(ids, dtype=np.int64), np.array(res).reshape(-1, 3),
-            np.array(sig, dtype=np.float64), np.array(dof, dtype=np.float64))
+            np.array(sig, dtype=np.float64), np.array(dof, dtype=np.float64), without)
 
 
 def step2_correction(model, vertices, field_points, marker_observations, eligible_ids) -> Step2Result:
@@ -162,8 +170,8 @@ def step2_correction(model, vertices, field_points, marker_observations, eligibl
 
     ``field_points`` = (ids, targets, normals, sigma) of the NORMAL field rows: their residual
     is the normal part (target - x).n. Markers on the face zones (the vertices that may receive
-    the field) enter with their own residual and sigma (FULL: the vector; NORMAL: the normal
-    part; MINIMUM: only when violated) and move with the correction; markers on unzoned skin
+    the field) enter with the normal part of their residual and sigma_n (MINIMUM only when
+    violated) and move with the correction along it; markers on unzoned skin
     (vault, nape) neither enter nor move, as they do not feed the field either. Applied only
     when RMS(z) > 1 (z per degree of freedom); the weight is 1 on the eligible and face-zone
     marker vertices and falls to 0 over TRANSITION_RINGS mesh rings.
@@ -176,15 +184,15 @@ def step2_correction(model, vertices, field_points, marker_observations, eligibl
     fid = fid.astype(np.int64)
     along = np.einsum('ij,ij->i', ftarget.reshape(-1, 3) - x[fid], fnormal.reshape(-1, 3))
     fvec = along[:, None] * fnormal.reshape(-1, 3)
-    mid, mvec, msig, mdof = _marker_residuals(x, marker_observations)
+    mid, mvec, msig, mdof, without_normal = _marker_residuals(x, marker_observations)
     z2 = np.concatenate([(along / fsigma) ** 2,
                          np.einsum('ij,ij->i', mvec, mvec) / msig ** 2 / mdof])
     count = len(z2)
     rms = float(np.sqrt(z2.mean())) if count else 0.0
     if count == 0 or not len(fid):
-        return Step2Result(zero, False, 'no field points', None, rms, count)
+        return Step2Result(zero, False, 'no field points', None, rms, count, tuple(without_normal))
     if rms <= 1.0:
-        return Step2Result(zero, False, 'residuals within noise', None, rms, count)
+        return Step2Result(zero, False, 'residuals within noise', None, rms, count, tuple(without_normal))
     ids = np.concatenate([fid, mid])
     if len(np.unique(ids)) != len(ids):
         raise ValueError('A field point shares a vertex with a marker')
@@ -196,4 +204,4 @@ def step2_correction(model, vertices, field_points, marker_observations, eligibl
     moving = np.flatnonzero(weight > 0)
     displacement = zero.copy()
     displacement[moving] = weight[moving, None] * spline(x[moving])
-    return Step2Result(displacement, True, 'applied', scale, rms, count)
+    return Step2Result(displacement, True, 'applied', scale, rms, count, tuple(without_normal))

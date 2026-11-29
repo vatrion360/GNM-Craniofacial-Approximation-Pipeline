@@ -174,7 +174,9 @@ def skull_follow_fit(model, marker_observations, chords, prior, bone, records, b
     correction = final - x1
     report.update({
         'step2': {'applied': step2.applied, 'reason': step2.reason, 'scale': step2.scale,
-                  'rms_z': step2.rms_z, 'point_count': step2.point_count},
+                  'rms_z': step2.rms_z, 'point_count': step2.point_count,
+                  'marker_residuals': 'normal part only',
+                  'markers_without_normal': list(step2.markers_without_normal)},
         'step3': {'moved_count': step3.moved_count,
                   'conflicts': [{**c, 'label': labels.get(c['vertex'], '')} for c in step3.conflicts],
                   'open_boundary_skipped': step3.open_boundary_skipped,

@@ -117,3 +117,22 @@ def test_singular_spline_raises():
     flat = np.column_stack([np.arange(10.), np.arange(10.) ** 2, np.zeros(10)])
     with pytest.raises(ValueError):
         SmoothedSpline(flat, np.zeros((10, 3)), np.ones(10), 1.0)
+
+
+def test_markers_enter_along_their_normal_only():
+    from dataclasses import replace
+    from cranio.skull_follow.correction import _marker_residuals
+    model, x, truth, field, markers, cap, free = _scenario()
+    m = markers[0]
+    n = np.asarray(m.normal)
+    t1 = np.cross(n, [1.0, 0, 0]) if abs(n[0]) < .9 else np.cross(n, [0, 1.0, 0])
+    t1 /= np.linalg.norm(t1)
+    sideways = replace(m, target=tuple(x[m.vertex] + 20.0 * t1 + 1.5 * n))   # 20 mm along the surface
+    no_normal = replace(markers[1], normal=None, sigma_t=markers[1].sigma_n)
+    ids, res, sig, dof, without = _marker_residuals(x, [sideways, no_normal])
+    assert ids.tolist() == [m.vertex] and without == [no_normal.label]
+    assert res[0] == pytest.approx(1.5 * n, abs=1e-9) and dof.tolist() == [1.0] and sig[0] == m.sigma_n
+    res2 = step2_correction(model, x, field, [sideways] + markers[1:], cap)
+    assert res2.markers_without_normal == ()
+    moved = res2.displacement[m.vertex]
+    assert abs(moved @ t1) < 1.0                     # no 20 mm drag along the surface

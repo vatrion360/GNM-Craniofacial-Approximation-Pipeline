@@ -7,7 +7,7 @@ An opt-in second round of the fit. It keeps the fitted skin out of the bone and 
 The feature runs three steps after the usual marker fit.
 
 1. **In the model (step 1).** The tissue depth field gives eligible skin vertices extra solver observations. Each sampled vertex gets a `NORMAL` row toward bone + d(s) along the bone normal. Every other eligible vertex gets a `MINIMUM` row at bone + max(0, d − 2σ). The rows around one marker share one observation's worth of weight, `min(1, 1/|S_k|)`, so the field never outweighs the markers it comes from. Skin–bone correspondences are recomputed for 3 passes. The solver itself is unchanged.
-2. **Outside the model (step 2).** A displacement spline moves the skin toward the field targets, where the model cannot reach. It uses the K(r) = −r kernel with an affine tail and smoothing c·σ². The smoothing c is chosen per case by GCV on a fixed grid. The correction applies only when the RMS of the field and marker z scores exceeds 1. It acts on the eligible vertices and the face-zone markers, and fades to zero over 3 mesh rings.
+2. **Outside the model (step 2).** A displacement spline moves the skin toward the field targets, where the model cannot reach. It uses the K(r) = −r kernel with an affine tail and smoothing c·σ². The smoothing c is chosen per case by GCV on a fixed grid. The correction applies only when the RMS of the field and marker z scores exceeds 1. It acts on the eligible vertices and the face-zone markers, and fades to zero over 3 mesh rings. Markers enter with the normal part of their residual only (σₙ, one degree of freedom), like the field rows: the correction shapes the surface and never drags a marker vertex along it. Tangential misfit stays visible in C1 on the final face.
 3. **Projection (step 3).** Every `skin_exterior` vertex below its clearance moves out along the bone normal. The clearance is max(0, d − 2σ) where the field exists, and 0 elsewhere. The lift spreads over 2 rings with a taper, and up to 5 unsmoothed passes finish the job. Marker vertices never move: a marker below its clearance is reported as a conflict.
 
 ## The depth field
@@ -70,8 +70,9 @@ From `tools/skull_follow_manual_check.py` on the medieval skull, replaying the r
 | C2 (of 8825 skin vertices within 30 mm) | 161 (> 1 mm: 69, > 2 mm: 17, > 5 mm: 0) | 1, the fixed Eurion_Left marker (0.97 mm inside; reported) |
 | Field | — | 39 markers (Ectomolare L/R and Infradentale left out as depth mismatches), 2000 `NORMAL` rows plus `MINIMUM` rows on the other eligible vertices |
 | Correction | — | applied, GCV scale 0.032, RMS z 2.87 |
-| Out-of-model displacement | — | max 22.4 mm (the Zygion_R vertex, moved sideways), mean 2.74 mm over moved skin, 42.5 % of skin moved; cheeks 10.3 / 15.0 mm |
-| Conflicts | — | Eurion_L only (it was Ectomolare L/R, SubM2_L and Eurion_L before the depth-mismatch rule) |
+| Out-of-model displacement | — | max 15.0 mm, mean 2.66 mm over moved skin, 42.5 % of skin moved; temples 5.5 / 10.8 mm, cheeks 10.3 / 15.0 mm |
+| Conflicts | — | Eurion_L and FrontomalareOrbitale_L (markers never move) |
+| C1 on the final face | — | 41 markers past their limit (43 on the plain fit): tangential misfit is reported, not dragged away |
 
 - **The baseline.** The design quoted a baseline of 169. With the exact closest point and the pseudo-normal sign it is 161. A single face normal at edges gives 187, because it wrongly counts skin as inside at concave creases.
 - **Timings** (CLI environment, NumPy 2.3): 5.4 s for the whole fit (step 1: 2.3 s, step 2: 1.3 s, step 3: 1.8 s), plus about 1 s to index the 445k-triangle skull.
@@ -81,5 +82,5 @@ From `tools/skull_follow_manual_check.py` on the medieval skull, replaying the r
 
 - **Holes and fragments.** On a skull with holes or fragments, a vertex whose closest bone point lies on an open boundary is neither given field rows nor projected, because its sign is unreliable. The report counts these vertices.
 - **Depth measured away from the normal.** The depth of a marker measured along a direction far from the bone normal does not match the closest-point distance (for example, intraoral points such as Ectomolare). Such a marker is left out of the field and the correction, so it stays unmoved and usually flagged for C1, which blocks Finalize until it is reviewed. Before this rule, Ectomolare dragged the cheek into a fold of up to 25 mm, which the musculature check found through the buccinator.
-- **Tangential marker misfit.** A FULL marker enters the correction with its whole residual. Where the GNM cannot place its vertex on the target, the correction drags it sideways: on the manual case, up to 22.4 mm at Zygion_R.
+- **Tangential marker misfit.** Where the GNM cannot place a marker's vertex on its target, the misfit stays: the correction only moves skin along the marker normal. On the manual case, entering the whole residual (as before 29.11.2026) dragged Zygion_R 22.4 mm sideways and pushed the left temple into the temporalis; normal-only residuals keep that deformation out, and those markers stay flagged for C1, which blocks Finalize until they are reviewed.
 - **Shared code.** The core (`cranio/skull_follow/`) is NumPy only and shared by the CLI and Blender. Blender and the CLI give the same face bit for bit in one runtime, and within 0.001 mm across runtimes.

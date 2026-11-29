@@ -27,7 +27,8 @@ def test_run_end_to_end_synthetic():
     assert REPORT_KEYS <= set(r)
     assert r['field_marker_count'] == len(obs) and r['passes'] == 3
     assert r['step3']['c2_before'] >= 0 and r['step3']['c2_after'] == 0
-    assert set(r['step2']) == {'applied', 'reason', 'scale', 'rms_z', 'point_count'}
+    assert set(r['step2']) == {'applied', 'reason', 'scale', 'rms_z', 'point_count', 'marker_residuals',
+                               'markers_without_normal'}
     assert {'max_mm', 'mean_mm', 'percent_vertices_over_sigma', 'per_zone'} <= set(r['out_of_model'])
     assert [row['label'] for row in r['c1_after']] == sorted((o.label for o in obs),
                                                              key=lambda s: int(s[1:]))

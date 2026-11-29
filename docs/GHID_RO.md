@@ -38,7 +38,7 @@ Toate căile care transformă markerii într-o față (CLI-ul offline, previzual
   - `face_skull_follow_correction.ply` e harta deplasării din afara modelului;
   - raportul dă C2 înainte și după, conflictele de la markeri (markerii nu se mută), C1 pe fața finală și deplasarea pe zone.
 - **Adâncime nepotrivită.** Un marker a cărui adâncime introdusă diferă de distanța țintei lui până la cel mai apropiat os cu peste 2σₙ nu intră în câmp și nici în corecție (de exemplu, Ectomolare, punct intraoral). Rămâne în fit și apare în raport.
-- **Cazul tău manual (R = 20 mm):** C2 scade de la 161 la 1, iar cel rămas e markerul fix Eurion_Left. Ectomolare L/R și Infradentale ies din câmp, iar pliul de 25 mm din obraz dispare. Deplasarea maximă din afara modelului e 22,4 mm, la Zygion_R, tras lateral. Detalii și limite: [SKULL_FOLLOWING_SKIN](SKULL_FOLLOWING_SKIN.md) (în engleză).
+- **Cazul tău manual (R = 20 mm):** C2 scade de la 161 la 1, iar cel rămas e markerul fix Eurion_Left. Ectomolare L/R și Infradentale ies din câmp, iar pliul de 25 mm din obraz dispare. Corecția mută pielea doar pe normala markerilor, deci nu mai trage vârfurile lateral. Deplasarea maximă din afara modelului e 15,0 mm, iar la tâmple 5,5/10,8 mm (înainte: 22,4 mm la Zygion_R). Nepotrivirea tangențială rămâne vizibilă la C1: 41 de markeri semnalați, față de 43 la fitul simplu. Detalii și limite: [SKULL_FOLLOWING_SKIN](SKULL_FOLLOWING_SKIN.md) (în engleză).
 
 ## Musculatura (atlas generic, diagnostic)
 
