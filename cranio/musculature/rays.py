@@ -44,6 +44,8 @@ class TriangleSoup:
         t = np.einsum('ij,ij->i', e2, q) * inv
         good = ok & (u >= 0) & (v >= 0) & (u + v <= 1) & (t > 0) & (t <= max_t)
         t, owner = t[good], self.owner[cand[good]]
+        if not len(t):
+            return np.zeros(0), np.zeros(0, np.int64)
         order = np.lexsort((t, owner))
         t, owner = t[order], owner[order]
         # A ray through an edge or vertex shared by triangles of one muscle hits it once.

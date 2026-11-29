@@ -20,6 +20,7 @@ class NearestResult:
     normal: np.ndarray            # (Q,3) unit face or pseudo-normal at the closest point
     on_open_boundary: np.ndarray  # (Q,) bool
     found: np.ndarray             # (Q,) bool; False only beyond max_distance_mm (rows are NaN)
+    triangle: np.ndarray = None   # (Q,) owning triangle index, -1 where not found
 
 
 def closest_point_on_triangles(p, a, b, c):
@@ -285,7 +286,7 @@ class ClosestPointIndex:
         n[~found] = np.nan
         signed[~found] = np.nan
         flag &= found
-        return NearestResult(closest, signed, n, flag, found)
+        return NearestResult(closest, signed, n, flag, found, np.where(found, best_tri, -1))
 
     def _ring_batch(self, pts, cidx, qs, offs, best_d2, best_tri, best_pt, best_reg):
         cells = cidx[qs][:, None, :] + offs[None, :, :]

@@ -39,6 +39,7 @@ def test_ray_misses_and_limits():
     soup = _soup(slab([0, 0, 0], [0, 0, 1], 5, 2.0, base=1.0))
     assert len(soup.hits([30, 0, 0], [0, 0, 1], 20)[0]) == 0         # beside the plate
     assert len(soup.hits([0, 0, 0], [0, 0, -1], 20)[0]) == 0         # pointing away
+    assert len(soup.hits([0, 0, 0], [0, 0, 1], 0.5)[0]) == 0         # candidates, but no hit in range
     t, _ = soup.hits([0, 0, 0], [0, 0, 1], 2.0)                      # max_t cuts the far face
     assert first_layer(t, np.zeros(1, int)) == (pytest.approx(1.0), (0,))   # open: a point interval
     assert t.tolist() == pytest.approx([1.0])
