@@ -15,7 +15,6 @@
   "37": "Fragment Proposal Review",
   "42": "Tissue Table Validation",
   "51": "Changelog & Marker Sets",
-  "63": "Craniometry Tests",
   "66": "Addon Setup & Tissue Operators",
   "67": "Anatomical Rules Docs",
   "68": "Approximation Record Docs",
@@ -30,7 +29,6 @@
   "113": "A2 Uncertainty Tasks",
   "114": "Regression Suite Manifest",
   "116": "Addon Dual Viewports",
-  "118": "Offline Pipeline Docs",
   "120": "Anomaly & Check Policy Docs",
   "122": "Blender Articulation Checks",
   "148": "Project Metadata"
