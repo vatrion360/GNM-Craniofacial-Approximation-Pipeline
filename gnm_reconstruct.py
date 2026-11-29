@@ -77,6 +77,9 @@ def parse_args(argv=None) -> PipelineConfig:
     parser.add_argument('--muscles', default=None,
                         help='Case muscle set (muscle_set.json, a generic atlas transferred onto this skull): '
                              'diagnostic zonal check of the final face; needs --skull. Never changes the face')
+    parser.add_argument('--marker-diagnosis', action='store_true',
+                        help='Explain each flagged marker (normal vs tangential misfit) and propose the nearest free '
+                             'skin vertex for a tangential one; a review aid, nothing is changed')
     parser.add_argument('--depth-radius-mm', type=float, default=None,
                         help='Radius R (mm) within which a marker feeds the tissue depth field; no default')
     parser.add_argument('--skull-flip-normals', action="store_true")
@@ -111,6 +114,7 @@ def parse_args(argv=None) -> PipelineConfig:
         skull_follow=args.skull_follow,
         depth_radius_mm=args.depth_radius_mm,
         muscles=args.muscles,
+        marker_diagnosis=args.marker_diagnosis,
         geometry_qc=args.geometry_qc,
         require_qc=args.require_qc,
 

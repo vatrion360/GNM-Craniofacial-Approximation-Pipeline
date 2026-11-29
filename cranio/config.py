@@ -64,6 +64,8 @@ class PipelineConfig:
     depth_radius_mm: Optional[float] = None
     # Musculature step (opt-in): a case muscle set (muscle_set.json), checked on the final face.
     muscles: Optional[str] = None
+    # Opt-in review aid: why each flagged marker misfits, with a reviewable vertex proposal.
+    marker_diagnosis: bool = False
     geometry_qc: str = 'basic'
     require_qc: bool = False
     anomaly_policy: Optional[str] = None
@@ -120,6 +122,8 @@ class PipelineConfig:
                 raise ValueError(f'{name} not found: {getattr(self, name)}')
         if self.skull and not self.skull_normals_reviewed:
             raise ValueError('Review exterior bone normals and supply --skull-normals-reviewed')
+        if type(self.marker_diagnosis) is not bool:
+            raise ValueError('marker_diagnosis must be boolean')
         from .skull_follow.settings import check_flags
         check_flags(self.skull_follow, self.depth_radius_mm)
         if self.muscles and not self.skull:

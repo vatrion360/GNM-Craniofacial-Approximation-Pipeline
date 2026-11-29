@@ -692,6 +692,20 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     logger.info(f"    Export heatmap PLY (displacement from the posed mean): {cfg.output_error_mesh}")
     export_heatmap_ply(cfg.output_error_mesh, v_final, triangles, displacement)
 
+    # --- Marker diagnosis (opt-in review aid; never changes a correspondence) --
+    diagnosis_report = None
+    if cfg.marker_diagnosis:
+        from .marker_diagnosis import diagnose
+        flagged = set(solution.flagged)
+        if skull_follow_result is not None:
+            from .skull_follow.run import flagged_after
+            flagged |= set(flagged_after(skull_follow_result.report))
+        diagnosis_report = diagnose(model, solution.vertices, observations, solution.markers,
+                                    sorted(flagged - set(EYE_LABELS)))
+        for row in diagnosis_report['rows']:
+            row['mapping_source'] = records.get(row['label'], {}).get('mapping_source')
+        logger.info(f"[2] Marker diagnosis: {diagnosis_report['counts']}, {diagnosis_report['proposals']} proposals")
+
     # --- Musculature (diagnostic, post-fit; never changes the face) --------
     musculature_report = None
     if cfg.muscles:
@@ -758,7 +772,7 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
                 feature_report=feature_constructions, craniometry_report=measurement_report,
                 profile_report=profile_report, sigma_provenance=sigma_provenance,
                 skull_follow_report=None if skull_follow_result is None else skull_follow_result.report,
-                musculature_report=musculature_report)
+                musculature_report=musculature_report, diagnosis_report=diagnosis_report)
     logger.info(f"    Statistics: {cfg.output_stats}")
     write_run_json(cfg, _csv_meta, model_hash, targets, skipped, excluded, observations, solution, coefficients,
                    acceptance, res_final, displacement, warnings_list, sigma_provenance, chords_skipped,
@@ -766,7 +780,7 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
                    skull_follow=None if skull_follow_result is None else dict(
                        skull_follow_result.report, correction_ply=dict(
                            path=os.path.abspath(correction_ply), sha256=sha256_file(str(correction_ply)))),
-                   musculature=musculature_report)
+                   musculature=musculature_report, marker_diagnosis=diagnosis_report)
     logger.info(f"    Reproducibility report: {cfg.output_json}")
     logger.info("Done.")
     return 3 if (cfg.require_qc or cfg.protocol) and quality['status'] != 'passed_full_checks' else 0

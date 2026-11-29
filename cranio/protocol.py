@@ -15,6 +15,8 @@ def scientific_settings(config):
     settings = {key: value for key, value in values.items() if key not in CASE_FIELDS}
     if not settings.get('accept_legacy_depths', False):
         settings.pop('accept_legacy_depths', None)  # absent when off, as in run reports
+    if not settings.get('marker_diagnosis'):
+        settings.pop('marker_diagnosis', None)      # absent when off, as in run reports
     if not settings.get('muscles'):
         settings.pop('muscles', None)               # absent when off, as in run reports
     if not settings.get('skull_follow', False):
