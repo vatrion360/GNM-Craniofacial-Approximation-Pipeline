@@ -60,6 +60,14 @@ def closest_point_on_triangles(p, a, b, c):
     return q, reg
 
 
+def _unit(x):
+    norm = np.linalg.norm(x, axis=1)
+    out = np.zeros_like(x)
+    ok = norm > 0
+    out[ok] = x[ok] / norm[ok, None]
+    return out
+
+
 class ClosestPointIndex:
     """Exact closest-point queries on a :class:`BoneMesh`.
 
@@ -67,13 +75,16 @@ class ClosestPointIndex:
     the shell of cells is widened until the best distance found is provably
     smaller than the distance to any unvisited cell, so results are exact.
 
-    Sign: ``signed_mm = (p - closest) . n`` with ``n`` the unit normal (right
-    hand rule of the vertex order) of the triangle owning the closest point.
-    Where the closest point lies on an edge or vertex shared by several
-    triangles, the lowest-index triangle among those at the minimum distance
-    (squared-distance tolerance 1e-12 relative) owns it, so the sign there is
-    that triangle's, not an average; results are deterministic.
-    Zero-area triangles are ignored. ``on_open_boundary`` is true when the
+    Sign and normal: where the closest point is inside a triangle,
+    ``normal`` is that triangle's unit normal (right hand rule of the vertex
+    order) and ``signed_mm = (p - closest) . normal``. Where it lies on an edge
+    or a vertex, ``normal`` is the angle-weighted pseudo-normal of that edge
+    or vertex (Baerentzen & Aanaes 2005) and ``signed_mm = +-|p - closest|``
+    with the sign of ``(p - closest) . normal``; this sign is correct on a
+    closed, consistently oriented mesh even at sharp creases, where a single
+    face normal can give the wrong side. Among triangles at the minimum
+    distance (squared-distance tolerance 1e-12 relative) the lowest index
+    owns the point; results are deterministic. Zero-area triangles are ignored. ``on_open_boundary`` is true when the
     closest point lies on an edge used by exactly one triangle, or on a vertex
     of such an edge.
     """
@@ -105,6 +116,25 @@ class ClosestPointIndex:
             vopen[t[m, i]] = True
             vopen[t[m, j]] = True
         self._vertex_open = vopen
+
+        # angle-weighted pseudo-normals of edges and vertices
+        uid = inv.reshape(3, len(t)).T                          # (F,3): ab, bc, ca
+        self._edge_id = uid
+        en = np.zeros((len(cnt), 3))
+        for k in range(3):
+            np.add.at(en, uid[:, k], self._normals)
+        self._edge_normals = _unit(en)
+        vn = np.zeros((len(v), 3))
+        for k in range(3):
+            e1 = v[t[:, (k + 1) % 3]] - v[t[:, k]]
+            e2 = v[t[:, (k + 2) % 3]] - v[t[:, k]]
+            l1 = np.linalg.norm(e1, axis=1)
+            l2 = np.linalg.norm(e2, axis=1)
+            with np.errstate(divide="ignore", invalid="ignore"):
+                cos = np.einsum("ij,ij->i", e1, e2) / (l1 * l2)
+            ang = np.where(valid, np.arccos(np.clip(np.nan_to_num(cos), -1.0, 1.0)), 0.0)
+            np.add.at(vn, t[:, k], self._normals * ang[:, None])
+        self._vertex_normals = _unit(vn)
 
         # grid
         ta, tb, tc = a[valid], b[valid], c[valid]
@@ -187,9 +217,20 @@ class ClosestPointIndex:
             r += 1
 
         tri = best_tri
-        n = self._normals[tri]
-        signed = np.einsum("ij,ij->i", pts - best_pt, n)
         reg = best_reg
+        n = self._normals[tri].copy()
+        tv = self._t[tri]
+        for code, k in ((1, 0), (2, 1), (3, 2)):
+            m = reg == code
+            n[m] = self._vertex_normals[tv[m, k]]
+        for code, k in ((4, 0), (6, 1), (5, 2)):
+            m = reg == code
+            n[m] = self._edge_normals[self._edge_id[tri[m], k]]
+        diff = pts - best_pt
+        signed = np.einsum("ij,ij->i", diff, n)
+        off = reg != 0
+        dist = np.sqrt(np.einsum("ij,ij->i", diff[off], diff[off]))
+        signed[off] = np.where(signed[off] < 0, -dist, dist)
         eo = self._edge_open[tri]
         vo = self._vertex_open[self._t[tri]]
         flag = ((reg == 1) & vo[:, 0]) | ((reg == 2) & vo[:, 1]) | ((reg == 3) & vo[:, 2])

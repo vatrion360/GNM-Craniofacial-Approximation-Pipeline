@@ -91,3 +91,33 @@ def test_mesh_validation():
         BoneMesh(np.array([[0, 0, np.nan]]), np.zeros((0, 3), int))
     with pytest.raises(ValueError):
         BoneMesh(np.zeros((3, 3)), np.array([[0, 1, 3]]))
+
+
+def _notched_prism():
+    """Prism (z 0..10) over a polygon with a sharp V notch whose tip is (5, 1)."""
+    poly = [(0, 0), (10, 0), (10, 10), (5.5, 10), (5, 1), (4.5, 10), (0, 10)]
+    n = len(poly)
+    v = [(x, y, 0.0) for x, y in poly] + [(x, y, 10.0) for x, y in poly]
+    cap = [(0, 1, 4), (1, 2, 4), (2, 3, 4), (0, 4, 6), (4, 5, 6)]
+    tris = [(a + n, b + n, c + n) for a, b, c in cap] + [(a, c, b) for a, b, c in cap]
+    for i in range(n):
+        j = (i + 1) % n
+        tris += [(i, j, j + n), (i, j + n, i + n)]
+    return BoneMesh(np.array(v, float), np.array(tris))
+
+
+def test_sign_is_correct_at_a_sharp_crease():
+    # Inside the solid, just below the notch tip: the closest point is the tip edge,
+    # and p - closest points almost along one wall normal. A single face normal
+    # would report "outside" for one of the two points; the pseudo-normal does not.
+    mesh = _notched_prism()
+    idx = ClosestPointIndex(mesh)
+    assert not idx.query(np.array([[5.0, 5.0, 5.0]])).on_open_boundary.any()
+    pts = np.array([[5.29, 0.98, 5.0], [4.71, 0.98, 5.0], [5.0, 12.0, 5.0], [5.0, 5.0, 5.0]])
+    r = idx.query(pts)
+    assert r.closest[0] == pytest.approx([5, 1, 5], abs=1e-12)
+    assert r.closest[1] == pytest.approx([5, 1, 5], abs=1e-12)
+    assert r.signed_mm[0] < 0 and r.signed_mm[1] < 0          # inside the solid
+    assert r.signed_mm[0] == pytest.approx(-np.hypot(0.29, 0.02), abs=1e-12)
+    assert r.signed_mm[2] > 0                                 # outside, above the cap edge
+    assert r.signed_mm[3] > 0                                 # inside the notch = outside
