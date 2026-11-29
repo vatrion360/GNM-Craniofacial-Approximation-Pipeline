@@ -16,9 +16,19 @@ from cranio.record import canonical_bytes, _digest
 from cranio.export import atomic_text
 
 
-def render_bundle(report_path, bundle_dir, output_dir, *, resolution=1024, bar_mm=50., samples=16):
+def render_bundle(report_path, bundle_dir, output_dir, *, resolution=1024, bar_mm=50., samples=16, stages=False):
     vertices, triangles, recipe, pinned = core.load_inputs(report_path, bundle_dir,
         resolution=resolution, bar_mm=bar_mm, samples=samples)
+    stage_data = None
+    if stages:
+        from cranio.musculature import stages as staging
+        from cranio.tissue import _json
+        bone, muscles, stage_pins, stage_summary = staging.load_stage_inputs(
+            _json(Path(report_path).read_bytes().decode('utf-8-sig')))
+        pinned.update(stage_pins)
+        recipe['musculature_stages'] = stage_summary
+        stage_data = (staging, bone, muscles)
+        recipe['stages'] = True      # recorded only when used: plain captures keep their manifest
     out = Path(output_dir)
     if out.exists() or out.is_symlink():
         raise ValueError('Capture output directory exists; choose a new destination')
@@ -80,6 +90,24 @@ def render_bundle(report_path, bundle_dir, output_dir, *, resolution=1024, bar_m
         mesh.materials.append(gray)
         for polygon in mesh.polygons:
             polygon.use_smooth = True
+        stage_objects = []
+        if stage_data is not None:
+            staging, bone, muscles = stage_data
+            ivory = material('GNM capture bone', (.78, .72, .58, 1))
+            bone_mesh = bpy.data.meshes.new('GNM capture skull')
+            bone_mesh.from_pydata(bone.vertices.tolist(), [], bone.triangles.tolist())
+            skull = obj('GNM capture skull', bone_mesh)
+            bone_mesh.materials.append(ivory)
+            layer_colour = {'01_Masticatie': (.47, .09, .075, 1), '02_Mimica_profunda': (.62, .15, .12, 1),
+                            '03_Mimica_superficiala': (.72, .23, .19, 1), '04_Scalp': (.61, .19, .16, 1)}
+            layer_material = {layer: material('GNM capture ' + layer, colour) for layer, colour in layer_colour.items()}
+            muscle_objects = []
+            for name, layer, muscle in muscles:
+                block = bpy.data.meshes.new('GNM capture ' + name)
+                block.from_pydata(muscle.vertices.tolist(), [], muscle.triangles.tolist())
+                block.materials.append(layer_material[layer])
+                muscle_objects.append((obj('GNM capture ' + name, block), layer))
+            stage_objects = [(stage, skull, muscle_objects) for stage in staging.STAGES]
         camera = obj('GNM orthographic capture', bpy.data.cameras.new('GNM capture camera'))
         camera.data.type = 'ORTHO'
         scene.camera = camera
@@ -93,7 +121,7 @@ def render_bundle(report_path, bundle_dir, output_dir, *, resolution=1024, bar_m
         bar = obj('GNM metric scale', bar_mesh)
         bar_mesh.materials.append(black)
         texts = []
-        for name in ('Mode', 'View', 'Scale'):
+        for name in ('Mode', 'View', 'Scale') + (('Stage',) if stage_data is not None else ()):
             font = bpy.data.curves.new('GNM '+name, 'FONT')
             font.align_x = 'LEFT'
             font.materials.append(black)
@@ -103,40 +131,52 @@ def render_bundle(report_path, bundle_dir, output_dir, *, resolution=1024, bar_m
                        else 'SCIENTIFIC / NOT VALIDATED')
         origin = np.asarray(recipe['frame']['geometry']['origin_mm'])
         outputs = {}
-        for view in recipe['views']:
-            core.assert_unchanged(pinned)
-            basis = np.asarray(view['camera_to_world_rotation'])
-            scale, z = view['ortho_scale_mm'], view['annotation_plane_offset_mm']
-            camera.matrix_world = Matrix(np.block([[basis, np.asarray(view['camera_location_mm'])[:, None]],
-                                                    [np.zeros((1, 3)), np.ones((1, 1))]]).tolist())
-            camera.data.ortho_scale = scale
-            camera.data.clip_start, camera.data.clip_end = view['clip_start_mm'], view['clip_end_mm']
-            for light, direction in zip(lights, ((.6, 1., .6), (-.6, .6, .6))):
-                location = origin+basis@np.asarray(direction)*recipe['bounding_radius_mm']*4
-                light.location = location.tolist()
-                light.rotation_mode = 'QUATERNION'
-                light.rotation_quaternion = (Matrix.Translation(tuple(origin)).translation-light.location).to_track_quat('-Z', 'Y')
-            x, y = -.4*scale, -.42*scale
-            bar_points = np.array([[x, y, z], [x+bar_mm, y, z],
-                                   [x+bar_mm, y+.008*scale, z], [x, y+.008*scale, z]])
-            for vertex, point in zip(bar_mesh.vertices, origin+bar_points@basis.T):
-                vertex.co = point.tolist()
-            bar_mesh.update()
-            for text, body, position in zip(texts,
-                (short_label, view['name'].upper()+' | anatomical superior up', f'{bar_mm:g} mm'),
-                ((-.4, .455), (-.4, .425), (-.4, -.465))):
-                text.data.body, text.data.size = body, .018*scale
-                text.rotation_mode = 'QUATERNION'
-                text.rotation_quaternion = Matrix(basis.tolist()).to_quaternion()
-                text.location = (origin+basis@np.array([position[0]*scale, position[1]*scale, z])).tolist()
-            path = out/(view['name']+'.png')
-            if path.exists() or path.is_symlink():
-                raise ValueError('Capture image already exists')
-            scene.render.filepath = str(path)
-            bpy.ops.render.render(write_still=True, scene=scene.name)
-            if not path.is_file():
-                raise ValueError('Renderer did not write the expected PNG')
-            outputs[path.name] = dict(sha256=_digest(path.read_bytes()))
+        passes = stage_objects or [(None, None, [])]
+        shader = gray.node_tree.nodes.get('Principled BSDF')
+        for stage, skull, muscle_objects in passes:
+            prefix, stage_text = '', ''
+            if stage is not None:
+                show_skull, layers, alpha = staging.stage_visibility(stage)
+                skull.hide_render = not show_skull
+                for value, layer in muscle_objects:
+                    value.hide_render = layer not in layers
+                face.hide_render = alpha is None
+                shader.inputs['Alpha'].default_value = 1.0 if alpha is None else alpha
+                prefix, stage_text = stage + '_', staging.stage_label(stage)
+            for view in recipe['views']:
+                core.assert_unchanged(pinned)
+                basis = np.asarray(view['camera_to_world_rotation'])
+                scale, z = view['ortho_scale_mm'], view['annotation_plane_offset_mm']
+                camera.matrix_world = Matrix(np.block([[basis, np.asarray(view['camera_location_mm'])[:, None]],
+                                                        [np.zeros((1, 3)), np.ones((1, 1))]]).tolist())
+                camera.data.ortho_scale = scale
+                camera.data.clip_start, camera.data.clip_end = view['clip_start_mm'], view['clip_end_mm']
+                for light, direction in zip(lights, ((.6, 1., .6), (-.6, .6, .6))):
+                    location = origin+basis@np.asarray(direction)*recipe['bounding_radius_mm']*4
+                    light.location = location.tolist()
+                    light.rotation_mode = 'QUATERNION'
+                    light.rotation_quaternion = (Matrix.Translation(tuple(origin)).translation-light.location).to_track_quat('-Z', 'Y')
+                x, y = -.4*scale, -.42*scale
+                bar_points = np.array([[x, y, z], [x+bar_mm, y, z],
+                                       [x+bar_mm, y+.008*scale, z], [x, y+.008*scale, z]])
+                for vertex, point in zip(bar_mesh.vertices, origin+bar_points@basis.T):
+                    vertex.co = point.tolist()
+                bar_mesh.update()
+                for text, body, position in zip(texts,
+                    (short_label, view['name'].upper()+' | anatomical superior up', f'{bar_mm:g} mm', stage_text),
+                    ((-.4, .455), (-.4, .425), (-.4, -.465), (-.4, .395))):
+                    text.data.body, text.data.size = body, .018*scale
+                    text.rotation_mode = 'QUATERNION'
+                    text.rotation_quaternion = Matrix(basis.tolist()).to_quaternion()
+                    text.location = (origin+basis@np.array([position[0]*scale, position[1]*scale, z])).tolist()
+                path = out/(prefix+view['name']+'.png')
+                if path.exists() or path.is_symlink():
+                    raise ValueError('Capture image already exists')
+                scene.render.filepath = str(path)
+                bpy.ops.render.render(write_still=True, scene=scene.name)
+                if not path.is_file():
+                    raise ValueError('Renderer did not write the expected PNG')
+                outputs[path.name] = dict(sha256=_digest(path.read_bytes()))
         recipe.update(kind='standardized_saved_fit_captures', status='completed', files=outputs,
             renderer=dict(blender=bpy.app.version_string, engine='CYCLES', device='CPU', samples=samples,
                           seed=0, denoising=False, view_transform='Standard', smooth_shading=True,
@@ -177,9 +217,11 @@ def main():
     parser.add_argument('--resolution', type=int, default=1024)
     parser.add_argument('--bar-mm', type=float, default=50.)
     parser.add_argument('--samples', type=int, default=16)
+    parser.add_argument('--stages', action='store_true',
+                        help='Also render the reconstruction stages: skull, muscle layers, transparent skin, skin')
     args = parser.parse_args(sys.argv[sys.argv.index('--')+1:])
     render_bundle(args.report, args.bundle, args.output_dir,
-                  resolution=args.resolution, bar_mm=args.bar_mm, samples=args.samples)
+                  resolution=args.resolution, bar_mm=args.bar_mm, samples=args.samples, stages=args.stages)
     print('GNM_CAPTURE_RENDER_COMPLETE')
 
 

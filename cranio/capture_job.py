@@ -9,7 +9,7 @@ from .record import _digest, validate_report
 from .tissue import _json
 
 
-def prepare_request(report_path, bundle_path, *, resolution=1024, bar_mm=50., samples=16):
+def prepare_request(report_path, bundle_path, *, resolution=1024, bar_mm=50., samples=16, stages=False):
     """Pin explicitly selected report and export marker; deeper reads run in child."""
     report, marker = Path(report_path).resolve(), Path(bundle_path).resolve()
     if marker.name != 'export_decision.json':
@@ -20,8 +20,13 @@ def prepare_request(report_path, bundle_path, *, resolution=1024, bar_mm=50., sa
     if (not isinstance(bundle, dict) or bundle.get('kind') != 'saved_fit_export'
             or bundle.get('status') != 'completed' or bundle.get('source_report_sha256') != _digest(raw)):
         raise ValueError('Select a completed mesh bundle matching the saved fit report')
+    if stages:
+        # Fail before launching Blender: the saved run must carry a current muscle set and its skull.
+        from .musculature.stages import load_stage_inputs
+        load_stage_inputs(_json(raw.decode('utf-8-sig')))
     return dict(kind='standardized_captures', report_path=str(report), report_sha256=_digest(raw),
-        bundle_path=str(marker), bundle_sha256=_digest(bundle_raw), **settings(resolution, bar_mm, samples))
+        bundle_path=str(marker), bundle_sha256=_digest(bundle_raw), stages=bool(stages),
+        **settings(resolution, bar_mm, samples))
 
 
 def start(binary, package_root, request, output_dir, log):
@@ -34,7 +39,7 @@ def start(binary, package_root, request, output_dir, log):
                '--python', str(script), '--', '--report', request['report_path'],
                '--bundle', str(Path(request['bundle_path']).parent), '--output-dir', str(output_dir),
                '--resolution', str(request['resolution']), '--bar-mm', str(request['bar_mm']),
-               '--samples', str(request['samples'])]
+               '--samples', str(request['samples'])] + (['--stages'] if request.get('stages') else [])
     log.write('Capture arguments: '+json.dumps(command, ensure_ascii=False)+'\n')
     log.flush()
     try:
@@ -58,9 +63,13 @@ def read_result(output_dir, request):
             or result.get('units') != 'mm' or result.get('projection') != 'orthographic'
             or result.get('source_report_sha256') != request['report_sha256']
             or result.get('source_export_decision_sha256') != request['bundle_sha256']
-            or any(result.get(key) != request[key] for key in ('resolution', 'samples', 'bar_mm'))):
+            or any(result.get(key) != request[key] for key in ('resolution', 'samples', 'bar_mm'))
+            or bool(result.get('stages', False)) != bool(request.get('stages', False))):
         raise ValueError('Capture result differs from submitted request')
     expected = {view+'.png' for view in VIEWS}
+    if request.get('stages'):
+        from .musculature.stages import STAGES
+        expected = {stage+'_'+view+'.png' for stage in STAGES for view in VIEWS}
     files = result.get('files')
     if not isinstance(files, dict) or set(files) != expected:
         raise ValueError('Unexpected capture file manifest')
