@@ -142,6 +142,11 @@ class DepthField:
         else:
             self._marker_zones = np.zeros((0, z), dtype=np.int64)
 
+    @property
+    def max_depth_mm(self) -> float:
+        """The largest contributing depth; d(s) never exceeds it. NaN without markers."""
+        return float(self._depth.max()) if len(self._depth) else float('nan')
+
     def admissible(self, vertex_ids) -> np.ndarray:
         """(Q, K) bool: marker k shares or neighbours a zone of skin vertex q."""
         ids = np.asarray(vertex_ids, dtype=np.int64).reshape(-1)

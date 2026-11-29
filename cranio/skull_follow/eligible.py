@@ -49,21 +49,31 @@ def candidate_vertices(model, taken_vertices) -> np.ndarray:
     return np.flatnonzero(keep)
 
 
-def eligible_field_vertices(model, vertices, index, field, taken_vertices) -> Eligible:
+def eligible_field_vertices(model, vertices, index, field, taken_vertices,
+                            restrict_to=None) -> Eligible:
     """Vertices that receive the field on the face ``vertices`` (spec 5.3).
 
     A vertex is eligible when it is a candidate (see :func:`candidate_vertices`), its closest
     bone point is not on an open mesh boundary, the field is valid there and its signed
     distance to the bone is at most d(s) + COVERAGE_MARGIN_MM. A vertex inside the bone is
-    eligible: it is the one the MINIMUM rows must pull out.
+    eligible: it is the one the MINIMUM rows must pull out. The bone search stops at the
+    largest marker depth + COVERAGE_MARGIN_MM (d(s) never exceeds it); a vertex with no bone
+    that close is not eligible. ``restrict_to`` limits the candidates (the live preview
+    queries only its sample).
     """
     ids = candidate_vertices(model, taken_vertices)
+    if restrict_to is not None:
+        ids = np.intersect1d(ids, np.asarray(restrict_to, dtype=np.int64))
+    if not len(field.markers):
+        ids = ids[:0]
     pts = np.asarray(vertices, dtype=np.float64)[ids]
-    near = index.query(pts)
-    fv = field.evaluate(ids, near.closest)
+    cap = field.max_depth_mm + COVERAGE_MARGIN_MM if len(field.markers) else None
+    near = index.query(pts, max_distance_mm=cap)
+    closest = np.where(near.found[:, None], near.closest, 0.0)
+    fv = field.evaluate(ids, closest)
     with np.errstate(invalid='ignore'):
         covered = near.signed_mm <= fv.depth_mm + COVERAGE_MARGIN_MM
-    keep = ~near.on_open_boundary & fv.valid & covered
+    keep = near.found & ~near.on_open_boundary & fv.valid & covered
     sel = np.flatnonzero(keep)
     value = FieldValue(depth_mm=fv.depth_mm[sel], sigma_mm=fv.sigma_mm[sel], valid=fv.valid[sel],
                        contributors=fv.contributors[sel], dominant=fv.dominant[sel])
