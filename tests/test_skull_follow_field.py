@@ -127,3 +127,19 @@ def test_evaluate_is_bitwise_deterministic():
     b = _field(markers).evaluate([2] * 50, pts)
     assert np.array_equal(a.depth_mm, b.depth_mm, equal_nan=True)
     assert np.array_equal(a.sigma_mm, b.sigma_mm, equal_nan=True)
+
+
+def test_depth_mismatch_uses_the_markers_own_sigma():
+    from cranio.skull_follow.depth_field import depth_mismatches
+    from cranio.skull_follow.nearest import ClosestPointIndex
+    from tests.test_skull_follow_eligible import box
+    index = ClosestPointIndex(box((-100, -100, -100), (100, 100, 0)))   # bone top at z = 0
+    markers = [FieldMarker('Ok', 0, (0., 0., 0.), 5.0, 1.0, 'FULL'),
+               FieldMarker('Edge', 1, (10., 0., 0.), 6.9, 1.0, 'FULL'),     # 1.9 mm off: within 2 sigma
+               FieldMarker('Off', 2, (20., 0., 0.), 12.0, 1.0, 'FULL'),     # 7 mm off
+               FieldMarker('Wide', 3, (30., 0., 0.), 12.0, 4.0, 'FULL')]    # 7 mm off, sigma 4: within
+    targets = {'Ok': (0., 0., 5.), 'Edge': (10., 0., 5.), 'Off': (20., 0., 5.), 'Wide': (30., 0., 5.)}
+    rows = depth_mismatches(markers, targets, index)
+    assert [r['label'] for r in rows] == ['Off']
+    assert rows[0]['closest_mm'] == pytest.approx(5.0) and rows[0]['depth_mm'] == 12.0
+    assert depth_mismatches(markers, {}, index) == []

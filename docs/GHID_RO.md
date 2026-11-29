@@ -37,7 +37,8 @@ Toate căile care transformă markerii într-o față (CLI-ul offline, previzual
   - `face_statistical.obj` e fața pasului 1, iar `face.obj` fața finală;
   - `face_skull_follow_correction.ply` e harta deplasării din afara modelului;
   - raportul dă C2 înainte și după, conflictele de la markeri (markerii nu se mută), C1 pe fața finală și deplasarea pe zone.
-- **Cazul tău manual (R = 20 mm):** C2 scade de la 161 la 1, iar cel rămas e markerul fix Eurion_Left. Deplasarea maximă din afara modelului e 25,3 mm. Detalii și limite: [SKULL_FOLLOWING_SKIN](SKULL_FOLLOWING_SKIN.md) (în engleză).
+- **Adâncime nepotrivită.** Un marker a cărui adâncime introdusă diferă de distanța țintei lui până la cel mai apropiat os cu peste 2σₙ nu intră în câmp și nici în corecție (de exemplu, Ectomolare, punct intraoral). Rămâne în fit și apare în raport.
+- **Cazul tău manual (R = 20 mm):** C2 scade de la 161 la 1, iar cel rămas e markerul fix Eurion_Left. Ectomolare L/R și Infradentale ies din câmp, iar pliul de 25 mm din obraz dispare. Deplasarea maximă din afara modelului e 22,4 mm, la Zygion_R, tras lateral. Detalii și limite: [SKULL_FOLLOWING_SKIN](SKULL_FOLLOWING_SKIN.md) (în engleză).
 
 ## Musculatura (atlas generic, diagnostic)
 
@@ -46,7 +47,7 @@ Toate căile care transformă markerii într-o față (CLI-ul offline, previzual
 - **În Blender:** panoul **Musculature (generic atlas)**, sub Craniometry: **Register Muscle Set**, comutatoarele pe straturile 01–04 și **Check Musculature**. **Reconstruction stages (muscles)**, din Approximation Record, randează 7 etape × 3 vederi: craniu, cele patru straturi, pielea transparentă, pielea.
 - **În CLI:** `--muscles <muscle_set.json>`, cu `--skull`. Dă raportul `musculature` și harta `face_muscle_gap.ply` (roșu unde mușchiul iese prin piele).
 - **Ce verifică.** Pe marker: primul strat muscular continuu pe rază, comparat cu adâncimea introdusă și cu pielea. Pe mușchi și pe zonă: cât iese prin piele. Pe mușchi: cât intră în os.
-- **Cazul tău (set corectat de contact):** pe fața simplă, 27 de markeri consistenți, 3 cu mușchiul în afara pielii; temporalul iese prin piele la 9,5–14,1 %, deci tâmplele sunt prea scobite. Cu skull-follow, bucinatorul stâng iese până la 25 mm lângă Ectomolare_Left, adică pliul lăsat de corecție. Detalii și limite: [MUSCULATURE](MUSCULATURE.md) (în engleză).
+- **Cazul tău (set corectat de contact):** pe fața simplă, 27 de markeri consistenți, 3 cu mușchiul în afara pielii; temporalul iese prin piele la 9,5–14,1 %, deci tâmplele sunt prea scobite. Verificarea a găsit pliul lăsat de skull-follow lângă Ectomolare_Left (bucinatorul ieșea până la 25 mm), care acum e reparat. Detalii și limite: [MUSCULATURE](MUSCULATURE.md) (în engleză).
 
 ## Expresie, dantură, ochi și textură după fit (19.0.0)
 

@@ -18,7 +18,6 @@ from cranio.skull_follow.settings import with_block
 from cranio.solver import Prior
 from cranio.validation import sha256_file
 from tests.skull_follow_synthetic import bone_mesh, setup
-from tests.skull_follow_synthetic import icosphere
 from tests.test_guided_solver import FRAME, chord_case, exported_rows
 
 SETTINGS = dict(identity_subspace='all', prior_strength=1.0, prior_weight=1.0)
@@ -99,8 +98,17 @@ def _guided_case(tmp_path, model_path, radius=60.0):
     state = chord_case(model, sha256_file(model_path))
     state['skull']['craniometry'] = with_block(state['skull']['craniometry'], True, radius)
     state['diagnostic']['inputs'] = workflow.input_digest(state)
-    unit, tris = icosphere(3)
-    bone = canonical_bone_mesh(unit * 30.0, tris)
+    # The bone: a closed 8 x 8 x 6 mm box under each marker's bone point, its top through that point,
+    # so every entered depth (2 mm along +z) is the distance of the target to the nearest bone.
+    verts, tris = [], []
+    quads = [(0, 2, 3, 1), (4, 5, 7, 6), (0, 1, 5, 4), (2, 6, 7, 3), (0, 4, 6, 2), (1, 3, 7, 5)]
+    for row in state['markers'].values():
+        b = np.asarray(row['bone'], float)
+        base = len(verts)
+        verts += [b + [x, y, z] for x in (-4., 4.) for y in (-4., 4.) for z in (-6., 0.)]
+        for a, c, d, e in quads:
+            tris += [[base + a, base + d, base + c], [base + a, base + e, base + d]]
+    bone = canonical_bone_mesh(np.array(verts), np.array(tris))
     skull = tmp_path / 'bone.obj'
     export_obj(str(skull), bone.vertices, bone.triangles)
     return model, state, bone, skull

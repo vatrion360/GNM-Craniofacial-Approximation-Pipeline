@@ -62,13 +62,13 @@ Without the flag, nothing changes.
 | Markers: consistent / beyond depth / outside skin / no muscle | 27 / 0 / 3 / 29 | 27 / 1 / 2 / 29 |
 | Flagged markers | Dacryon L/R, Eurion_R outside the skin | Dacryon_L beyond its depth; Eurion L/R outside the skin |
 | Temporalis outside the skin | right 9.5 % (max 4.5 mm), left 14.1 % (max 4.3 mm) | right 7.9 %, left 16.4 % (max 21.4 mm) |
-| Left buccinator outside the skin | 0 % | 8.5 %, max 25.0 mm: the fold skin follows skull leaves near Ectomolare_Left |
+| Left buccinator outside the skin | 0 % | 0 % (8.5 %, max 25.0 mm, before the depth-mismatch rule: the fold near Ectomolare_Left) |
 | Largest share inside the bone | 3.8 % (left depressor anguli oris) | same |
 | Run time (CLI) | 30 s, about 25 s of it the check | 39 s |
 
 What the case shows:
 - **Hollow temples.** The muscles confirm that the face is too hollow at the temples: the temporalis pokes through the skin with either fit.
-- **The Ectomolare fold.** The muscles flag the fold that skin follows skull leaves near Ectomolare_Left.
+- **The Ectomolare fold.** The muscles flagged the fold that skin follows skull left near Ectomolare_Left. Leaving depth-mismatched markers out of the field and the correction removed it.
 - **The rule works.** The first-continuous-layer rule removes the FrontomalareOrbitale false alarms of the earlier cylinder method.
 
 ## Limits

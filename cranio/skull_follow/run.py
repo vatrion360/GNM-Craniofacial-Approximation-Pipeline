@@ -10,7 +10,8 @@ import numpy as np
 
 from ..solver import Z_LIMIT, _marker_rows, validate_observations
 from .correction import step2_correction
-from .depth_field import DepthField, check_radius, face_zones, field_markers, zone_neighbours
+from .depth_field import (DEPTH_MISMATCH_SIGMAS, DepthField, check_radius, depth_mismatches, face_zones,
+                          field_markers, zone_neighbours)
 from .eligible import FIELD_SAMPLE, LIVE_FIELD_SAMPLE, SKIN_GROUP
 from .nearest import ClosestPointIndex
 from .observations import CORRESPONDENCE_PASSES, fit_step1
@@ -115,7 +116,12 @@ def skull_follow_fit(model, marker_observations, chords, prior, bone, records, b
     clock['bone_index_s'] = time.perf_counter() - t0
     marker_observations = list(marker_observations)
     zones, neighbours = _zones_for(model)
-    markers = field_markers(marker_observations, records, bone_positions)
+    candidates = field_markers(marker_observations, records, bone_positions)
+    # A depth that does not describe the skin over the nearest bone feeds neither the field nor the
+    # correction; the marker stays in the fit and is reported.
+    mismatch = depth_mismatches(candidates, {o.label: o.target for o in marker_observations}, index)
+    dropped = {row['label'] for row in mismatch}
+    markers = [m for m in candidates if m.label not in dropped]
     field = DepthField(markers, zones, neighbours, settings.radius_mm)
 
     t0 = time.perf_counter()
@@ -130,6 +136,8 @@ def skull_follow_fit(model, marker_observations, chords, prior, bone, records, b
         'live': settings.live,
         'field_marker_count': len(field.markers),
         'field_markers': [m.label for m in field.markers],
+        'depth_mismatch': mismatch,
+        'depth_mismatch_sigmas': DEPTH_MISMATCH_SIGMAS,
         'eligible_count': int(len(step1.eligible.vertex_ids)),
         'field_sample': settings.field_sample,
         'field_rows': {'normal': sum(o.constraint == 'NORMAL' for o in step1.field_observations),
@@ -153,7 +161,8 @@ def skull_follow_fit(model, marker_observations, chords, prior, bone, records, b
                     np.array([o.target for o in normal_rows], dtype=np.float64).reshape(-1, 3),
                     np.array([o.normal for o in normal_rows], dtype=np.float64).reshape(-1, 3),
                     np.array([o.sigma_n for o in normal_rows], dtype=np.float64))
-    step2 = step2_correction(model, x1, field_points, marker_observations, step1.eligible.vertex_ids)
+    step2 = step2_correction(model, x1, field_points, [o for o in marker_observations if o.label not in dropped],
+                             step1.eligible.vertex_ids)
     clock['step2_s'] = time.perf_counter() - t0
 
     t0 = time.perf_counter()

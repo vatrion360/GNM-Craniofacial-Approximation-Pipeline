@@ -236,6 +236,10 @@ def _skull_follow_lines(r):
              f"  out-of-model displacement: max {oom['max_mm']:.2f} mm, mean {oom['mean_mm']:.2f} mm over moved "
              f"skin; {oom['percent_skin_moved']:.1f}% of skin moved; {oom['percent_vertices_over_sigma']:.1f}% of "
              "eligible vertices moved more than their field sigma"]
+    for row in r.get('depth_mismatch') or []:
+        closest = 'no bone near' if row['closest_mm'] is None else f"{row['closest_mm']:.2f} mm to the nearest bone"
+        lines.append(f"  depth mismatch: {row['label']} entered {row['depth_mm']:.2f} mm, target {closest} "
+                     f"(> {r.get('depth_mismatch_sigmas', 2):g} sigma): not in the field or the correction")
     for c in step3['conflicts']:
         lines.append(f"  conflict: marker {c['label'] or c['vertex']} at {c['signed_mm']:.2f} mm, clearance "
                      f"{c['delta_min_mm']:.2f} mm (markers never move)")

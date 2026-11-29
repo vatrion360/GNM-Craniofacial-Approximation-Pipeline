@@ -102,6 +102,30 @@ def field_markers(observations, records, bone_positions) -> list:
     return out
 
 
+DEPTH_MISMATCH_SIGMAS = 2.0    # in units of the marker's own entered sigma_n
+
+
+def depth_mismatches(markers, targets, index):
+    """Field markers whose entered depth disagrees with the distance from their skin target to the
+    nearest bone by more than DEPTH_MISMATCH_SIGMAS x sigma_n.
+
+    The field puts skin at d(s) above the nearest bone point s; a depth measured along a direction
+    far from that (an intraoral point such as Ectomolare, whose skin lies over the mandible) does
+    not describe it, and as correction data it pulls the skin into a fold. ``targets`` maps a label
+    to the skin target. Returns [{'label', 'vertex', 'depth_mm', 'closest_mm', 'sigma_n_mm'}].
+    """
+    rows = [m for m in markers if m.label in targets]
+    if not rows:
+        return []
+    near = index.query(np.array([targets[m.label] for m in rows], dtype=np.float64))
+    out = []
+    for m, found, signed in zip(rows, near.found, near.signed_mm):
+        if not found or abs(m.depth_mm - signed) > DEPTH_MISMATCH_SIGMAS * m.sigma_n_mm:
+            out.append({'label': m.label, 'vertex': m.vertex, 'depth_mm': m.depth_mm,
+                        'closest_mm': float(signed) if found else None, 'sigma_n_mm': m.sigma_n_mm})
+    return out
+
+
 def check_radius(radius_mm) -> float:
     """R is entered by the user; there is no default."""
     if not _finite(radius_mm) or radius_mm <= 0:

@@ -15,6 +15,7 @@ The feature runs three steps after the usual marker fit.
 - **Inputs.** It comes only from this case's markers that are in the fit, `FULL` or `NORMAL`, with an entered depth and σ, and an observed bone point (`bone_status = observed`). `MINIMUM` markers only bound depth from below, so they stay out of the mean.
 - **Weights.** A marker feeds a bone point s within the radius **R** with weight (1 − (r/R)²)², where r is the distance from s to the marker's bone point. R is the only scale and has no default.
 - **Zones.** Only markers on the skin vertex's GNM face zone (`*_region`), or on a neighbouring zone, count. A marker on unzoned skin (Eurion, Opisthion) does not feed the field.
+- **Depth mismatch.** A marker whose entered depth differs from the distance of its skin target to the nearest bone by more than 2 × its own σₙ feeds neither the field nor the correction of step 2. It stays in the fit, and the report and warnings name it (`depth_mismatch`). The field assumes skin at d(s) above the nearest bone; a depth measured along another direction would pull the skin into a fold. Intraoral points such as Ectomolare, whose skin lies over the mandible, are the usual case.
 - **Value.** d(s) is the weighted mean of the marker depths. σ(s)² is the weighted mean of the marker σ² plus the weighted spread of their depths. With no marker in range there is no value and nothing is applied.
 - **Eligible vertices.** `skin_exterior` vertices on a face zone receive the field, except:
   - vertices in `upper_lip`, `lower_lip`, `eye_sockets`, `ears` or `mouth_sock`;
@@ -67,10 +68,10 @@ From `tools/skull_follow_manual_check.py` on the medieval skull, replaying the r
 | | Off | On |
 |---|---|---|
 | C2 (of 8825 skin vertices within 30 mm) | 161 (> 1 mm: 69, > 2 mm: 17, > 5 mm: 0) | 1, the fixed Eurion_Left marker (0.97 mm inside; reported) |
-| Field | — | 42 markers, 3589 eligible vertices, 2000 `NORMAL` + 1589 `MINIMUM` rows |
+| Field | — | 39 markers (Ectomolare L/R and Infradentale left out as depth mismatches), 2000 `NORMAL` rows plus `MINIMUM` rows on the other eligible vertices |
 | Correction | — | applied, GCV scale 0.032, RMS z 2.87 |
-| Out-of-model displacement | — | max 25.3 mm, mean 2.75 mm over moved skin, 42.8 % of skin moved |
-| Conflicts | — | Ectomolare L/R, SubM2_L (depth entered from the alveolar point, skin closer to the mandible), Eurion_L |
+| Out-of-model displacement | — | max 22.4 mm (the Zygion_R vertex, moved sideways), mean 2.74 mm over moved skin, 42.5 % of skin moved; cheeks 10.3 / 15.0 mm |
+| Conflicts | — | Eurion_L only (it was Ectomolare L/R, SubM2_L and Eurion_L before the depth-mismatch rule) |
 
 - **The baseline.** The design quoted a baseline of 169. With the exact closest point and the pseudo-normal sign it is 161. A single face normal at edges gives 187, because it wrongly counts skin as inside at concave creases.
 - **Timings** (CLI environment, NumPy 2.3): 5.4 s for the whole fit (step 1: 2.3 s, step 2: 1.3 s, step 3: 1.8 s), plus about 1 s to index the 445k-triangle skull.
@@ -79,5 +80,6 @@ From `tools/skull_follow_manual_check.py` on the medieval skull, replaying the r
 ## Limits
 
 - **Holes and fragments.** On a skull with holes or fragments, a vertex whose closest bone point lies on an open boundary is neither given field rows nor projected, because its sign is unreliable. The report counts these vertices.
-- **Depth measured away from the normal.** The depth of a marker measured along a direction far from the bone normal does not match the closest-point distance. Intraoral points such as Ectomolare are an example: their depth then pulls the skin outward, and the marker is reported as a conflict.
+- **Depth measured away from the normal.** The depth of a marker measured along a direction far from the bone normal does not match the closest-point distance (for example, intraoral points such as Ectomolare). Such a marker is left out of the field and the correction, so it stays unmoved and usually flagged for C1, which blocks Finalize until it is reviewed. Before this rule, Ectomolare dragged the cheek into a fold of up to 25 mm, which the musculature check found through the buccinator.
+- **Tangential marker misfit.** A FULL marker enters the correction with its whole residual. Where the GNM cannot place its vertex on the target, the correction drags it sideways: on the manual case, up to 22.4 mm at Zygion_R.
 - **Shared code.** The core (`cranio/skull_follow/`) is NumPy only and shared by the CLI and Blender. Blender and the CLI give the same face bit for bit in one runtime, and within 0.001 mm across runtimes.

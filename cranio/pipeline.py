@@ -213,6 +213,13 @@ def _skull_follow_warnings(report):
     flagged = [row['label'] for row in report['c1_after'] if row['flagged']]
     if flagged:
         out.append('Skin follows skull: markers past their C1 limit on the final face: ' + ', '.join(flagged))
+    if report.get('depth_mismatch'):
+        out.append('Skin follows skull: markers whose entered depth differs from the distance of their target to '
+                   'the nearest bone by more than 2 sigma feed neither the depth field nor the correction (they '
+                   'stay in the fit): ' + ', '.join(
+                       f"{row['label']} ({row['depth_mm']:.1f} mm entered, "
+                       f"{'no bone near' if row['closest_mm'] is None else format(row['closest_mm'], '.1f') + ' mm to bone'})"
+                       for row in report['depth_mismatch']))
     if not report['field_marker_count']:
         out.append('Skin follows skull: no marker feeds the depth field (observed bone, entered depth, FULL or '
                    'NORMAL, on a face zone); only the no-skin-in-bone projection applied')
