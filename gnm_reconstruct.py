@@ -74,6 +74,9 @@ def parse_args(argv=None) -> PipelineConfig:
                         help='Skin follows skull: field observations from the case markers, a sigma-smoothed '
                              'out-of-model correction and a final no-skin-in-bone projection. Needs --skull, '
                              '--skull-normals-reviewed and --depth-radius-mm; the case document block wins')
+    parser.add_argument('--muscles', default=None,
+                        help='Case muscle set (muscle_set.json, a generic atlas transferred onto this skull): '
+                             'diagnostic zonal check of the final face; needs --skull. Never changes the face')
     parser.add_argument('--depth-radius-mm', type=float, default=None,
                         help='Radius R (mm) within which a marker feeds the tissue depth field; no default')
     parser.add_argument('--skull-flip-normals', action="store_true")
@@ -107,6 +110,7 @@ def parse_args(argv=None) -> PipelineConfig:
         skull_flip_normals=args.skull_flip_normals,
         skull_follow=args.skull_follow,
         depth_radius_mm=args.depth_radius_mm,
+        muscles=args.muscles,
         geometry_qc=args.geometry_qc,
         require_qc=args.require_qc,
 

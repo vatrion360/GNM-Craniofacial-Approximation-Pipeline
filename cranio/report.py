@@ -87,7 +87,8 @@ def _feature_lines(feature_report):
 
 def write_stats(path, cfg, targets, skipped, observations, solution, coefficients, acceptance, res_final,
                 warnings_list, extra, *, active_count, consistency=None, excluded=None, feature_report=None,
-                craniometry_report=None, profile_report=None, sigma_provenance=None, skull_follow_report=None):
+                craniometry_report=None, profile_report=None, sigma_provenance=None, skull_follow_report=None,
+                musculature_report=None):
     """Raport complet de reconstructie (reproductibilitate / publicatie).
 
     ``cfg`` este un PipelineConfig; ``solution`` este rezultatul lui cranio.solver.solve.
@@ -163,6 +164,8 @@ def write_stats(path, cfg, targets, skipped, observations, solution, coefficient
         lines.append(craniometry_report['interpretation'])
     if skull_follow_report is not None:
         lines.extend(_skull_follow_lines(skull_follow_report))
+    if musculature_report is not None:
+        lines.extend(_musculature_lines(musculature_report))
     lines.append("")
     lines.append(f"{'Landmark':22s} {'Vertex':>7s} {'Type':>8s} {'sigma_n':>8s} {'z':>7s} "
                  f"{'Limit':>6s} {'Fit':>9s} {'Final':>9s}")
@@ -187,6 +190,33 @@ def write_stats(path, cfg, targets, skipped, observations, solution, coefficient
     from .export import atomic_text
     with atomic_text(path) as f:
         f.write("\n".join(lines))
+
+
+def _musculature_lines(r):
+    """Text section of the musculature check (diagnostic; spec 5.3)."""
+    s = r['set']
+    lines = ['', f"Musculature: {r['label']} (diagnostic, never changes the face):",
+             f"  set {s['manifest_sha256'][:12]}: {s['muscle_count']} muscles, {s['reviewed']} reviewed; atlas "
+             f"{s['atlas']['name']} {s['atlas']['version']} ({s['atlas']['license']}); contact corrected "
+             f"{s['transfer'].get('contact_corrected')}; state {r['status']['state']}"]
+    for reason in r['status']['reasons']:
+        lines.append(f'  not measured: {reason}')
+    if r['markers']:
+        c = r['marker_counts']
+        lines.append(f"  markers: {c['consistent']} consistent, {c['muscle_exceeds_depth']} muscle beyond the entered "
+                     f"depth, {c['muscle_outside_skin']} muscle outside the skin, {c['no_muscle']} without muscle "
+                     f"(first continuous layer, G = {r['constants']['G_mm']:g} mm)")
+        for row in r['markers']:
+            if row['status'] in ('muscle_exceeds_depth', 'muscle_outside_skin'):
+                skin = 'n/a' if row['skin_mm'] is None else f"{row['skin_mm']:.1f}"
+                lines.append(f"    {row['label']:26s} muscle {row['muscle_mm']:5.1f} mm, depth {row['depth_mm']:5.1f} mm, "
+                             f"skin {skin} mm: {row['status'].replace('_', ' ')} ({', '.join(row['muscles'])})")
+        worst = sorted(r['muscles'], key=lambda m: -m['outside_fraction'])[:8]
+        lines.append('  muscles outside the skin (largest share first):')
+        for m in worst:
+            lines.append(f"    {m['name']:44s} {100 * m['outside_fraction']:5.1f}% (max {m['outside_max_mm']:.1f} mm); "
+                         f"inside bone {100 * m['in_bone_fraction']:.1f}%")
+    return lines
 
 
 def _skull_follow_lines(r):
@@ -220,7 +250,7 @@ def _skull_follow_lines(r):
 
 def write_run_json(cfg, metadata, model_hash, targets, skipped, excluded, observations, solution, coefficients,
                    acceptance, final, displacement, warnings_list, sigma_provenance, chords_skipped, *,
-                   feature_constructions=None, skull_follow=None):
+                   feature_constructions=None, skull_follow=None, musculature=None):
     """Machine-readable audit trail. Written last; its presence marks completion."""
     import json
     import platform
@@ -247,7 +277,7 @@ def write_run_json(cfg, metadata, model_hash, targets, skipped, excluded, observ
               "model": {"path": os.path.abspath(cfg.npz), "sha256": model_hash}}
     if cfg.skull:
         inputs["skull"] = {"path": os.path.abspath(cfg.skull), "sha256": sha256_file(cfg.skull)}
-    for name in ('prior', 'landmark_map', 'protocol', 'case_metadata', 'craniometry', 'tissue_directions', 'profile_constraint', 'anomaly_policy'):
+    for name in ('prior', 'landmark_map', 'protocol', 'case_metadata', 'craniometry', 'tissue_directions', 'profile_constraint', 'anomaly_policy', 'muscles'):
         if getattr(cfg, name):
             inputs[name] = dict(path=os.path.abspath(getattr(cfg, name)), sha256=sha256_file(getattr(cfg, name)))
     if cfg.tissue_table:
@@ -307,6 +337,11 @@ def write_run_json(cfg, metadata, model_hash, targets, skipped, excluded, observ
     if skull_follow is not None:
         from .skull_follow.run import json_safe
         report['skull_follow'] = json_safe(skull_follow)
+    if not cfg.muscles:
+        report['config'].pop('muscles')
+    if musculature is not None:
+        from .skull_follow.run import json_safe
+        report['musculature'] = json_safe(musculature)
     with atomic_text(cfg.output_json) as stream:
         json.dump(report, stream, indent=2, ensure_ascii=False, allow_nan=False)
         stream.write("\n")
