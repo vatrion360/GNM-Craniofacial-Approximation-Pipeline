@@ -112,9 +112,15 @@ def pick_ray(context, origin, direction, expected):
     if (session['id'],label) != expected:
         raise ValueError('Session or label changed since starting this pick')
     dag = context.evaluated_depsgraph_get()
-    hit, point, _, _, obj, _ = scene.ray_cast(dag,origin,direction)
-    obj = getattr(obj,'original',obj)
-    row = next((r for r in sources if r.source_object == obj),None)
+    row, start = None, origin
+    for _ in range(32):         # marker spheres, pegs and ghosts are passed through; any other object occludes
+        hit, point, _, _, obj, _ = scene.ray_cast(dag,start,direction)
+        obj = getattr(obj,'original',obj)
+        if not hit or not blender_sources.generated_surface(obj) or obj.get('gnm_region_patch'):
+            break
+        start = point + direction*.05
+    if hit:
+        row = next((r for r in sources if r.source_object == obj),None)
     if not hit or row is None:
         raise ValueError('Click visible registered preserved bone; inferred and occluding objects are excluded')
     digest = blender_sources.source_geometry(obj,dag,row.flip_normals)[2]

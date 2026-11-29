@@ -772,11 +772,9 @@ def _place_marker_at(context, item, location, hit_object, face_index=None):
     for obj in (item.bone_empty, item.target_empty, item.peg_object):
         if obj:
             bpy.data.objects.remove(obj, do_unlink=True)
+    display = _core_module('blender_marker_display')
     for attr, prefix in (('bone_empty', 'GNM_OS_'), ('target_empty', 'GNM_PIELE_')):
-        obj = bpy.data.objects.new(prefix+item.label, None)
-        obj.empty_display_type, obj.empty_display_size = 'SPHERE', scene.gnm_settings.marker_size_mm
-        obj.location = location
-        scene.collection.objects.link(obj)
+        obj = display.new_point(scene, prefix+item.label, location, scene.gnm_settings.marker_size_mm)
         setattr(item, attr, obj)
     _record_marker_surface(item, hit_object, geometry_digest=record['source_geometry_sha256'])
     if 'face_origin' in record:
@@ -1884,11 +1882,12 @@ def _refresh_marker_objects(scene):
 def _refresh_ghosts(scene, *, colours_synced=False):
     """Sincronizeaza culorile/vizibilitatea ghost-urilor cu starea curenta.
 
-    Nota: empty-urile folosesc obj.color (vizibil in Solid cu Color=Object,
-    setat de operatorul de setup); alpha-ul e informativ in acest mod.
+    Ghost-urile sunt sfere mesh cu material de status (blender_marker_display):
+    un Empty nu arata obj.color in viewport.
     """
     show = scene.gnm_live.show_ghosts
     size = scene.gnm_settings.marker_size_mm * 1.3
+    display = _core_module('blender_marker_display')
     for lbl in _MARKER_DATA.LANDMARK_ORDER:
         obj = scene.objects.get(_case_name(GNM_GHOST_PREFIX + lbl, scene))
         if obj is None:
@@ -1896,7 +1895,7 @@ def _refresh_ghosts(scene, *, colours_synced=False):
         item = _marker_item(scene, lbl)
         unmapped = (item is None or _resolve_vertex(item) is None)
         obj.hide_set((not show) or unmapped)
-        obj.empty_display_size = size
+        display.resize(obj, size)
     # Betele/empties-urile markerilor (viewport-ul stang) urmeaza aceeasi
     # schema de culori.
     if not colours_synced:
@@ -1917,9 +1916,8 @@ def _ensure_ghosts(context):
         name = _case_name(GNM_GHOST_PREFIX + lbl, scene)
         obj = bpy.data.objects.get(name)
         if obj is None:
-            obj = bpy.data.objects.new(name, None)
-            obj.empty_display_type = 'SPHERE'
-            coll.objects.link(obj)
+            obj = _core_module('blender_marker_display').new_point(
+                scene, name, (0., 0., 0.), scene.gnm_settings.marker_size_mm * 1.3, coll)
         obj.show_in_front = True
         obj.hide_render = True
         item = _marker_item(scene, lbl)

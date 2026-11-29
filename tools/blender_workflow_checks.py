@@ -154,6 +154,12 @@ def check_viewport_status(scene):
         assert labels[-1] == status, labels[-1]
         for obj in objects:
             np.testing.assert_allclose(obj.color[:3], colour, atol=1e-6, rtol=0, err_msg=obj.name)
+            # What the viewport draws: an Empty ignores obj.color, so every marker object is a mesh whose
+            # status material shows in the default Solid/Material mode as well as in Object colour mode.
+            assert obj.type == 'MESH', (obj.name, obj.type)
+            material = obj.data.materials[0]
+            np.testing.assert_allclose(material.diffuse_color[:3], colour, atol=1e-6, rtol=0, err_msg=obj.name)
+            assert addon._core_module('blender_sources').generated_surface(obj), obj.name
 
     w = scene.workflow
     previous = w.step, w.preview

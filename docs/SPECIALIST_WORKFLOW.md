@@ -25,8 +25,9 @@ The interface follows Blender’s language preference, including Romanian.
 4. **Markers** places each included marker. Select its landmark type and
    constraint, inspect the estimated normal and record the review. Replacing a
    placement or changing its recorded normal requires another review.
-   In solid Object Color mode, the bone point, target, peg and donor ghost
-   share a status colour. Grey means unplaced, blue means excluded, and amber
+   The bone point, target, peg and donor ghost are small meshes that share a
+   status colour, shown through a status material in the default Solid view
+   (and through the object colour in Object Color mode). Grey means unplaced, blue means excluded, and amber
    indicates pending source verification or missing values. Red calls for
    review of placement, correspondence, landmark type, normal or target.
    Green means that the individual marker is ready. The list names the issue.

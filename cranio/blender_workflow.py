@@ -15,7 +15,8 @@ from bpy.types import Operator, PropertyGroup
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-from . import blender_mapping, blender_marker_normals, blender_placement, blender_postfit, blender_sources, guided_solver, workflow
+from . import (blender_mapping, blender_marker_display, blender_marker_normals, blender_placement, blender_postfit,
+               blender_sources, guided_solver, workflow)
 from .backend.gnm_backend import OFFICIAL_V3_SHA256
 from .catalog import LEGACY_AUTO_DEPTH_SOURCES
 from . import blender_export_paths
@@ -183,8 +184,7 @@ def paint_marker(item, row):
     ghost = (scene.objects.get(addon._case_name(addon.GNM_GHOST_PREFIX + item.label, scene))
              if scene.gnm_settings.case_id else None)
     for obj in (item.bone_empty, item.target_empty, item.peg_object, ghost):
-        if obj and any(abs(a-b) > 1e-6 for a, b in zip(obj.color, colour)):
-            obj.color = colour
+        blender_marker_display.paint(obj, colour)
 
 
 def update_colour(item, context):
@@ -557,10 +557,8 @@ def import_bone_points(context, path):
     for label, (bone, record, legacy) in points.items():
         item = items[label]
         for attr, prefix in (('bone_empty', 'GNM_OS_'), ('target_empty', 'GNM_PIELE_')):
-            obj = bpy.data.objects.new(prefix + item.label, None)
-            obj.empty_display_type, obj.empty_display_size = 'SPHERE', scene.gnm_settings.marker_size_mm
-            obj.location = bone.tolist()
-            scene.collection.objects.link(obj)
+            obj = blender_marker_display.new_point(scene, prefix + item.label, bone.tolist(),
+                                                   scene.gnm_settings.marker_size_mm)
             setattr(item, attr, obj)
         axis, depth, source = None, None, ''
         if record is not None:

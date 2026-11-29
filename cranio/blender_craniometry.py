@@ -448,13 +448,11 @@ def place_point(context, point, location, source_object):
             context.evaluated_depsgraph_get(), source.flip_normals)
         status, source_id = 'observed', source.uid
     _detach(point)
-    obj = bpy.data.objects.new('GNM_CRANIAL_'+point.code, None)
+    obj = _api._core_module('blender_marker_display').new_point(
+        scene, 'GNM_CRANIAL_'+point.code, location, scene.gnm_settings.marker_size_mm)
     obj['gnm_craniometry_point'] = True
     obj['gnm_generated'] = True
-    obj.empty_display_type, obj.empty_display_size = 'SPHERE', scene.gnm_settings.marker_size_mm
-    obj.location = location
     obj.show_name = True
-    scene.collection.objects.link(obj)
     point.bone_empty = obj
     point.source_id, point.source_sha256, point.bone_status = source_id, digest, status
     context.view_layer.update()
@@ -668,10 +666,9 @@ def create_skin_control(context, point):
     item.bone_status, item.bone_empty = 'observed', point.bone_empty
     item.bone_empty['gnm_bone_source_id'] = point.source_id
     item.bone_empty['gnm_source_sha256_at_placement'] = point.source_sha256
-    target = bpy.data.objects.new('GNM_PIELE_'+label, None)
-    target.empty_display_type, target.empty_display_size = 'SPHERE', scene.gnm_settings.marker_size_mm
-    scene.collection.objects.link(target)
-    target.location = np.asarray(_xyz(scene, point))+point.skin_depth_mm*np.asarray(normal['normal'])
+    target = _api._core_module('blender_marker_display').new_point(
+        scene, 'GNM_PIELE_'+label, np.asarray(_xyz(scene, point))+point.skin_depth_mm*np.asarray(normal['normal']),
+        scene.gnm_settings.marker_size_mm)
     item.target_empty = target
     point.linked_marker = label
     scene.gnm_marker_active_index = len(scene.gnm_markers)-1
