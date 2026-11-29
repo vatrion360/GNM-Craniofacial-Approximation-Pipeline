@@ -140,7 +140,7 @@ class Step2Result:
 def _marker_residuals(vertices, marker_observations):
     """Residual vector (target - x), its sigma and its degrees of freedom, per marker row."""
     ids, res, sig, dof = [], [], [], []
-    for o in marker_observations:
+    for o in sorted(marker_observations, key=lambda o: (int(o.vertex), o.label)):
         e = np.asarray(o.target, float) - vertices[o.vertex]
         if o.constraint == 'FULL':
             s = o.sigma_n if o.sigma_t is None else np.sqrt((o.sigma_n ** 2 + 2 * o.sigma_t ** 2) / 3)
