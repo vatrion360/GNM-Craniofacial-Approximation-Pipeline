@@ -121,3 +121,53 @@ def test_sign_is_correct_at_a_sharp_crease():
     assert r.signed_mm[0] == pytest.approx(-np.hypot(0.29, 0.02), abs=1e-12)
     assert r.signed_mm[2] > 0                                 # outside, above the cap edge
     assert r.signed_mm[3] > 0                                 # inside the notch = outside
+
+
+def _icosphere(radius, subdivisions):
+    t = (1 + 5 ** .5) / 2
+    v = [(-1, t, 0), (1, t, 0), (-1, -t, 0), (1, -t, 0), (0, -1, t), (0, 1, t),
+         (0, -1, -t), (0, 1, -t), (t, 0, -1), (t, 0, 1), (-t, 0, -1), (-t, 0, 1)]
+    f = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4),
+         (11, 10, 2), (10, 7, 6), (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8),
+         (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10), (8, 6, 7), (9, 8, 1)]
+    v = [np.array(p, float) / np.linalg.norm(p) for p in v]
+    for _ in range(subdivisions):
+        cache, nf = {}, []
+        def mid(a, b):
+            key = (min(a, b), max(a, b))
+            if key not in cache:
+                m = v[a] + v[b]
+                v.append(m / np.linalg.norm(m))
+                cache[key] = len(v) - 1
+            return cache[key]
+        for a, b, c in f:
+            ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+            nf += [(a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca)]
+        f = nf
+    return BoneMesh(np.array(v) * radius, np.array(f))
+
+
+def test_pruned_search_matches_brute_force_at_skin_distances():
+    rng = np.random.default_rng(11)
+    mesh = _icosphere(40.0, 3)
+    jitter = rng.normal(0, 1.5, mesh.vertices.shape)
+    mesh = BoneMesh(mesh.vertices + jitter, mesh.triangles)       # bumpy, closed
+    d = rng.normal(size=(300, 3))
+    d /= np.linalg.norm(d, axis=1, keepdims=True)
+    pts = d * rng.uniform(5, 80, (300, 1))                        # inside and outside, 0-40 mm off
+    got = ClosestPointIndex(mesh).query(pts)
+    assert got.found.all()
+    assert got.closest == pytest.approx(_brute(mesh, pts), abs=1e-12)
+
+
+def test_max_distance_marks_far_points_not_found():
+    idx = ClosestPointIndex(_icosphere(40.0, 2))
+    pts = np.array([[0, 0, 55.0], [0, 0, 75.0], [0, 0, 39.0]])
+    r = idx.query(pts, max_distance_mm=30.0)
+    assert r.found.tolist() == [True, False, True]
+    assert np.isnan(r.closest[1]).all() and np.isnan(r.signed_mm[1]) and not r.on_open_boundary[1]
+    full = idx.query(pts)
+    assert np.array_equal(r.closest[[0, 2]], full.closest[[0, 2]])
+    assert full.found.all()
+    with pytest.raises(ValueError):
+        idx.query(pts, max_distance_mm=0.0)

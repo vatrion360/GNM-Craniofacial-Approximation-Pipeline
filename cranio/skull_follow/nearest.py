@@ -9,14 +9,17 @@ _REL_TIE = 1e-12   # squared-distance ties: relative ...
 _ABS_TIE = 1e-24   # ... plus absolute tolerance
 _MAX_CELLS = 20_000_000
 _PAIR_BUDGET = 2_000_000
+_CELL_FACTOR = 4.0      # grid cell = factor x mean edge (fastest on the 445k-triangle test skull)
+_SKIP_LIMIT_MM = 60.0   # empty-cell skipping is computed this far from the bone
 
 
 @dataclass(frozen=True, eq=False)
 class NearestResult:
     closest: np.ndarray           # (Q,3)
     signed_mm: np.ndarray         # (Q,)
-    normal: np.ndarray            # (Q,3) unit normal of the owning triangle
+    normal: np.ndarray            # (Q,3) unit face or pseudo-normal at the closest point
     on_open_boundary: np.ndarray  # (Q,) bool
+    found: np.ndarray             # (Q,) bool; False only beyond max_distance_mm (rows are NaN)
 
 
 def closest_point_on_triangles(p, a, b, c):
@@ -71,7 +74,7 @@ def _unit(x):
 class ClosestPointIndex:
     """Exact closest-point queries on a :class:`BoneMesh`.
 
-    A uniform grid (cell = 2 x mean edge length) only accelerates the search:
+    A uniform grid (cell = 4 x mean edge length) only accelerates the search:
     the shell of cells is widened until the best distance found is provably
     smaller than the distance to any unvisited cell, so results are exact.
 
@@ -141,7 +144,7 @@ class ClosestPointIndex:
         mean_edge = np.mean(np.concatenate([
             np.linalg.norm(tb - ta, axis=1), np.linalg.norm(tc - tb, axis=1),
             np.linalg.norm(ta - tc, axis=1)]))
-        cell = max(2.0 * mean_edge, 1e-9)
+        cell = max(_CELL_FACTOR * mean_edge, 1e-9)
         lo = np.minimum(np.minimum(ta, tb), tc)
         hi = np.maximum(np.maximum(ta, tb), tc)
         origin = lo.min(axis=0)
@@ -169,6 +172,37 @@ class ClosestPointIndex:
         self._cell_start = np.cumsum(counts) - counts
         self._ring_cache = {}
 
+        # bounding sphere of each triangle (centroid, farthest vertex): cheap pair pruning
+        cen = (a + b + c) / 3.0
+        self._centroid = cen
+        self._radius = np.sqrt(np.max(np.stack([
+            np.einsum("ij,ij->i", a - cen, a - cen), np.einsum("ij,ij->i", b - cen, b - cen),
+            np.einsum("ij,ij->i", c - cen, c - cen)]), axis=0))
+
+        # Chebyshev distance (in cells) to the nearest non-empty cell, capped: the rings
+        # inside it are empty, so a query may start there and stay exact.
+        occ = (counts > 0).reshape(tuple(dims))
+        limit = int(np.ceil(_SKIP_LIMIT_MM / cell)) + 1
+        skip = np.full(occ.shape, limit, dtype=np.int64)
+        skip[occ] = 0
+        cur = occ.copy()
+        for k in range(1, limit):
+            nxt = cur
+            for ax in range(3):
+                grown = nxt.copy()
+                fwd = [slice(None)] * 3
+                back = [slice(None)] * 3
+                fwd[ax] = slice(1, None)
+                back[ax] = slice(None, -1)
+                grown[tuple(fwd)] |= nxt[tuple(back)]
+                grown[tuple(back)] |= nxt[tuple(fwd)]
+                nxt = grown
+            skip[nxt & ~cur] = k
+            cur = nxt
+            if cur.all():
+                break
+        self._skip = skip.reshape(-1)
+
     def _cell_of(self, pts):
         idx = np.floor((pts - self._origin) / self._cell).astype(np.int64)
         return np.clip(idx, 0, self._dims - 1)
@@ -182,24 +216,34 @@ class ClosestPointIndex:
             self._ring_cache[r] = offs
         return offs
 
-    def query(self, points) -> NearestResult:
+    def query(self, points, max_distance_mm=None) -> NearestResult:
+        """Exact closest points. With ``max_distance_mm``, a point with no bone within that
+        distance gets ``found=False`` and NaN rows instead of a search across empty space."""
         pts = np.asarray(points, dtype=np.float64).reshape(-1, 3)
         if not np.all(np.isfinite(pts)):
             raise ValueError("query points must be finite")
+        if max_distance_mm is not None and not (max_distance_mm > 0):
+            raise ValueError("max_distance_mm must be positive")
+        cap = np.inf if max_distance_mm is None else float(max_distance_mm)
         Q = len(pts)
         best_d2 = np.full(Q, np.inf)
         best_tri = np.full(Q, -1, np.int64)
         best_pt = np.zeros((Q, 3))
         best_reg = np.zeros(Q, np.int8)
         cidx = self._cell_of(pts)
-        active = np.arange(Q)
-        r = 0
+        flat = (cidx[:, 0] * self._dims[1] + cidx[:, 1]) * self._dims[2] + cidx[:, 2]
+        start = self._skip[flat]
+        # A non-empty cell k rings away is at least (k - 1) cells from the point.
+        lost = (start - 1) * self._cell > cap
+        active = np.flatnonzero(~lost)
+        r = int(start[active].min()) if len(active) else 0
         max_r = int(self._dims.max())
         while len(active) and r <= max_r:
             offs = self._ring(r)
+            go = active[start[active] <= r]
             step = max(1, _PAIR_BUDGET // len(offs))
-            for s in range(0, len(active), step):
-                self._ring_batch(pts, cidx, active[s:s + step], offs,
+            for s in range(0, len(go), step):
+                self._ring_batch(pts, cidx, go[s:s + step], offs,
                                  best_d2, best_tri, best_pt, best_reg)
             # distance to the nearest face of the visited block (inf at grid edges)
             c = cidx[active]
@@ -212,12 +256,13 @@ class ClosestPointIndex:
             bound = np.minimum(dlo, dhi).min(axis=1)
             finite = np.isfinite(bound)
             safe = np.maximum(bound - 1e-9 * self._cell, 0.0)
-            done = ~finite | (best_d2[active] < np.where(finite, safe, 0.0) ** 2)
+            done = ~finite | (best_d2[active] < np.where(finite, safe, 0.0) ** 2) | (safe > cap)
             active = active[~done]
             r += 1
 
-        tri = best_tri
-        reg = best_reg
+        found = (best_tri >= 0) & (best_d2 <= cap * cap)
+        tri = np.where(found, best_tri, 0)
+        reg = np.where(found, best_reg, 0)
         n = self._normals[tri].copy()
         tv = self._t[tri]
         for code, k in ((1, 0), (2, 1), (3, 2)):
@@ -232,10 +277,15 @@ class ClosestPointIndex:
         dist = np.sqrt(np.einsum("ij,ij->i", diff[off], diff[off]))
         signed[off] = np.where(signed[off] < 0, -dist, dist)
         eo = self._edge_open[tri]
-        vo = self._vertex_open[self._t[tri]]
+        vo = self._vertex_open[tv]
         flag = ((reg == 1) & vo[:, 0]) | ((reg == 2) & vo[:, 1]) | ((reg == 3) & vo[:, 2])
         flag |= ((reg == 4) & eo[:, 0]) | ((reg == 6) & eo[:, 1]) | ((reg == 5) & eo[:, 2])
-        return NearestResult(best_pt, signed, n, flag)
+        closest = best_pt.copy()
+        closest[~found] = np.nan
+        n[~found] = np.nan
+        signed[~found] = np.nan
+        flag &= found
+        return NearestResult(closest, signed, n, flag, found)
 
     def _ring_batch(self, pts, cidx, qs, offs, best_d2, best_tri, best_pt, best_reg):
         cells = cidx[qs][:, None, :] + offs[None, :, :]
@@ -246,6 +296,15 @@ class ClosestPointIndex:
         qloc, oloc = np.nonzero(cnt)                     # query-major order
         if len(qloc) == 0:
             return
+        # prune cells that cannot hold anything closer than the best so far
+        P = pts[qs[qloc]]
+        lo = self._origin + cells[qloc, oloc] * self._cell
+        gap = np.maximum(np.maximum(lo - P, P - (lo + self._cell)), 0.0)
+        lb_cell = np.einsum("ij,ij->i", gap, gap)
+        keep = lb_cell <= best_d2[qs[qloc]] * (1 + _REL_TIE) + _ABS_TIE
+        qloc, oloc = qloc[keep], oloc[keep]
+        if len(qloc) == 0:
+            return
         ccnt = cnt[qloc, oloc]
         cst = self._cell_start[cid[qloc, oloc]]
         total = int(ccnt.sum())
@@ -254,6 +313,22 @@ class ClosestPointIndex:
         tri = self._cell_tris[cst[pair_cell] + within]
         pq = qloc[pair_cell]                             # local query per pair (sorted)
         P = pts[qs[pq]]
+
+        # Bounding-sphere bounds: a triangle whose lower bound exceeds the smallest upper
+        # bound of its query (this ring, or the best of earlier rings) cannot win, nor tie.
+        rel = P - self._centroid[tri]
+        dc = np.sqrt(np.einsum("ij,ij->i", rel, rel))
+        rad = self._radius[tri]
+        lb = np.maximum(dc - rad, 0.0)
+        starts = np.flatnonzero(np.r_[True, pq[1:] != pq[:-1]])
+        seg = np.repeat(np.arange(len(starts)), np.diff(np.r_[starts, len(pq)]))
+        limit = np.minimum(np.minimum.reduceat(dc + rad, starts),
+                           np.sqrt(best_d2[qs[pq[starts]]]))
+        keep = lb <= limit[seg] * (1 + 1e-9) + 1e-9
+        tri, pq, P = tri[keep], pq[keep], P[keep]
+        if len(tri) == 0:          # every pair is beyond the best of earlier rings
+            return
+
         t = self._t[tri]
         q, reg = closest_point_on_triangles(P, self._v[t[:, 0]], self._v[t[:, 1]], self._v[t[:, 2]])
         d = P - q
