@@ -2,7 +2,7 @@
 
 Usage:
     python tools/skull_follow_manual_check.py <run-folder> <gnm_head.npz> --radius-mm R --output-dir DIR
-        [--skull skull.ply]
+        [--skull skull.ply] [--table tissue_table.csv]
 
 The run folder is one the add-on wrote (markers.csv, run.log, optional selected_prior.npz and the
 skull). The prior settings of run.log are replayed. Outputs go to --output-dir only; the run folder
@@ -67,6 +67,7 @@ def main(argv=None):
     parser.add_argument('--radius-mm', type=float, required=True)
     parser.add_argument('--output-dir', required=True)
     parser.add_argument('--skull', default=None, help='Skull mesh (default: skull.ply in the run folder)')
+    parser.add_argument('--table', default=None, help='Also run with this background tissue table (--skull-follow-table)')
     args = parser.parse_args(argv)
     folder, out = Path(args.folder), Path(args.output_dir)
     skull = Path(args.skull) if args.skull else folder / 'skull.ply'
@@ -74,6 +75,8 @@ def main(argv=None):
             '--npz', args.npz, '--skull', str(skull), '--skull-normals-reviewed', '--overwrite',
             *_replayed_arguments(folder)]
     runs = {'off': [], 'on': ['--skull-follow', '--depth-radius-mm', repr(args.radius_mm)]}
+    if args.table:
+        runs['table'] = runs['on'] + ['--skull-follow-table', str(Path(args.table).resolve())]
     for name, extra in runs.items():
         result = subprocess.run(base + ['--output', str(out / name / 'face.obj')] + extra,
                                 capture_output=True, text=True, encoding='utf-8', errors='replace')
@@ -93,6 +96,13 @@ def main(argv=None):
                    conflicts=report['step3']['conflicts'], timings_s=report['timings_s'],
                    c1_flagged_on=[row['label'] for row in report['c1_after'] if row['flagged']],
                    field_markers=report['field_marker_count'], eligible=report['eligible_count'])
+    if args.table:
+        table = json.loads((out / 'table' / 'face_report.json').read_text(encoding='utf-8'))['skull_follow']
+        summary['table'] = dict(c2=_c2(index, skin, _vertices(out / 'table' / 'face.obj')),
+                                eligible=table['eligible_count'], background=table['background'],
+                                out_of_model=table['out_of_model'], step2=table['step2'],
+                                conflicts=table['step3']['conflicts'],
+                                c1_flagged=[row['label'] for row in table['c1_after'] if row['flagged']])
     (out / 'skull_follow_manual_check.json').write_text(json.dumps(summary, indent=1), encoding='utf-8')
     print(f"C2 off: {summary['c2_off']['inside']} of {summary['c2_off']['set_size']} skin vertices within "
           f"{C2_SET_DISTANCE_MM:g} mm are more than {C2_TOLERANCE_MM} mm inside the bone "
@@ -103,6 +113,12 @@ def main(argv=None):
     print(f"Out-of-model displacement: max {oom['max_mm']:.2f} mm, mean {oom['mean_mm']:.2f} mm, "
           f"{oom['percent_skin_moved']:.1f}% of skin moved; correction {summary['step2']['reason']}")
     print('C1 flagged on the final face: ' + (', '.join(summary['c1_flagged_on']) or 'none'))
+    if args.table:
+        t = summary['table']
+        print(f"With the table: {len(t['background']['markers'])} population depths, eligible {t['eligible']} "
+              f"(case only: {summary['eligible']}); C2 {t['c2']['inside']}; out-of-model max "
+              f"{t['out_of_model']['max_mm']:.2f} mm, mean {t['out_of_model']['mean_mm']:.2f} mm, "
+              f"{t['out_of_model']['percent_skin_moved']:.1f}% of skin moved; C1 flagged {len(t['c1_flagged'])}")
     print('Report: ' + str(out / 'skull_follow_manual_check.json'))
 
 

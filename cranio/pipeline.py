@@ -330,7 +330,15 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
         _csv_meta['craniometry'] = document
     # Skin follows skull (spec 5.1): the case document block is authoritative, the flags apply without one.
     from .skull_follow import settings as skull_follow_settings
-    skull_follow = skull_follow_settings.resolve(document, cfg.skull_follow, cfg.depth_radius_mm)
+    background = None
+    if cfg.skull_follow_table:
+        from . import tissue
+        from .skull_follow.background import background_block
+        raw = Path(cfg.skull_follow_table).read_bytes()
+        table = (tissue.import_csv(cfg.skull_follow_table) if cfg.skull_follow_table.lower().endswith('.csv')
+                 else tissue.parse_table(raw).document)
+        background = background_block(table, raw)
+    skull_follow = skull_follow_settings.resolve(document, cfg.skull_follow, cfg.depth_radius_mm, background)
     if skull_follow is not None and not cfg.skull:
         raise ValueError('Skin follows skull is enabled for this case: supply --skull with reviewed normals '
                          '(--skull-normals-reviewed)')
@@ -574,7 +582,7 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
         logger.info(f"[1] Skin follows skull: R = {skull_follow['radius_mm']:g} mm")
         skull_follow_result = skull_follow_fit(
             model, observations, chords, prior, _skull_follow_bone(cfg), records,
-            _csv_meta.get('bone_positions_mm', {}), SkullFollowSettings(skull_follow['radius_mm']))
+            _csv_meta.get('bone_positions_mm', {}), SkullFollowSettings.from_block(skull_follow))
         solution = skull_follow_result.statistical
         warnings_list.extend(_skull_follow_warnings(skull_follow_result.report))
         logger.info(_skull_follow_summary(skull_follow_result.report))

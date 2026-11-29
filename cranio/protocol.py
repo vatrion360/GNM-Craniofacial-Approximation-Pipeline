@@ -20,6 +20,8 @@ def scientific_settings(config):
     if not settings.get('skull_follow', False):
         settings.pop('skull_follow', None)          # absent when off, as in run reports
         settings.pop('depth_radius_mm', None)
+    if not settings.get('skull_follow_table'):
+        settings.pop('skull_follow_table', None)
     return settings
 
 

@@ -16,7 +16,12 @@ The feature runs three steps after the usual marker fit.
 - **Weights.** A marker feeds a bone point s within the radius **R** with weight (1 − (r/R)²)², where r is the distance from s to the marker's bone point. R is the only scale and has no default.
 - **Zones.** Only markers on the skin vertex's GNM face zone (`*_region`), or on a neighbouring zone, count. A marker on unzoned skin (Eurion, Opisthion) does not feed the field.
 - **Depth mismatch.** A marker whose entered depth differs from the distance of its skin target to the nearest bone by more than 2 × its own σₙ feeds neither the field nor the correction of step 2. It stays in the fit, and the report and warnings name it (`depth_mismatch`). The field assumes skin at d(s) above the nearest bone; a depth measured along another direction would pull the skin into a fold. Intraoral points such as Ectomolare, whose skin lies over the mandible, are the usual case.
-- **Value.** d(s) is the weighted mean of the marker depths. σ(s)² is the weighted mean of the marker σ² plus the weighted spread of their depths. With no marker in range there is no value and nothing is applied.
+- **Value.** d(s) is the weighted mean of the marker depths. σ(s)² is the weighted mean of the marker σ² plus the weighted spread of their depths. With no marker in range there is no value and nothing is applied, unless a background table is set.
+- **Background table (opt-in).** A tissue table chosen for the case (sex and BMI class, for example the De Greef 2006 tables) continues the field where the case has no marker, so the skin follows the skull at a population distance instead of only staying out of the bone.
+  - **Where the table depths sit.** Each table row sits at the bone point nearest to its catalog marker's GNM vertex on the markers-only fit. Each reaches 2 R, against R for a case marker.
+  - **How the two fields blend.** The case field d_c and the table field d_t blend by the case's own kernel weight W_c: α = min(1, W_c / 0.5), d = α·d_c + (1 − α)·d_t. The variance is that of the mixture: α·σ_c² + (1 − α)·σ_t² + α(1 − α)(d_c − d_t)².
+  - **Near a case marker, the case alone.** Within about 0.54 R of a case marker (W_c ≥ 0.5) the depth is the case's alone, so an entered depth is never mixed with the table. Between and beyond the case markers the value passes smoothly to the table, and the edge at R disappears.
+  - **What travels with the case.** The rows travel in the document (`skull_follow.background`: table id, SHA-256, rows), so the CLI and Blender build the same field.
 - **Eligible vertices.** `skin_exterior` vertices on a face zone receive the field, except:
   - vertices in `upper_lip`, `lower_lip`, `eye_sockets`, `ears` or `mouth_sock`;
   - marker and eye vertices;
@@ -25,7 +30,8 @@ The feature runs three steps after the usual marker fit.
 
 ## What it does not do
 
-- **Unzoned skin** (vault, temporal fossa, nape, neck) gets no field: it is only kept out of the bone. Tissue there, such as the temporalis, is not modelled.
+- **Unzoned skin** (vault, nape, neck) gets no field, with or without a table: it is only kept out of the bone. Tissue there, such as the temporalis, is not modelled.
+- **Approximate table points.** Skin-defined points of a table (lips, chin, cheek) map only approximately to bony catalog markers. De Greef's cheek point "Supra M2" (about 25 mm), mapped to Ectomolare, thickens the cheeks.
 - **Soft parts** that do not follow the bone are not shaped, apart from the no-skin-in-bone rule: the nose tip, the vermilion, the eyelids and the ears.
 - **Validation.** It is not validated on CT pairs, and the C2/C3 thresholds are not calibrated on real faces.
 
@@ -33,9 +39,9 @@ The feature runs three steps after the usual marker fit.
 
 | Where | How |
 |---|---|
-| Case document (authoritative) | `skull_follow = {"enabled": true, "radius_mm": R}` in the craniometry document. It is written only while the feature is on, so an older document keeps its SHA-256. |
-| CLI | `--skull-follow --depth-radius-mm R`, with `--skull` and `--skull-normals-reviewed`. The flags apply only to a document without the block; flags that disagree with the block are an error. |
-| Blender | **Skin follows skull** panel in step 6, GNM head and fit: the switch and **Field radius R (mm)** (0 = not entered). |
+| Case document (authoritative) | `skull_follow = {"enabled": true, "radius_mm": R}` in the craniometry document, plus `"background": {...}` when a table is set. It is written only while the feature is on, so an older document keeps its SHA-256. |
+| CLI | `--skull-follow --depth-radius-mm R [--skull-follow-table table.csv]`, with `--skull` and `--skull-normals-reviewed`. The flags apply only to a document without the block; flags that disagree with the block are an error. |
+| Blender | **Skin follows skull** panel in step 6, GNM head and fit: the switch, **Field radius R (mm)** (0 = not entered) and **Background tissue table** (empty = case markers only). |
 
 **In Blender:**
 - **The bone** is every enabled registered bone source at the current manifest. Every one needs reviewed normals.
@@ -60,6 +66,20 @@ With the feature off, the face, document hashes, CSVs and report `config` are un
 - **The text report** has a matching section. The warnings name conflicts, markers flagged after the correction, open boundaries and skin left inside the bone.
 
 **C2** counts the `skin_exterior` vertices within 30 mm of the bone that are more than 0.05 mm inside it. The closest point is exact on the bone triangles. The inside/outside sign uses the face normal inside a triangle, and the angle-weighted pseudo-normal on an edge or vertex, so it is correct at sharp creases.
+
+## The author's manual case with the background table (29.11.2026, R = 20 mm)
+
+With the De Greef 2006 male normal-BMI table, 36 table depths join the 39 case field markers:
+
+| | Case markers only | With the table |
+|---|---|---|
+| Eligible skin vertices (with a depth value) | 3555 | 4120 (+16 %) |
+| C2 | 1 | 1 |
+| Out-of-model displacement | max 15.0 mm, mean 2.66 mm, 42.5 % of skin | max 16.6 mm, mean 2.88 mm, 44.3 % of skin |
+| Largest changes (mean, mm) | cheeks 3.2 / 4.1, chin 3.4, parotid 1.9 / 2.4 | cheeks 6.3 / 6.0, chin 4.7, parotid 2.3 / 2.9 |
+| C1 flagged on the final face | 41 | 41 |
+
+The gain is in the gaps: parotid, cheek and chin skin, which no case marker reached within R, now follows the bone at the population depth. The cheeks thicken most, partly from the approximate Supra M2 → Ectomolare mapping above.
 
 ## The author's manual case (29.11.2026, R = 20 mm)
 

@@ -8,9 +8,10 @@ import time
 
 import numpy as np
 
-from ..solver import Z_LIMIT, _marker_rows, validate_observations
+from ..solver import Z_LIMIT, _marker_rows, solve, validate_observations
+from .background import BACKGROUND_RADIUS_FACTOR, LABEL_PREFIX as TABLE_PREFIX, background_markers
 from .correction import step2_correction
-from .depth_field import (DEPTH_MISMATCH_SIGMAS, DepthField, check_radius, depth_mismatches, face_zones,
+from .depth_field import (CASE_BLEND_WEIGHT, DEPTH_MISMATCH_SIGMAS, DepthField, check_radius, depth_mismatches, face_zones,
                           field_markers, zone_neighbours)
 from .eligible import FIELD_SAMPLE, LIVE_FIELD_SAMPLE, SKIN_GROUP
 from .nearest import ClosestPointIndex
@@ -51,6 +52,7 @@ class SkullFollowSettings:
     radius_mm: float
     field_sample: int = FIELD_SAMPLE
     live: bool = False
+    background: dict | None = None     # skull_follow.background of the case document (a tissue table)
 
     def __post_init__(self):
         check_radius(self.radius_mm)
@@ -59,8 +61,16 @@ class SkullFollowSettings:
             raise ValueError('The field sample size must be a positive integer')
 
     @classmethod
-    def for_preview(cls, radius_mm):
-        return cls(radius_mm=radius_mm, field_sample=LIVE_FIELD_SAMPLE, live=True)
+    def for_preview(cls, radius_mm, background=None):
+        return cls(radius_mm=radius_mm, field_sample=LIVE_FIELD_SAMPLE, live=True, background=background)
+
+    @classmethod
+    def from_block(cls, block, live=False):
+        """Settings from the resolved document block {'radius_mm'[, 'background']}."""
+        background = block.get('background')
+        if live:
+            return cls.for_preview(block['radius_mm'], background)
+        return cls(radius_mm=block['radius_mm'], background=background)
 
 
 @dataclass(frozen=True, eq=False)
@@ -122,20 +132,32 @@ def skull_follow_fit(model, marker_observations, chords, prior, bone, records, b
     mismatch = depth_mismatches(candidates, {o.label: o.target for o in marker_observations}, index)
     dropped = {row['label'] for row in mismatch}
     markers = [m for m in candidates if m.label not in dropped]
-    field = DepthField(markers, zones, neighbours, settings.radius_mm)
-
     t0 = time.perf_counter()
+    first = solve(model, marker_observations, chords, prior)
+    table_markers, table_skipped = [], []
+    if settings.background is not None:
+        # The table continues the field where the case has no marker: each table row sits at the
+        # bone nearest to its catalog GNM vertex on the markers-only fit.
+        table_markers, table_skipped = background_markers(
+            first.vertices, index, settings.background['rows'], settings.radius_mm)
+    field = DepthField(markers + table_markers, zones, neighbours, settings.radius_mm)
+
     passes = LIVE_PASSES if settings.live else CORRESPONDENCE_PASSES
     step1 = fit_step1(model, marker_observations, chords, prior, index, field, taken_vertices,
-                      settings.field_sample, passes=passes, live=settings.live)
+                      settings.field_sample, passes=passes, live=settings.live, first=first)
     clock['step1_s'] = time.perf_counter() - t0
     x1 = step1.solution.vertices
     field_flagged = [m.label for m in step1.field_results if m.flagged]
     report = {
         'radius_mm': settings.radius_mm,
         'live': settings.live,
-        'field_marker_count': len(field.markers),
-        'field_markers': [m.label for m in field.markers],
+        'field_marker_count': len(field.case_markers),
+        'field_markers': [m.label for m in field.case_markers],
+        'background': None if settings.background is None else {
+            'table_id': settings.background['table_id'], 'table_sha256': settings.background['table_sha256'],
+            'case_blend_weight': CASE_BLEND_WEIGHT, 'radius_mm': BACKGROUND_RADIUS_FACTOR * settings.radius_mm,
+            'markers': [m.label[len(TABLE_PREFIX):] for m in field.table_markers],
+            'skipped': table_skipped},
         'depth_mismatch': mismatch,
         'depth_mismatch_sigmas': DEPTH_MISMATCH_SIGMAS,
         'eligible_count': int(len(step1.eligible.vertex_ids)),

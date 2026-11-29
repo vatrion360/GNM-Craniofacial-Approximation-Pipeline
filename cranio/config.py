@@ -62,6 +62,8 @@ class PipelineConfig:
     # Skin follows skull (opt-in): the case document block wins; these apply without one.
     skull_follow: bool = False
     depth_radius_mm: Optional[float] = None
+    # Optional tissue table whose depths continue the field where the case has no marker.
+    skull_follow_table: Optional[str] = None
     # Opt-in review aid: why each flagged marker misfits, with a reviewable vertex proposal.
     marker_diagnosis: bool = False
     geometry_qc: str = 'basic'
@@ -115,7 +117,7 @@ class PipelineConfig:
             raise ValueError(f"Model not found: {self.npz}; see docs/INSTALL.md")
         if self.skull and not os.path.isfile(self.skull):
             raise ValueError(f"Skull not found: {self.skull}")
-        for name in ('prior', 'landmark_map', 'protocol', 'case_metadata', 'craniometry', 'tissue_directions', 'profile_constraint', 'anomaly_policy'):
+        for name in ('prior', 'landmark_map', 'protocol', 'case_metadata', 'craniometry', 'tissue_directions', 'profile_constraint', 'anomaly_policy', 'skull_follow_table'):
             if getattr(self, name) and not os.path.isfile(getattr(self, name)):
                 raise ValueError(f'{name} not found: {getattr(self, name)}')
         if self.skull and not self.skull_normals_reviewed:
@@ -124,6 +126,8 @@ class PipelineConfig:
             raise ValueError('marker_diagnosis must be boolean')
         from .skull_follow.settings import check_flags
         check_flags(self.skull_follow, self.depth_radius_mm)
+        if self.skull_follow_table and not self.skull_follow:
+            raise ValueError('--skull-follow-table needs --skull-follow')
         if self.skull_follow and not self.skull:
             raise ValueError('--skull-follow requires --skull with reviewed normals (--skull-normals-reviewed)')
         if self.skull_flip_normals and not self.skull:
@@ -140,14 +144,14 @@ class PipelineConfig:
         if not isinstance(self.seed, int) or self.seed < 0:
             raise ValueError("seed must be a nonnegative integer")
         from .validation import validate_outputs
-        validate_outputs([self.input, self.npz, self.skull, self.prior, self.landmark_map, self.protocol, self.case_metadata, self.craniometry, self.tissue_directions, self.profile_constraint, self.anomaly_policy, *tissue_inputs],
+        validate_outputs([self.input, self.npz, self.skull, self.prior, self.landmark_map, self.protocol, self.case_metadata, self.craniometry, self.tissue_directions, self.profile_constraint, self.anomaly_policy, self.skull_follow_table, *tissue_inputs],
                          [self.output, self.output_error_mesh, self.output_stats,
                           self.output_json, self.output_statistical], self.overwrite)
 
     def fill_default_outputs(self):
         """Completeaza caile de iesire implicite din numele intrarii."""
         for name in ("input", "npz", "skull", "output", "output_stats", "output_error_mesh",
-                     "output_json", "output_statistical", "prior", "landmark_map", "protocol", "case_metadata", "craniometry", "tissue_table", "tissue_directions", "profile_constraint", "anomaly_policy"):
+                     "output_json", "output_statistical", "prior", "landmark_map", "protocol", "case_metadata", "craniometry", "tissue_table", "tissue_directions", "profile_constraint", "anomaly_policy", "skull_follow_table"):
             value = getattr(self, name)
             if value is not None:
                 setattr(self, name, os.fspath(value))

@@ -222,6 +222,60 @@ def check_c6_skull_follow(addon, scene, directory, path, face):
           f'in Blender\'s runtime; {runtimes}')
 
 
+def check_background_table(addon, scene, directory, path):
+    """A background tissue table travels in the case document; the face Finalize would store equals the
+    CLI's on the exported package (C6), and the report names the table depths."""
+    tissue = addon._core_module('tissue')
+
+    def row(central, sd):
+        return dict(central_mm=central, estimator='mean', sd_mm=sd, p10_mm=None, p90_mm=None, n=20,
+                    measurement_direction='bone_normal', direction_notes=None, notes='Synthetic software test',
+                    provenance='user_supplied')
+
+    document = tissue.empty_table('blender_background_check')
+    document['landmarks'] = {'Nasion': row(6., 1.), 'Glabella': row(5.5, 1.), 'Pogonion': row(11., 1.5),
+                             'Zygion_Left': row(7., 2.), 'Zygion_Right': row(7., 2.)}
+    table = Path(directory) / 'background_table.json'
+    table.write_text(json.dumps(tissue.validate_table(document)[0], indent=2) + chr(10), encoding='utf-8')
+    scene.gnm_skull_follow.background_path = str(table)
+    try:
+        snap = addon._build_snapshot(scene)
+        background = snap['skull_follow']['background']
+        assert sorted(background['rows']) == sorted(document['landmarks']), background
+        _, follow, _ = addon._core_module('preview').fit_snapshot(
+            addon._LIVE.model, snap, addon._fit_settings(scene.gnm_live), None, live=False)
+        assert sorted(follow.report['background']['markers']) == sorted(document['landmarks'])
+        face = follow.final_vertices
+        package = Path(directory) / 'skull-follow-background'
+        package.mkdir()
+        csv, bones = package / 'markers.csv', package / 'observed_bones.obj'
+        addon._export_markers(scene, str(csv))
+        addon._core_module('blender_skull_follow').export_bones(scene, str(bones), bpy.context.evaluated_depsgraph_get())
+        meta = addon._core_module('io_csv').read_marker_csv(csv, {}, {})[2]
+        assert meta['craniometry']['skull_follow']['background'] == background
+        runtimes = 'external CLI NOT TESTED: set GNM_EXTERNAL_PYTHON'
+        python = os.environ.get('GNM_EXTERNAL_PYTHON')
+        if python:
+            out = package / 'cli'
+            process = subprocess.run(
+                [python, str(Path(addon.__file__).with_name('gnm_reconstruct.py')), '--input', str(csv), '--npz',
+                 path, '--output', str(out / 'face.obj'), '--skull', str(bones), '--skull-normals-reviewed'],
+                capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=600,
+                **addon._core_module('external_python').process_options())
+            assert process.returncode == 0, process.stdout + process.stderr
+            report = json.loads((out / 'face_report.json').read_text(encoding='utf-8'))
+            assert report['skull_follow']['background']['markers'] == follow.report['background']['markers']
+            vertices = np.array([line.split()[1:] for line in (out / 'face.obj').read_text().splitlines()
+                                 if line.startswith('v ')], dtype=float)
+            gap = float(np.linalg.norm(vertices - face, axis=1).max())
+            assert gap <= RUNTIME_TOLERANCE_MM, gap
+            runtimes = f'external CLI: max vertex {gap:.3g} mm <= {RUNTIME_TOLERANCE_MM} mm'
+    finally:
+        scene.gnm_skull_follow.background_path = ''
+    print(f"BLENDER_SKULL_FOLLOW_BACKGROUND_PASS: {len(follow.report['background']['markers'])} table depths in the "
+          f"document and the field; {runtimes}")
+
+
 def run_skull_follow_checks(addon, directory):
     check_default_document_unchanged(addon)
     path = os.environ.get('GNM_MODEL_PATH')
@@ -237,6 +291,7 @@ def run_skull_follow_checks(addon, directory):
         finalized, face = check_finalize_removes_skin_in_bone(addon, scene, model)
         meshes.append(finalized.data)
         check_c6_skull_follow(addon, scene, directory, path, face)
+        check_background_table(addon, scene, directory, path)
         check_live_step1_budget(addon, scene)
     finally:
         bpy.context.window.scene = previous

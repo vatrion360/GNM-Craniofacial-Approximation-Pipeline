@@ -209,6 +209,12 @@ def _skull_follow_lines(r):
              f"  out-of-model displacement: max {oom['max_mm']:.2f} mm, mean {oom['mean_mm']:.2f} mm over moved "
              f"skin; {oom['percent_skin_moved']:.1f}% of skin moved; {oom['percent_vertices_over_sigma']:.1f}% of "
              "eligible vertices moved more than their field sigma"]
+    bg = r.get('background')
+    if bg:
+        lines.append(f"  background table {bg['table_id']} ({bg['table_sha256'][:12]}): {len(bg['markers'])} population "
+                     f"depths, radius {bg['radius_mm']:g} mm; the case alone where its kernel weight >= "
+                     f"{bg['case_blend_weight']:g}, the table between and beyond the case markers"
+                     + (f"; skipped {len(bg['skipped'])}" if bg['skipped'] else ''))
     for row in r.get('depth_mismatch') or []:
         closest = 'no bone near' if row['closest_mm'] is None else f"{row['closest_mm']:.2f} mm to the nearest bone"
         lines.append(f"  depth mismatch: {row['label']} entered {row['depth_mm']:.2f} mm, target {closest} "
@@ -220,8 +226,8 @@ def _skull_follow_lines(r):
     lines.append('  C1 on the final face: ' + (', '.join(flagged) + ' past the limit' if flagged else 'no marker flagged'))
     for zone, row in oom['per_zone'].items():
         lines.append(f"    {zone:26s} max {row['max_mm']:6.2f} mm, mean {row['mean_mm']:5.2f} mm")
-    lines.append('  The field comes from this case\'s markers only; unzoned skin (vault, temporal fossa, nape, '
-                 'neck) only keeps out of the bone. Not validated on CT pairs.')
+    lines.append("  The field comes from this case's markers" + (', continued by the population table' if bg else ' only')
+                 + '; unzoned skin (vault, nape, neck) only keeps out of the bone. Not validated on CT pairs.')
     return lines
 
 
@@ -254,7 +260,7 @@ def write_run_json(cfg, metadata, model_hash, targets, skipped, excluded, observ
               "model": {"path": os.path.abspath(cfg.npz), "sha256": model_hash}}
     if cfg.skull:
         inputs["skull"] = {"path": os.path.abspath(cfg.skull), "sha256": sha256_file(cfg.skull)}
-    for name in ('prior', 'landmark_map', 'protocol', 'case_metadata', 'craniometry', 'tissue_directions', 'profile_constraint', 'anomaly_policy'):
+    for name in ('prior', 'landmark_map', 'protocol', 'case_metadata', 'craniometry', 'tissue_directions', 'profile_constraint', 'anomaly_policy', 'skull_follow_table'):
         if getattr(cfg, name):
             inputs[name] = dict(path=os.path.abspath(getattr(cfg, name)), sha256=sha256_file(getattr(cfg, name)))
     if cfg.tissue_table:
@@ -311,6 +317,8 @@ def write_run_json(cfg, metadata, model_hash, targets, skipped, excluded, observ
     if not cfg.skull_follow:
         report['config'].pop('skull_follow')
         report['config'].pop('depth_radius_mm')
+    if not cfg.skull_follow_table:
+        report['config'].pop('skull_follow_table')
     if skull_follow is not None:
         from .skull_follow.run import json_safe
         report['skull_follow'] = json_safe(skull_follow)

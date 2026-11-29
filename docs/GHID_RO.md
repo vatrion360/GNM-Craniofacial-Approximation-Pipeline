@@ -53,7 +53,8 @@ Toate căile care transformă markerii într-o față (CLI-ul offline, previzual
   - pasul 2, în afara modelului: o corecție netezită cu σ, cu intensitatea aleasă prin GCV;
   - pasul 3: proiecția finală, după care nu mai rămâne piele în os.
 - **Câmpul de grosime** vine numai din markerii cazului: în fit, `FULL` sau `NORMAL`, cu adâncime și σ introduse, os observat, pe o zonă GNM a feței. Un marker contează în raza **R** pe care o introduci. R nu are valoare implicită.
-- **Pielea fără zonă** (calota, fosa temporală, ceafa, gâtul) primește doar interdicția de a intra în os.
+- **Tabelul de fond (opțional).** Un tabel de grosimi ales pentru caz (sex și clasă de IMC, de exemplu tabelele De Greef 2006 din `Manual-Test/tissue-tables/`) continuă câmpul acolo unde cazul nu are markeri. Fiecare rând stă pe osul de sub vârful GNM al markerului din catalog și ajunge până la 2 R. Lângă un marker al cazului (aproximativ 0,54 R) contează doar cazul; între markeri și dincolo de ei valoarea trece lin spre tabel, iar treapta de la marginea lui R dispare. În Blender: **Background tissue table** în același panou; în CLI: `--skull-follow-table tabel.csv`. Rândurile tabelului intră în documentul cazului, deci CLI-ul și Blender dau aceeași față.
+- **Pielea fără zonă** (calota, ceafa, gâtul) primește doar interdicția de a intra în os, cu sau fără tabel.
 - **Pornire.** În Blender: panoul **Skin follows skull** din pasul 6 (Cap GNM și fit), cu comutatorul și **Field radius R (mm)**. În CLI: `--skull-follow --depth-radius-mm R`, cu `--skull` și `--skull-normals-reviewed`. Blocul `skull_follow` din documentul cazului are prioritate. Cu funcția oprită, fața și hash-urile rămân identice.
 - **Ieșiri.**
   - `face_statistical.obj` e fața pasului 1, iar `face.obj` fața finală;

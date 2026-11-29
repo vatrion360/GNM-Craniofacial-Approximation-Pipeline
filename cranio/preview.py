@@ -72,8 +72,7 @@ def fit_snapshot(model, snapshot, settings, prior=None, *, live):
     if follow is None:
         return solve(model, observations, chords, prior_object), None, skipped
     from .skull_follow.run import SkullFollowSettings, skull_follow_fit
-    radius = follow['radius_mm']
-    settings_sf = SkullFollowSettings.for_preview(radius) if live else SkullFollowSettings(radius)
+    settings_sf = SkullFollowSettings.from_block(follow, live=live)
     result = skull_follow_fit(model, observations, chords, prior_object, follow['bone'], follow['records'],
                               follow.get('bone_positions', {}), settings_sf)
     return result.statistical, result, skipped

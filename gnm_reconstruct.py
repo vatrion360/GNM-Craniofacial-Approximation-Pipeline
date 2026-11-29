@@ -79,6 +79,10 @@ def parse_args(argv=None) -> PipelineConfig:
                              'skin vertex for a tangential one; a review aid, nothing is changed')
     parser.add_argument('--depth-radius-mm', type=float, default=None,
                         help='Radius R (mm) within which a marker feeds the tissue depth field; no default')
+    parser.add_argument('--skull-follow-table', default=None,
+                        help='Tissue table (CSV or JSON; sex and BMI class) whose depths form a population surface '
+                             '(radius 2 R) continuing the field between and beyond the case markers; near a case '
+                             'marker the case alone sets the depth; needs --skull-follow')
     parser.add_argument('--skull-flip-normals', action="store_true")
     parser.add_argument('--geometry-qc', default='basic')
     parser.add_argument('--require-qc', action="store_true")
@@ -110,6 +114,7 @@ def parse_args(argv=None) -> PipelineConfig:
         skull_flip_normals=args.skull_flip_normals,
         skull_follow=args.skull_follow,
         depth_radius_mm=args.depth_radius_mm,
+        skull_follow_table=args.skull_follow_table,
         marker_diagnosis=args.marker_diagnosis,
         geometry_qc=args.geometry_qc,
         require_qc=args.require_qc,

@@ -18,6 +18,7 @@ _api = None
 # The last canonical bone mesh, keyed by the manifest rows it was built from, so the live preview
 # reuses one BoneMesh object (and its cached closest-point index) while the bones do not change.
 _BONE_CACHE = {}
+_TABLE_CACHE = {}       # (path, size, mtime) -> background block; read once, never from a panel draw
 NEEDS_RADIUS = 'Enter the field radius R (mm), or turn Skin follows skull off'
 
 
@@ -32,6 +33,10 @@ class GNMSkullFollowSettings(PropertyGroup):
                     'final no-skin-in-bone projection (Finalize); the live preview runs the field step only')
     radius_mm: FloatProperty(name='Field radius R (mm)', default=0.0, min=0.0, update=_changed,
         description='A marker feeds the tissue depth field within R of its bone point; 0 = not entered, no default')
+    background_path: StringProperty(name='Background tissue table', subtype='FILE_PATH', update=_changed,
+        description='Optional tissue table (sex and BMI class) whose depths form a population surface (radius 2 R) '
+                    'that continues the field between and beyond the case markers; near a case marker the case '
+                    'alone sets the depth. Empty = case markers only')
     status: StringProperty(default='', options={'SKIP_SAVE'})
     report: StringProperty(default='', options={'SKIP_SAVE'})
 
@@ -47,7 +52,33 @@ def block(scene):
     if not enabled(scene) or scene.gnm_skull_follow.radius_mm <= 0:
         return None
     from .skull_follow.settings import validate_block
-    return validate_block({'enabled': True, 'radius_mm': float(scene.gnm_skull_follow.radius_mm)})
+    out = {'enabled': True, 'radius_mm': float(scene.gnm_skull_follow.radius_mm)}
+    background = background_block(scene)
+    if background is not None:
+        out['background'] = background
+    return validate_block(out)
+
+
+def background_block(scene):
+    """The skull_follow.background block of the chosen tissue table, or None when no table is set.
+    The table is read once per file version (path, size, modification time)."""
+    path = scene.gnm_skull_follow.background_path.strip()
+    if not path:
+        return None
+    from pathlib import Path
+    file = Path(bpy.path.abspath(path))
+    if not file.is_file():
+        raise ValueError(f'Background tissue table not found: {file}')
+    stat = file.stat()
+    key = (str(file), stat.st_size, stat.st_mtime_ns)
+    if key not in _TABLE_CACHE:
+        from .skull_follow.background import background_block as build
+        from . import tissue
+        raw = file.read_bytes()
+        document = tissue.import_csv(file) if file.suffix.lower() == '.csv' else tissue.parse_table(raw).document
+        _TABLE_CACHE.clear()
+        _TABLE_CACHE[key] = build(document, raw)
+    return _TABLE_CACHE[key]
 
 
 def require_ready(scene):
@@ -116,7 +147,8 @@ def snapshot_entry(scene, document):
         bones[item.label] = xyz
     depsgraph = bpy.context.evaluated_depsgraph_get()
     return dict(bone=bone_mesh(scene, depsgraph, document['bone_sources']),
-                radius_mm=float(document['skull_follow']['radius_mm']), records=records, bone_positions=bones)
+                radius_mm=float(document['skull_follow']['radius_mm']), records=records, bone_positions=bones,
+                background=document['skull_follow'].get('background'))
 
 
 def live_status(report):
@@ -153,10 +185,16 @@ class GNM_PT_skull_follow(Panel):
         row = layout.row()
         row.enabled = settings.enabled
         row.prop(settings, 'radius_mm')
+        row = layout.row()
+        row.enabled = settings.enabled
+        row.prop(settings, 'background_path')
+        cached = next(iter(_TABLE_CACHE.values()), None)
+        if settings.enabled and settings.background_path.strip() and cached is not None:
+            layout.label(text=f"Table {cached['table_id']}: {len(cached['rows'])} marker depths")
         if settings.enabled and settings.radius_mm <= 0:
             layout.label(text=NEEDS_RADIUS, icon='ERROR')
-        text = ('Depth field from this case\'s markers only (observed bone, entered depth, face zones). '
-                'Unzoned skin (vault, temporal fossa, nape) only keeps out of the bone.')
+        text = ('Depth field from this case\'s markers (observed bone, entered depth, face zones), continued by '
+                'the background table where set. Unzoned skin (vault, nape) only keeps out of the bone.')
         for part in textwrap.wrap(text, width=48):
             layout.label(text=part)
         for line in (settings.status.splitlines() + settings.report.splitlines()):
@@ -177,6 +215,7 @@ def register(addon):
 
 def unregister():
     _BONE_CACHE.clear()
+    _TABLE_CACHE.clear()
     if hasattr(bpy.types.Scene, 'gnm_skull_follow'):
         del bpy.types.Scene.gnm_skull_follow
     for cls in reversed(CLASSES):

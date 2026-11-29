@@ -8,6 +8,13 @@ the user's radius R of s. The weight of marker i is the Wendland-like kernel
 
 so R is the only scale. No marker in range means no field value: nothing is
 ever extrapolated, and no depth, sigma or radius is assumed.
+
+With a background table (opt-in, see background.py) the population depths form a second
+field, d_t(s), from table markers with their own radius. The two blend by the case's own kernel
+weight W_c(s): alpha = min(1, W_c / CASE_BLEND_WEIGHT), d = alpha d_c + (1 - alpha) d_t, and the
+variance is the mixture's, alpha s_c^2 + (1 - alpha) s_t^2 + alpha (1 - alpha) (d_c - d_t)^2. Near
+a case marker (W_c >= CASE_BLEND_WEIGHT) the value is the case's alone, so an entered depth is never
+mixed with the table; between and beyond the case markers it passes smoothly to the table.
 """
 from dataclasses import dataclass
 import math
@@ -17,6 +24,9 @@ import numpy as np
 REGION_SUFFIX = '_region'
 GROUP_THRESHOLD = 0.5
 FIELD_CONSTRAINTS = ('FULL', 'NORMAL')
+# The case alone sets the depth where its kernel weight reaches this (within about 0.54 R of one
+# marker); an engineering choice, reported with every run.
+CASE_BLEND_WEIGHT = 0.5
 
 
 @dataclass(frozen=True)
@@ -27,6 +37,8 @@ class FieldMarker:
     depth_mm: float
     sigma_n_mm: float
     constraint: str
+    radius_mm: float | None = None    # None: the field radius R
+    background: bool = False          # a population depth from the table, not a case marker
 
 
 @dataclass(frozen=True, eq=False)
@@ -161,10 +173,17 @@ class DepthField:
         self._bone = np.array([m.bone_xyz for m in kept], dtype=np.float64).reshape(k, 3)
         self._depth = np.array([m.depth_mm for m in kept], dtype=np.float64)
         self._var_n = np.array([m.sigma_n_mm for m in kept], dtype=np.float64) ** 2
+        self._background = np.array([m.background for m in kept], dtype=bool)
+        self._radius2 = np.array([(m.radius_mm or self.radius_mm) ** 2 for m in kept], dtype=np.float64)
         if k:
             self._marker_zones = self._member[[m.vertex for m in kept]].astype(np.int64)  # (K, Z)
         else:
             self._marker_zones = np.zeros((0, z), dtype=np.int64)
+
+    @property
+    def max_radius_mm(self) -> float:
+        """The largest marker radius (R, or a table depth's own radius)."""
+        return float(np.sqrt(self._radius2.max())) if len(self._radius2) else self.radius_mm
 
     @property
     def max_depth_mm(self) -> float:
@@ -187,25 +206,56 @@ class DepthField:
             raise ValueError('vertex_ids and bone_points must have the same length')
         diff = s[:, None, :] - self._bone[None, :, :]
         r2 = np.einsum('qkj,qkj->qk', diff, diff)
-        u = 1.0 - r2 / (self.radius_mm * self.radius_mm)
+        u = 1.0 - r2 / self._radius2[None, :]
         w = np.where((u > 0) & self.admissible(ids), u * u, 0.0)
         return w
+
+    def _mean(self, w):
+        """Weighted mean depth and variance (noise + spread) over the markers of ``w``; NaN where empty."""
+        total = w.sum(axis=1)
+        some = total > 0
+        d = np.full(len(w), np.nan)
+        var = np.full(len(w), np.nan)
+        if some.any():
+            ws, ts = w[some], total[some]
+            mean = (ws * self._depth[None, :]).sum(axis=1) / ts
+            spread = (ws * (self._depth[None, :] - mean[:, None]) ** 2).sum(axis=1) / ts
+            noise = (ws * self._var_n[None, :]).sum(axis=1) / ts
+            d[some], var[some] = mean, noise + spread
+        return d, var, total
 
     def evaluate(self, vertex_ids, bone_points) -> FieldValue:
         w = self.weights(vertex_ids, bone_points)
         q = len(w)
-        total = w.sum(axis=1)
-        valid = total > 0
+        case_w = np.where(self._background[None, :], 0.0, w)
+        table_w = np.where(self._background[None, :], w, 0.0)
+        dc, vc, wc = self._mean(case_w)
+        dt, vt, wt = self._mean(table_w)
+        valid = (wc > 0) | (wt > 0)
+        # alpha: the case's share; 1 without a table value, 0 without a case value.
+        alpha = np.where(wt > 0, np.clip(wc / CASE_BLEND_WEIGHT, 0.0, 1.0), 1.0)
+        alpha = np.where(wc > 0, alpha, 0.0)
         depth = np.full(q, np.nan)
         sigma = np.full(q, np.nan)
         dominant = np.full(q, -1, dtype=np.int64)
         if valid.any():
-            wv, tv = w[valid], total[valid]
-            d = (wv * self._depth[None, :]).sum(axis=1) / tv
-            spread = (wv * (self._depth[None, :] - d[:, None]) ** 2).sum(axis=1) / tv
-            noise = (wv * self._var_n[None, :]).sum(axis=1) / tv
-            depth[valid] = d
-            sigma[valid] = np.sqrt(noise + spread)
-            dominant[valid] = np.argmax(wv, axis=1)    # first maximum: lowest marker index
+            a = alpha[valid]
+            d_c, d_t = np.nan_to_num(dc[valid]), np.nan_to_num(dt[valid])
+            v_c, v_t = np.nan_to_num(vc[valid]), np.nan_to_num(vt[valid])
+            depth[valid] = a * d_c + (1 - a) * d_t
+            sigma[valid] = np.sqrt(a * v_c + (1 - a) * v_t + a * (1 - a) * (d_c - d_t) ** 2)
+            # The marker with the largest share of the blended value (first maximum).
+            with np.errstate(invalid='ignore', divide='ignore'):
+                share = (a[:, None] * np.nan_to_num(case_w[valid] / wc[valid, None])
+                         + (1 - a)[:, None] * np.nan_to_num(table_w[valid] / wt[valid, None]))
+            dominant[valid] = np.argmax(share, axis=1)
         return FieldValue(depth_mm=depth, sigma_mm=sigma, valid=valid,
                           contributors=(w > 0).sum(axis=1), dominant=dominant)
+
+    @property
+    def case_markers(self):
+        return tuple(m for m in self.markers if not m.background)
+
+    @property
+    def table_markers(self):
+        return tuple(m for m in self.markers if m.background)

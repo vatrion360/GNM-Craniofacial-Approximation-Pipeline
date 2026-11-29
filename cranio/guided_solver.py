@@ -150,7 +150,7 @@ def deform(model, state, *, diagnostic=False, bone=None):
                              'sources is needed')
         from .skull_follow.run import SkullFollowSettings, skull_follow_fit
         follow = skull_follow_fit(model, observations + eyes, chords, Prior(), bone, follow_records,
-                                  follow_bones, SkullFollowSettings(follow_settings['radius_mm']))
+                                  follow_bones, SkullFollowSettings.from_block(follow_settings))
         solution, vertices = follow.statistical, follow.final_vertices
     acceptance = evaluate(model, solution, observations + eyes)
     posed = posed_mean(model, solution)

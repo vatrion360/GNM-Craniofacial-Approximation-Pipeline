@@ -75,15 +75,16 @@ def _split(solution, field_labels):
 
 
 def fit_step1(model, marker_observations, chords, prior, index, field, taken_vertices,
-              sample_size, passes=CORRESPONDENCE_PASSES, live=False) -> Step1Result:
+              sample_size, passes=CORRESPONDENCE_PASSES, live=False, first=None) -> Step1Result:
     """Markers-only solve, then ``passes`` rounds of skin-bone correspondence and re-solve.
 
     Each pass recomputes the closest bone points on the current face. Live: only the sample
     of the candidate vertices is searched, and it gets NORMAL rows only (no MINIMUM rows).
+    ``first`` is the markers-only solve when the caller already has it.
     """
     marker_observations = list(marker_observations)
     taken = {int(o.vertex) for o in marker_observations} | {int(v) for v in taken_vertices}
-    first = solve(model, marker_observations, chords, prior)
+    first = first if first is not None else solve(model, marker_observations, chords, prior)
     solution = first
     rows, eligible, sample, done = [], None, np.zeros(0, np.int64), 0
     restrict = None
