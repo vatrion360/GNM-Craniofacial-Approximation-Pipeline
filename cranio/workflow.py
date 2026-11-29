@@ -17,7 +17,7 @@ EXACT_DONOR_REVISION = 4
 DONOR_REVISIONS = (1, DONOR_REVISION, DISTANCE_DONOR_REVISION, EXACT_DONOR_REVISION)
 DONOR_METHOD = 'manual_donor'
 SOLVER_METHOD = 'gnm_statistical'
-# The schema of a solver state in the nine-step workflow. A case recorded before it (schema 1, the
+# The schema of a solver state in the reordered workflow. A case recorded before it (schema 1, the
 # eight-step workflow) is refused, not migrated; a signed manual donor state keeps schema 1 (R13).
 SOLVER_STATE_SCHEMA = 2
 OLD_CASE = 'Case created with an earlier version of the add-on: start a new case'
@@ -332,7 +332,6 @@ def _none(state):
 STEPS = (Step('case', 'Case', case_checks), Step('skull', 'Skull', skull_checks),
          Step('craniometry', 'Craniometry', craniometry_checks), Step('markers', 'Markers', _markers_checks),
          Step('marker_checks', 'Marker checks', review_checks),
-         Step('musculature', 'Musculature', _none, optional=True),
          Step('gnm_fit', 'GNM head and fit', _gnm_checks),
          Step('anatomy', 'Anatomical information', _none, optional=True),
          Step('export', 'Export', _none))

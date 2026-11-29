@@ -13,7 +13,7 @@ Choose **Shared acquisition** for files exported in the same coordinate system. 
 
 - [Planul de rescriere și optimizare](docs/PLAN_RESCRIERE_V21.md) explică etapele, arhitectura, criteriile de acceptare și lucrul rămas.
 - [Istoricul implementării](docs/ISTORIC_IMPLEMENTARE_V21.md) urmărește fiecare versiune de la 21.0.0 la 21.1.0 și indică dovezile de testare.
-- [Ghidul celor nouă pași](docs/FLUX_V21_RO.md) descrie operarea add-onului, recuperarea markerilor într-un caz existent, folosirea distanțelor fără markeri și exportul.
+- [Ghidul celor opt pași](docs/FLUX_V21_RO.md) descrie operarea add-onului, recuperarea markerilor într-un caz existent, folosirea distanțelor fără markeri și exportul.
 
 ### Installation and specialist references
 
@@ -29,7 +29,6 @@ Choose **Shared acquisition** for files exported in the same coordinate system. 
 - [Perpendicular marker placement and local normals](docs/MARKER_NORMALS.md)
 - [Table 3 cranial measurements and reviewed skin-distance controls](docs/CRANIOMETRY.md)
 - [Skin follows skull: field observations, smoothed correction and no-skin-in-bone projection (opt-in)](docs/SKULL_FOLLOWING_SKIN.md)
-- [Musculature step: generic atlas layers, staged captures and the zonal muscle check (diagnostic, opt-in)](docs/MUSCULATURE.md)
 - [Marker diagnosis: why a flagged marker misfits, with reviewable vertex proposals](docs/MARKER_DIAGNOSIS.md)
 - [Optional extended bone references and definition review](docs/EXTENDED_BONE_REFERENCES.md)
 - [Opt-in anatomical reference frame and standardized views](docs/REFERENCE_FRAME.md)

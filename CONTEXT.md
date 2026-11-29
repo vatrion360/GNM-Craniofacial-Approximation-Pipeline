@@ -9,14 +9,14 @@ One skull under approximation with everything recorded about it: protocol data, 
 _Avoid_: project, session
 
 **Step** (RO: *pas*):
-One stage of the operator's workflow, identified by a stable name; its number is only its current position. The steps are Case, Skull, Craniometry, Markers, Marker checks, Musculature, GNM head and fit, Anatomical information, Export.
+One stage of the operator's workflow, identified by a stable name; its number is only its current position. The steps are Case, Skull, Craniometry, Markers, Marker checks, GNM head and fit, Anatomical information, Export.
 _Avoid_: tab, panel, phase
 
 **Optional step**:
-A step whose findings are warnings only and never block the next step or the export (Musculature, Anatomical information).
+A step whose findings are warnings only and never block the next step or the export (Anatomical information).
 
 **Old case**:
-A case recorded by an add-on before the nine-step workflow; it is refused, not migrated.
+A case recorded by an add-on before the reordered workflow; it is refused, not migrated.
 _Avoid_: legacy case, migrated case
 
 ## Markers
@@ -40,8 +40,3 @@ _Avoid_: mapping (in UI text), donor vertex
 A marker's declared uncertainty, in mm, perpendicular to the bone and along the bone surface.
 _Avoid_: omega, tolerance (that is the craniometric σ)
 
-## Musculature
-
-**Muscle set**:
-The muscle meshes of one case, bound to that case's skull. Generic in shape; placement belongs to the specific skull.
-_Avoid_: muscle catalog, muscle atlas (the atlas is the source, not the set)

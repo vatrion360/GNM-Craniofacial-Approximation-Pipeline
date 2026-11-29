@@ -17,8 +17,6 @@ def scientific_settings(config):
         settings.pop('accept_legacy_depths', None)  # absent when off, as in run reports
     if not settings.get('marker_diagnosis'):
         settings.pop('marker_diagnosis', None)      # absent when off, as in run reports
-    if not settings.get('muscles'):
-        settings.pop('muscles', None)               # absent when off, as in run reports
     if not settings.get('skull_follow', False):
         settings.pop('skull_follow', None)          # absent when off, as in run reports
         settings.pop('depth_radius_mm', None)

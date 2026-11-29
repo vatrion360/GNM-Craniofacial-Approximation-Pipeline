@@ -4,7 +4,7 @@ Addon-ul oferă **un singur set de 80 de markeri**, pipeline offline și verific
 
 Versiunea 18 adaugă separat **22 de repere osoase pentru cele 14 măsurători din Table 3**. Nu le adaugă automat ca ținte cutanate la markerii din catalog.
 
-## Pașii din Blender (fluxul cu 9 pași)
+## Pașii din Blender (fluxul cu 8 pași)
 
 Panoul **GNM Markers** urmează ordinea în care lucrezi pe un caz:
 
@@ -15,14 +15,13 @@ Panoul **GNM Markers** urmează ordinea în care lucrezi pe un caz:
 | **3. Craniometrie** | Măsurătorile din Table 3, trăsăturile craniene și ochii. O distanță are nevoie de σ-ul ei. |
 | **4. Markeri** | **Adaugă markerii lipsă** pune în caz markerii din catalog care lipsesc, neplasați (cei copiați din craniometrie rămân, fără dubluri). Plasezi markerii pe os și introduci valorile: adâncimea, direcția, σ, sursa și nota. Lângă câmpurile σ ai explicația de mai jos. |
 | **5. Verificări markeri** | Ținte, lățimi bilaterale, diferențe de adâncime, excluderi cu motiv, dentiția și geometria de poză. Doar verificări pe os. Un avertisment (nu un blocaj) arată doi markeri folosiți aproape suprapuși: puncte osoase la sub 4 mm sau aproape același vârf GNM (de exemplu Acanthion și Nasospinale, Orbitale și Zygoorbitale). Amândoi trag de aceeași zonă în fit. |
-| **6. Musculatură** (opțional) | Setul de mușchi al cazului, legat de craniu, și straturile lui. |
-| **7. Cap GNM și fit** | Modelul GNM, cardurile atlas și corespondențele, skin follows skull, live-ul, previzualizarea manuală, diagnosticul, diagnoza markerilor și sensibilitatea. |
-| **8. Informații anatomice** (opțional) | Construcțiile pentru nas și ochi, regulile anatomice și prezentarea după fit. |
-| **9. Export** | Pachetul revizuit, a doua revizuire, raportul și capturile. |
+| **6. Cap GNM și fit** | Modelul GNM, cardurile atlas și corespondențele, skin follows skull, live-ul, previzualizarea manuală, diagnosticul, diagnoza markerilor și sensibilitatea. |
+| **7. Informații anatomice** (opțional) | Construcțiile pentru nas și ochi, regulile anatomice și prezentarea după fit. |
+| **8. Export** | Pachetul revizuit, a doua revizuire, raportul și capturile. |
 
-- **Până la pasul 5 nu ai nevoie de modelul GNM.** Culoarea verde a unui marker înseamnă că e gata pe os; corespondența cu vârful GNM o revizuiești la pasul 7.
+- **Până la pasul 5 nu ai nevoie de modelul GNM.** Culoarea verde a unui marker înseamnă că e gata pe os; corespondența cu vârful GNM o revizuiești la pasul 6.
 - **Live-ul și previzualizarea manuală** pot rula și cu corespondențe nerevizuite, ca previzualizare. Diagnosticul, Finalize și exportul le cer pe toate revizuite.
-- **Pașii opționali** (6 și 8) nu blochează niciodată pasul următor sau exportul.
+- **Pasul opțional** (7) nu blochează niciodată pasul următor sau exportul.
 - **Un caz salvat cu un add-on dinaintea acestui flux e refuzat la deschidere.** Datele din scenă rămân neatinse; butonul **Caz nou** pornește un caz într-o scenă nouă.
 
 **Cum alegi σ (pasul 4).** σ normal este incertitudinea adâncimii de-a lungul normalei osului. Dintr-un tabel de țesut, este abaterea standard (SD) pentru grupul declarat. Dacă tabelul dă doar percentilele 10 și 90, σ normal ≈ (p90 − p10) / 2,56, presupunând o distribuție normală. σ tangențial arată cât de precis poate fi localizat punctul pe os; e mai mare pentru reperele de tip II și III decât pentru tipul I. Markerii `NORMAL` și `MINIMUM` nu au nevoie de el.
@@ -54,8 +53,8 @@ Toate căile care transformă markerii într-o față (CLI-ul offline, previzual
   - pasul 2, în afara modelului: o corecție netezită cu σ, cu intensitatea aleasă prin GCV;
   - pasul 3: proiecția finală, după care nu mai rămâne piele în os.
 - **Câmpul de grosime** vine numai din markerii cazului: în fit, `FULL` sau `NORMAL`, cu adâncime și σ introduse, os observat, pe o zonă GNM a feței. Un marker contează în raza **R** pe care o introduci. R nu are valoare implicită.
-- **Pielea fără zonă** (calota, fosa temporală, ceafa, gâtul) primește doar interdicția de a intra în os. Musculatura capului va fi o fază separată.
-- **Pornire.** În Blender: panoul **Skin follows skull** de sub Craniometry, cu comutatorul și **Field radius R (mm)**. În CLI: `--skull-follow --depth-radius-mm R`, cu `--skull` și `--skull-normals-reviewed`. Blocul `skull_follow` din documentul cazului are prioritate. Cu funcția oprită, fața și hash-urile rămân identice.
+- **Pielea fără zonă** (calota, fosa temporală, ceafa, gâtul) primește doar interdicția de a intra în os.
+- **Pornire.** În Blender: panoul **Skin follows skull** din pasul 6 (Cap GNM și fit), cu comutatorul și **Field radius R (mm)**. În CLI: `--skull-follow --depth-radius-mm R`, cu `--skull` și `--skull-normals-reviewed`. Blocul `skull_follow` din documentul cazului are prioritate. Cu funcția oprită, fața și hash-urile rămân identice.
 - **Ieșiri.**
   - `face_statistical.obj` e fața pasului 1, iar `face.obj` fața finală;
   - `face_skull_follow_correction.ply` e harta deplasării din afara modelului;
@@ -70,18 +69,9 @@ Toate căile care transformă markerii într-o față (CLI-ul offline, previzual
   - **normal:** plasarea sau adâncimea;
   - **mixt.**
 - **Propunerea.** Pentru tangențiali (și micști), propune cel mai apropiat vârf de piele liber, dacă apropie ținta cu cel puțin σ-ul markerului. Nu schimbă nimic singură.
-- **În Blender:** butonul **Diagnose Flagged Markers** din secțiunea live (pasul 7, Cap GNM și fit). Butonul **#vârf (acum → propus mm)** setează doar override-ul de vârf; corespondența rămâne nerevizuită, până o confirmi.
+- **În Blender:** butonul **Diagnose Flagged Markers** din secțiunea live (pasul 6, Cap GNM și fit). Butonul **#vârf (acum → propus mm)** setează doar override-ul de vârf; corespondența rămâne nerevizuită, până o confirmi.
 - **În CLI:** `--marker-diagnosis` (cheia `marker_diagnosis` și o secțiune în raport).
 - **Cazul tău:** 42 de markeri semnalați (22 tangențiali, 18 micști, 2 normali), 38 de propuneri. Nu e o cauză globală (scară sau poză): nepotrivirile arată în direcții diferite. Detalii: [MARKER_DIAGNOSIS](MARKER_DIAGNOSIS.md) (în engleză).
-
-## Musculatura (atlas generic, diagnostic)
-
-- **Ce face.** Mușchii capului (BodyParts3D 3.0, transferați pe craniul cazului cu instrumentul tău din `MuscleFit/`) devin o etapă a reconstrucției. Sunt **estimați, nu măsurați**, și nu schimbă niciodată fața.
-- **Setul cazului.** `python tools/muscle_set_from_transfer.py <folder-transfer> <craniu> --output <caz>/muscle_set` scrie `muscle_set.json`. Unealta folosește `meshes_contact_corrected/` când există. Setul e legat de craniul pe care s-a făcut transferul; pe alt os e „neactual” și nu se măsoară.
-- **În Blender:** panoul **Musculature (generic atlas)**, sub Craniometry: **Register Muscle Set**, comutatoarele pe straturile 01–04 și **Check Musculature**. **Reconstruction stages (muscles)**, din Approximation Record, randează 7 etape × 3 vederi: craniu, cele patru straturi, pielea transparentă, pielea.
-- **În CLI:** `--muscles <muscle_set.json>`, cu `--skull`. Dă raportul `musculature` și harta `face_muscle_gap.ply` (roșu unde mușchiul iese prin piele).
-- **Ce verifică.** Pe marker: primul strat muscular continuu pe rază, comparat cu adâncimea introdusă și cu pielea. Pe mușchi și pe zonă: cât iese prin piele. Pe mușchi: cât intră în os.
-- **Cazul tău (set corectat de contact):** pe fața simplă, 27 de markeri consistenți, 3 cu mușchiul în afara pielii; temporalul iese prin piele la 9,5–14,1 %, deci tâmplele sunt prea scobite. Verificarea a găsit pliul lăsat de skull-follow lângă Ectomolare_Left (bucinatorul ieșea până la 25 mm), care acum e reparat. Detalii și limite: [MUSCULATURE](MUSCULATURE.md) (în engleză).
 
 ## Expresie, dantură, ochi și textură după fit (19.0.0)
 

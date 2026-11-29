@@ -171,11 +171,6 @@ def _fit_settings_warnings(settings, current):
             'exported one: ' + '; '.join(differ)]
 
 
-def _muscle_gap_path(cfg):
-    output = Path(cfg.output)
-    return output.with_name(output.stem + '_muscle_gap.ply')
-
-
 def _skull_follow_correction_path(cfg):
     output = Path(cfg.output)
     return output.with_name(output.stem + '_skull_follow_correction.ply')
@@ -268,7 +263,7 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     """Ruleaza pipeline-ul complet. Returneaza 0 (succes) sau 2 (fatal)."""
     cfg.fill_default_outputs()
     cfg.validate()
-    input_hashes = {path: sha256_file(path) for path in (cfg.input, cfg.npz, cfg.skull, cfg.muscles, cfg.prior, cfg.landmark_map, cfg.protocol, cfg.case_metadata, cfg.craniometry, cfg.tissue_directions, cfg.profile_constraint, cfg.anomaly_policy) if path}
+    input_hashes = {path: sha256_file(path) for path in (cfg.input, cfg.npz, cfg.skull, cfg.prior, cfg.landmark_map, cfg.protocol, cfg.case_metadata, cfg.craniometry, cfg.tissue_directions, cfg.profile_constraint, cfg.anomaly_policy) if path}
     tissue_table = None
     if cfg.tissue_table:
         from .tissue import load_table, table_path
@@ -340,14 +335,6 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
         raise ValueError('Skin follows skull is enabled for this case: supply --skull with reviewed normals '
                          '(--skull-normals-reviewed)')
     correction_ply = _skull_follow_correction_path(cfg)
-    muscle_gap_ply = _muscle_gap_path(cfg)
-    if cfg.muscles and muscle_gap_ply.exists() and not cfg.overwrite:
-        raise ValueError(f'Output already exists: {muscle_gap_ply}; use --overwrite')
-    muscle_set = None
-    if cfg.muscles:
-        # Read and hash-check the set before fitting: a changed mesh stops the run with no outputs.
-        from .musculature.manifest import load_muscle_set
-        muscle_set = load_muscle_set(cfg.muscles)
     if skull_follow is not None and correction_ply.exists() and not cfg.overwrite:
         raise ValueError(f'Output already exists: {correction_ply}; use --overwrite')
     model_hash = input_hashes[cfg.npz]
@@ -706,23 +693,6 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
             row['mapping_source'] = records.get(row['label'], {}).get('mapping_source')
         logger.info(f"[2] Marker diagnosis: {diagnosis_report['counts']}, {diagnosis_report['proposals']} proposals")
 
-    # --- Musculature (diagnostic, post-fit; never changes the face) --------
-    musculature_report = None
-    if cfg.muscles:
-        from .musculature.check import muscle_check
-        from .musculature.export import export_gap_ply
-        bone = _skull_follow_bone(cfg)
-        musculature_report, gap = muscle_check(model, v_final, bone, muscle_set, records, labels)
-        if gap is not None:
-            logger.info(f"    Export skin-to-muscle gap PLY: {muscle_gap_ply}")
-            export_gap_ply(str(muscle_gap_ply), v_final, triangles, gap)
-            musculature_report['gap_ply'] = dict(path=os.path.abspath(muscle_gap_ply),
-                                                 sha256=sha256_file(str(muscle_gap_ply)))
-        warnings_list.extend('Musculature: ' + w for w in musculature_report['warnings'])
-        counts = musculature_report['marker_counts']
-        logger.info(f"[2] Musculature ({musculature_report['label']}): set {musculature_report['status']['state']}"
-                    + (f"; markers {counts}" if counts else ''))
-
     # --- Nose constructions (diagnostic, post-fit) ------------------------
     # BONE marker positions only, never skin targets; lengths stay in world mm. Gerasimov alone is
     # computed in the fitted pose frame, as before (spec 5.2).
@@ -771,16 +741,14 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
                 else model.identity_dim, consistency=cons_rows, excluded=excluded,
                 feature_report=feature_constructions, craniometry_report=measurement_report,
                 profile_report=profile_report, sigma_provenance=sigma_provenance,
-                skull_follow_report=None if skull_follow_result is None else skull_follow_result.report,
-                musculature_report=musculature_report, diagnosis_report=diagnosis_report)
+                skull_follow_report=None if skull_follow_result is None else skull_follow_result.report, diagnosis_report=diagnosis_report)
     logger.info(f"    Statistics: {cfg.output_stats}")
     write_run_json(cfg, _csv_meta, model_hash, targets, skipped, excluded, observations, solution, coefficients,
                    acceptance, res_final, displacement, warnings_list, sigma_provenance, chords_skipped,
                    feature_constructions=feature_constructions,
                    skull_follow=None if skull_follow_result is None else dict(
                        skull_follow_result.report, correction_ply=dict(
-                           path=os.path.abspath(correction_ply), sha256=sha256_file(str(correction_ply)))),
-                   musculature=musculature_report, marker_diagnosis=diagnosis_report)
+                           path=os.path.abspath(correction_ply), sha256=sha256_file(str(correction_ply)))), marker_diagnosis=diagnosis_report)
     logger.info(f"    Reproducibility report: {cfg.output_json}")
     logger.info("Done.")
     return 3 if (cfg.require_qc or cfg.protocol) and quality['status'] != 'passed_full_checks' else 0

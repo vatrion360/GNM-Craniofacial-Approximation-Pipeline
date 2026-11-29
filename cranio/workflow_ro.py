@@ -111,7 +111,7 @@ _ro = {
     'Previous result · inputs changed': 'Rezultat anterior · date modificate',
     'Review laterality': 'Verifică lateralitatea', 'Vertices above k × σ': 'Vertecși peste k × σ',
     'Case': 'Caz', 'Skull': 'Craniu', 'Craniometry': 'Craniometrie', 'Markers': 'Markeri',
-    'Marker checks': 'Verificări markeri', 'Musculature': 'Musculatură', 'GNM head and fit': 'Cap GNM și fit',
+    'Marker checks': 'Verificări markeri', 'GNM head and fit': 'Cap GNM și fit',
     'Anatomical information': 'Informații anatomice', 'Export': 'Export',
     'Values': 'Valori', 'Review': 'Revizuire', 'Next step': 'Pasul următor', 'Expert': 'Expert',
     'Case created with an earlier version of the add-on: start a new case':

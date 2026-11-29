@@ -43,9 +43,6 @@ class GNMRecordSettings(PropertyGroup):
     capture_resolution: IntProperty(name='Capture size (px)', default=1024, min=128, max=4096)
     capture_bar_mm: FloatProperty(name='Scale bar (mm)', default=50., min=.000001)
     capture_samples: IntProperty(name='CPU samples', default=16, min=1, max=128)
-    capture_stages: BoolProperty(name='Reconstruction stages (muscles)', default=False,
-        description='Render skull, each muscle layer (generic atlas, estimated), transparent skin and skin; '
-                    'needs a saved run with --skull and a current --muscles set')
     status: StringProperty(default='Not exported; select a saved offline fit report', options={'SKIP_SAVE'})
     result_path: StringProperty(name='Last completed record', subtype='FILE_PATH', options={'SKIP_SAVE'})
     result_text: StringProperty(name='Report text block', options={'SKIP_SAVE'})
@@ -253,7 +250,7 @@ class GNM_OT_capture_bundle(Operator):
             if not decision.is_file():
                 raise ValueError(f'Choose the export_decision.json file: {decision}')
             request = capture_job.prepare_request(report, decision, resolution=settings.capture_resolution,
-                bar_mm=settings.capture_bar_mm, samples=settings.capture_samples, stages=settings.capture_stages)
+                bar_mm=settings.capture_bar_mm, samples=settings.capture_samples)
             parent = blender_export_paths.export_folder(scene)
             folder = parent/('captures_'+datetime.datetime.now().strftime('%Y%m%dT%H%M%S')+'_'+uuid.uuid4().hex[:8])
             folder.mkdir(parents=True, exist_ok=False)
@@ -327,7 +324,7 @@ class GNM_PT_record(Panel):
         export.operator('gnm.export_approximation_record', text='Export Labelled Saved-fit Mesh').bundle = True
         column.label(text='Neutral saved OBJ only; scientific mode enforces checks')
         column.separator()
-        for name in ('capture_bundle_path', 'capture_resolution', 'capture_bar_mm', 'capture_samples', 'capture_stages'):
+        for name in ('capture_bundle_path', 'capture_resolution', 'capture_bar_mm', 'capture_samples'):
             column.prop(settings, name)
         column.operator('gnm.capture_saved_bundle')
         column.label(text='Requires reviewed saved frame; separate CPU Blender render')

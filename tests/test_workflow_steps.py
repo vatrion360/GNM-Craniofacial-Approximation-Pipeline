@@ -12,9 +12,9 @@ CRANIO = Path(__file__).resolve().parents[1] / 'cranio'
 
 
 def test_the_nine_steps_in_their_order():
-    assert workflow.KEYS == ('case', 'skull', 'craniometry', 'markers', 'marker_checks', 'musculature',
-                             'gnm_fit', 'anatomy', 'export')
-    assert [s.key for s in workflow.STEPS if s.optional] == ['musculature', 'anatomy']
+    assert workflow.KEYS == ('case', 'skull', 'craniometry', 'markers', 'marker_checks', 'gnm_fit', 'anatomy',
+                             'export')
+    assert [s.key for s in workflow.STEPS if s.optional] == ['anatomy']
 
 
 def test_marker_readiness_needs_no_gnm_head():
@@ -23,7 +23,7 @@ def test_marker_readiness_needs_no_gnm_head():
     case['donor_verified'] = False
     for row in case['markers'].values():
         row.update(vertex=None, mapping_reviewed=False)
-    workflow.require_ready(case, through='musculature')
+    workflow.require_ready(case, through='marker_checks')
     assert all(workflow.marker_status(row) == 'Ready' for row in case['markers'].values() if row['included'])
     with pytest.raises(ValueError, match=f"Step {workflow.number('gnm_fit')}"):
         workflow.require_correspondences(case)

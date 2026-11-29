@@ -9,9 +9,9 @@ Open **3D View → Sidebar → GNM Markers**. The numbered tabs select a step.
 activate its marker. **Show all affected markers** expands grouped findings.
 The interface follows Blender’s language preference, including Romanian.
 Steps 1–5 need only the skull and the values you enter. The GNM head enters
-at step 7. Musculature (6) and Anatomical information (8) are optional: their
-findings never block the next step or the export. A case saved by an add-on
-before the nine-step workflow is refused when opened. Start a new case with
+at step 6. Anatomical information (7) is optional: its findings never block
+the next step or the export. A case saved by an add-on before this workflow is
+refused when opened. Start a new case with
 **New case**; the old scene stays in the file unchanged.
 
 1. **Case** records the case, operator, acquisition conditions, declared age
@@ -37,7 +37,7 @@ before the nine-step workflow is refused when opened. Start a new case with
    blue means excluded, and amber indicates pending source verification or
    missing values. Red calls for review of placement, landmark type, normal
    or target. Green means that the marker is ready on the bone side; its GNM
-   correspondence is reviewed at step 7. The list names the issue.
+   correspondence is reviewed at step 6. The list names the issue.
    Select the landmark type according to the protocol's definition of the bone
    point. Type I locates it at an anatomical junction, type II by local
    curvature, and type III by its position relative to a reference, such as
@@ -74,10 +74,7 @@ before the nine-step workflow is refused when opened. Start a new case with
    Subspinale; Midphiltrum and Subspinale; Orbitale and Zygoorbitale;
    Frontomalare anterior and orbital). Both weigh one region twice in the
    fit: keep one, or check that both placements are intended.
-6. **Musculature** (optional) registers a case muscle set bound to this skull
-   and shows its layers; see [MUSCULATURE](MUSCULATURE.md). The muscle–skin
-   check runs with the fit.
-7. **GNM head and fit** loads the local GNM v3 archive and verifies its hash and
+6. **GNM head and fit** loads the local GNM v3 archive and verifies its hash and
    triangle topology. Select a row
    to inspect its atlas card and donor vertex. Confirming the correspondence
    records the label, vertex and donor checksum. Picking selects the nearest
@@ -89,9 +86,9 @@ before the nine-step workflow is refused when opened. Start a new case with
    diagnosis are here. **Run diagnostics** fits the case and checks it.
    Inspect findings and record the reason for accepting any that remain.
    Editing the inputs invalidates the diagnostic review.
-8. **Anatomical information** (optional) shows the nose and eye
+7. **Anatomical information** (optional) shows the nose and eye
    constructions, the anatomical rules and the post-fit presentation.
-9. **Export** writes a ZIP with a world-mm OBJ, displacement PLY, marker CSV
+8. **Export** writes a ZIP with a world-mm OBJ, displacement PLY, marker CSV
    v3, JSON review and a reviewer checklist with SHA-256 hashes. A second
    specialist can record a review here. The checklist records whether it took
    place. Reopen a saved case and reload its GNM archive to resume fitting.

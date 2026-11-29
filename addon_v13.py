@@ -3691,11 +3691,6 @@ class GNM_OT_run_offline(Operator):
                 bone_path = folder / 'observed_bones.obj'
                 _export_registered_bones(scene, str(bone_path), context.evaluated_depsgraph_get())
                 arguments += ['--skull', str(bone_path), '--skull-normals-reviewed']
-            musculature = _core_module('blender_musculature')
-            if musculature.registered(scene):
-                # The diagnostic muscle check: the set travels with the package (C6).
-                arguments += musculature.export_for_offline(scene, folder, context.evaluated_depsgraph_get(),
-                                                            bone_path)
             if selected_prior is not None:
                 prior_path = folder / 'selected_prior.npz'
                 shutil.copy2(selected_prior['path'], prior_path)
@@ -3770,7 +3765,6 @@ def register():
     _core_module('blender_workflow').register(sys.modules[__name__])
     _core_module('blender_craniometry').register(sys.modules[__name__])
     _core_module('blender_skull_follow').register(sys.modules[__name__])
-    _core_module('blender_musculature').register(sys.modules[__name__])
     _core_module('blender_marker_diagnosis').register(sys.modules[__name__])
     _core_module('blender_constructions').register(sys.modules[__name__])
     _core_module('blender_reference_frame').register(sys.modules[__name__])
@@ -3819,7 +3813,6 @@ def unregister():
     _core_module('blender_reference_frame').unregister()
     _core_module('blender_constructions').unregister()
     _core_module('blender_marker_diagnosis').unregister()
-    _core_module('blender_musculature').unregister()
     _core_module('blender_skull_follow').unregister()
     _core_module('blender_craniometry').unregister()
     _core_module('blender_workflow').unregister()

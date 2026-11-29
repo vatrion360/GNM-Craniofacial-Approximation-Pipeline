@@ -1107,7 +1107,7 @@ def has_case_data(scene):
 
 
 def refuse_if_old(scene):
-    """Mark a case recorded before the nine-step workflow as refused (on open); True when refused."""
+    """Mark a case recorded before the reordered workflow as refused (on open); True when refused."""
     w = getattr(scene, 'workflow', None)
     if w is None:
         return False

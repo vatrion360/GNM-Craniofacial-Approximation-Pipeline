@@ -403,7 +403,7 @@ def run(directory):
         assert [panel for panel in PANELS if panel.poll(bpy.context)] == [cls]
         for panel, key in [('GNM_PT_articulation', 'skull'), ('GNM_PT_reference_frame', 'skull'),
                            ('GNM_PT_craniometry', 'craniometry'), ('GNM_PT_features', 'craniometry'),
-                           ('GNM_PT_musculature', 'musculature'), ('GNM_PT_skull_follow', 'gnm_fit'),
+                           ('GNM_PT_skull_follow', 'gnm_fit'),
                            ('GNM_PT_sensitivity', 'gnm_fit'), ('GNM_PT_rule_checks', 'anatomy'),
                            ('GNM_PT_postfit', 'anatomy'), ('GNM_PT_record', 'export')]:
             specialist = getattr(bpy.types, panel)
@@ -707,7 +707,7 @@ def check_length_vertex_pick(scene, bone):
 
 
 def check_old_case_refused(directory):
-    """A case saved without the nine-step layout stamp is refused on open, untouched, and New case starts over."""
+    """A case saved without the layout stamp is refused on open, untouched, and New case starts over."""
     scene = bpy.context.scene
     assert adapter.has_case_data(scene) and not scene.workflow.refused
     markers = [m.label for m in scene.gnm_markers]

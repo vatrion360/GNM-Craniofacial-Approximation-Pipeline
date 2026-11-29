@@ -417,10 +417,6 @@ def craniometry(layout, context, state):
     """The craniometry, features and eyes panels hang under this step."""
 
 
-def musculature(layout, context, state):
-    """The muscle set panel hangs under this step (optional: it never blocks)."""
-
-
 def gnm_fit(layout, context, state):
     """The GNM head and its correspondences, then the fit: diagnostics, live and offline."""
     definitions(layout, context, state)
@@ -438,7 +434,7 @@ def anatomy(layout, context, state):
 
 
 DRAW = dict(case=case, skull=skull, craniometry=craniometry, markers=markers, marker_checks=review,
-            musculature=musculature, gnm_fit=gnm_fit, anatomy=anatomy, export=export)
+            gnm_fit=gnm_fit, anatomy=anatomy, export=export)
 assert tuple(DRAW) == workflow.KEYS, 'every step needs exactly one draw function'
 
 
@@ -516,7 +512,7 @@ def started(n, state):
     return dict(case=lambda: bool(state['case']['observer_id']), skull=lambda: bool(skull['sources']),
                 craniometry=lambda: bool(skull.get('craniometry') or skull.get('donor_distances')),
                 markers=lambda: any(r['placed'] for r in rows),
-                marker_checks=lambda: any(r['exclusion'] for r in rows), musculature=lambda: False,
+                marker_checks=lambda: any(r['exclusion'] for r in rows),
                 gnm_fit=lambda: bool(state['donor_verified'] or state['diagnostic']), anatomy=lambda: False,
                 export=lambda: False)[workflow.step_key(n)]()
 

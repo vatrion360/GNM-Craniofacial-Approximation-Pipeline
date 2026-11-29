@@ -25,7 +25,7 @@ The feature runs three steps after the usual marker fit.
 
 ## What it does not do
 
-- **Unzoned skin** (vault, temporal fossa, nape, neck) gets no field: it is only kept out of the bone. Tissue there, such as the temporalis, is not modelled. Head musculature is a separate later phase with its own spec.
+- **Unzoned skin** (vault, temporal fossa, nape, neck) gets no field: it is only kept out of the bone. Tissue there, such as the temporalis, is not modelled.
 - **Soft parts** that do not follow the bone are not shaped, apart from the no-skin-in-bone rule: the nose tip, the vermilion, the eyelids and the ears.
 - **Validation.** It is not validated on CT pairs, and the C2/C3 thresholds are not calibrated on real faces.
 
@@ -35,7 +35,7 @@ The feature runs three steps after the usual marker fit.
 |---|---|
 | Case document (authoritative) | `skull_follow = {"enabled": true, "radius_mm": R}` in the craniometry document. It is written only while the feature is on, so an older document keeps its SHA-256. |
 | CLI | `--skull-follow --depth-radius-mm R`, with `--skull` and `--skull-normals-reviewed`. The flags apply only to a document without the block; flags that disagree with the block are an error. |
-| Blender | **Skin follows skull** panel in step 7, GNM head and fit: the switch and **Field radius R (mm)** (0 = not entered). |
+| Blender | **Skin follows skull** panel in step 6, GNM head and fit: the switch and **Field radius R (mm)** (0 = not entered). |
 
 **In Blender:**
 - **The bone** is every enabled registered bone source at the current manifest. Every one needs reviewed normals.
@@ -81,6 +81,6 @@ From `tools/skull_follow_manual_check.py` on the medieval skull, replaying the r
 ## Limits
 
 - **Holes and fragments.** On a skull with holes or fragments, a vertex whose closest bone point lies on an open boundary is neither given field rows nor projected, because its sign is unreliable. The report counts these vertices.
-- **Depth measured away from the normal.** The depth of a marker measured along a direction far from the bone normal does not match the closest-point distance (for example, intraoral points such as Ectomolare). Such a marker is left out of the field and the correction, so it stays unmoved and usually flagged for C1, which blocks Finalize until it is reviewed. Before this rule, Ectomolare dragged the cheek into a fold of up to 25 mm, which the musculature check found through the buccinator.
+- **Depth measured away from the normal.** The depth of a marker measured along a direction far from the bone normal does not match the closest-point distance (for example, intraoral points such as Ectomolare). Such a marker is left out of the field and the correction, so it stays unmoved and usually flagged for C1, which blocks Finalize until it is reviewed. Before this rule, Ectomolare dragged the cheek into a fold of up to 25 mm.
 - **Tangential marker misfit.** Where the GNM cannot place a marker's vertex on its target, the misfit stays: the correction only moves skin along the marker normal. On the manual case, entering the whole residual (as before 29.11.2026) dragged Zygion_R 22.4 mm sideways and pushed the left temple into the temporalis; normal-only residuals keep that deformation out, and those markers stay flagged for C1, which blocks Finalize until they are reviewed.
 - **Shared code.** The core (`cranio/skull_follow/`) is NumPy only and shared by the CLI and Blender. Blender and the CLI give the same face bit for bit in one runtime, and within 0.001 mm across runtimes.

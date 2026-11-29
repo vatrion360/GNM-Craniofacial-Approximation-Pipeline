@@ -1,17 +1,19 @@
-# Unreleased: the nine-step workflow
+# Unreleased: the reordered workflow
 
-The Blender sidebar follows the operator's order: Case, Skull, Craniometry, Markers, Marker checks, Musculature (optional), GNM head and fit, Anatomical information (optional), Export. Steps 1-5 need only the skull and the entered values (bone-side checks); the GNM head, its correspondences and the manual preview move to step 7. Optional steps never block. A case saved before this workflow is refused when opened (solver state schema 2), not migrated. Step numbers in earlier entries and specs refer to the eight-step workflow:
+The Blender sidebar follows the operator's order: Case, Skull, Craniometry, Markers, Marker checks, GNM head and fit, Anatomical information (optional), Export. Steps 1-5 need only the skull and the entered values (bone-side checks); the GNM head, its correspondences and the manual preview move to step 6. Optional steps never block. A case saved before this workflow is refused when opened (solver state schema 2), not migrated. Step numbers in earlier entries and specs refer to the earlier eight-step workflow:
 
-| Before (8 steps) | Now (9 steps) |
+| Before | Now |
 |---|---|
 | 1 Case and protocol | 1 Case |
-| 2 Skull (with craniometry, features, eyes, articulation, reference frame, musculature, skin follows skull) | 2 Skull (articulation, reference frame); 3 Craniometry (measurements, features, eyes); 6 Musculature; 7 skin follows skull |
-| 3 Donor and definitions | 7 GNM head and fit |
+| 2 Skull (with craniometry, features, eyes, articulation, reference frame, musculature, skin follows skull) | 2 Skull (articulation, reference frame); 3 Craniometry (measurements, features, eyes); skin follows skull in 6 |
+| 3 Donor and definitions | 6 GNM head and fit |
 | 4 Markers | 4 Markers |
 | 5 Values | 4 Markers (values for this marker, batch values) |
-| 6 Review (with rules) | 5 Marker checks; rules in 8 Anatomical information |
-| 7 Result and diagnostics (with post-fit, constructions, sensitivity) | 7 GNM head and fit (sensitivity); post-fit and constructions in 8 Anatomical information |
-| 8 Export | 9 Export |
+| 6 Review (with rules) | 5 Marker checks; rules in 7 Anatomical information |
+| 7 Result and diagnostics (with post-fit, constructions, sensitivity) | 6 GNM head and fit (sensitivity); post-fit and constructions in 7 Anatomical information |
+| 8 Export | 8 Export |
+
+**Musculature removed.** The musculature step (case muscle sets, staged captures, the `--muscles` zonal check and its tools) is gone: it served visuals the approximation does not need.
 
 # 5.3.0a1 / add-on 22.0.0
 
