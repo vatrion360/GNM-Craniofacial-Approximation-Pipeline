@@ -68,6 +68,12 @@ before the nine-step workflow is refused when opened. Start a new case with
    Each excluded marker needs a reason. The three full-position anchors needed
    for similarity alignment must be non-collinear, and the complete set of
    fitted donor centres must contain four noncoplanar points.
+   A warning (never a blocker) names two used markers that nearly coincide:
+   bone points closer than 4 mm, or catalog markers whose GNM skin vertices
+   lie closer than 4 mm on the mean face (Acanthion, Nasospinale and
+   Subspinale; Midphiltrum and Subspinale; Orbitale and Zygoorbitale;
+   Frontomalare anterior and orbital). Both weigh one region twice in the
+   fit: keep one, or check that both placements are intended.
 6. **Musculature** (optional) registers a case muscle set bound to this skull
    and shows its layers; see [MUSCULATURE](MUSCULATURE.md). The muscle–skin
    check runs with the fit.

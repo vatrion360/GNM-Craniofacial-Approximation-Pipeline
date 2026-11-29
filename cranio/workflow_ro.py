@@ -117,6 +117,14 @@ _ro = {
     'Case created with an earlier version of the add-on: start a new case':
         'Caz creat cu o versiune anterioară a add-on-ului: începe un caz nou.',
     'New case': 'Caz nou',
+    'Bone point within 4 mm of another used marker: the two weigh this region twice; '
+    'keep one or check both placements':
+        'Punctul osos e la mai puțin de 4 mm de alt marker folosit: amândoi trag de aceeași zonă în fit; '
+        'păstrează unul sau verifică ambele plasări',
+    'Maps to nearly the same GNM skin point as another used marker: the two weigh this region '
+    'twice; keep one or check both':
+        'Cade pe aproape același punct de piele GNM ca alt marker folosit: amândoi trag de aceeași zonă '
+        'în fit; păstrează unul sau verifică-i pe amândoi',
     'Pick Vertex': 'Alege vârful',
     'Click the registered skull: the endpoint goes to the nearest vertex of the clicked triangle. '
     'Right click or Esc cancels':

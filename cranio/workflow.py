@@ -5,7 +5,7 @@ import json
 import math
 from dataclasses import dataclass
 
-from .catalog import MARKERS, canonical_label
+from .catalog import BY_ID, MARKERS, canonical_label
 from .mapping import correspondence_key, GNM_V3_VERTEX_COUNT
 from . import donor_distances
 from .craniometry import has_chord_rows
@@ -210,7 +210,45 @@ def marker_status(row):
     return 'Ready'
 
 
+# Two used markers this close weigh one region twice in the fit: a warning, never a blocker.
+NEAR_BONE_MM = 4.0
+NEAR_GNM_MM = 4.0
+# Catalog markers whose GNM skin vertices lie closer than NEAR_GNM_MM on the GNM v3 mean face
+# (tests/test_near_pairs.py recomputes this list from the official asset).
+GNM_NEAR_PAIRS = (('Acanthion', 'Nasospinale'), ('Midphiltrum', 'Subspinale'), ('Acanthion', 'Subspinale'),
+                  ('Orbitale_Left', 'Zygoorbitale_Left'), ('Orbitale_Right', 'Zygoorbitale_Right'),
+                  ('FrontomalareAnterior_Left', 'FrontomalareOrbitale_Left'),
+                  ('FrontomalareAnterior_Right', 'FrontomalareOrbitale_Right'))
+NEAR_BONE = ('Bone point within 4 mm of another used marker: the two weigh this region twice; '
+             'keep one or check both placements')
+NEAR_GNM = ('Maps to nearly the same GNM skin point as another used marker: the two weigh this region '
+            'twice; keep one or check both')
+
+
+def near_pair_checks(state):
+    """Warnings for used markers that nearly coincide: their bone points (this case) or their
+    catalog GNM vertices (when neither correspondence was changed)."""
+    used = sorted((label, row) for label, row in state['markers'].items() if is_used(row))
+    found = {}
+    for i, (a, row_a) in enumerate(used):
+        if row_a.get('bone') is None:
+            continue
+        for b, row_b in used[i + 1:]:
+            if row_b.get('bone') is not None and math.dist(row_a['bone'], row_b['bone']) < NEAR_BONE_MM:
+                found.setdefault(a, NEAR_BONE)
+                found.setdefault(b, NEAR_BONE)
+    by_id = {canonical_label(label): (label, row) for label, row in used}
+    for pair in GNM_NEAR_PAIRS:
+        rows = [by_id.get(key) for key in pair]
+        if all(r is not None and r[1].get('vertex') == BY_ID[key].gnm_vertex for r, key in zip(rows, pair)):
+            for label, _ in rows:
+                found.setdefault(label, NEAR_GNM)
+    for label in sorted(found):
+        yield Issue(found[label], label, warning=True)
+
+
 def review_checks(state):
+    yield from near_pair_checks(state)
     for label, row in state['markers'].items():
         if not row['included'] and row['placed'] and depth_entered(row) and not row['exclusion'].strip():
             yield Issue('Document exclusion', label)
