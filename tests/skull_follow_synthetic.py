@@ -45,8 +45,8 @@ def icosphere(subdivisions):
     return np.array(v), np.array(f, dtype=np.int64)
 
 
-def face_model():
-    unit, tris = icosphere(2)
+def face_model(subdivisions=2):
+    unit, tris = icosphere(subdivisions)
     n = len(unit)
     mu = unit * FACE_R
     x, y, z = unit.T
