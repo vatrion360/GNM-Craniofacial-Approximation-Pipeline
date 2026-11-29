@@ -2,7 +2,10 @@
 import os
 import numpy as np
 import pytest
-from cranio.postfit import PresentationAsset, evaluate, check_topology, load_asset, similarity_matrix
+from dataclasses import replace
+
+from cranio.postfit import (PresentationAsset, evaluate, check_topology, control_footprint, load_asset,
+                            similarity_matrix)
 
 
 @pytest.fixture
@@ -99,3 +102,49 @@ def test_official_postfit_asset_and_neutral():
     base = asset.mu + rng.normal(size=asset.mu.shape)*.1
     result, _ = evaluate(asset, base, np.eye(4), np.zeros(253), np.zeros(383), np.zeros(253), np.zeros((4, 3)))
     np.testing.assert_array_equal(result, base)
+
+
+def test_limits_off_allow_any_control_without_attenuation(asset):
+    """For testing what the controls do: no per-control bound and no combined cap."""
+    base = asset.mu + 1.
+    result, stats = call(asset, base, expression=[4, 0], max_displacement_mm=.5, limits=False)
+    np.testing.assert_allclose(result, base + 4*asset.expression[0])
+    assert stats['attenuation'] == 1. and stats['limits'] is False
+    angles = np.zeros((4, 3)); angles[2, 2] = 1.2              # beyond 30 degrees
+    call(asset, eye_angles=angles, limits=False)
+    with pytest.raises(ValueError, match='engineering limits'):
+        call(asset, expression=[4, 0])                          # the default keeps the limits
+
+
+def test_limits_off_keep_head_identity_and_pose_locked(asset):
+    with pytest.raises(ValueError, match='locked'):
+        call(asset, identity_delta=[1, 0, 0], limits=False)
+    angles = np.zeros((4, 3)); angles[1, 0] = .1
+    with pytest.raises(ValueError, match='locked'):
+        call(asset, eye_angles=angles, limits=False)
+
+
+def test_control_footprint_names_zones_and_markers(asset):
+    zoned = replace(asset, groups=np.vstack([asset.groups, [[0, 0, 1, 1]]]),
+                    group_names=asset.group_names + ['chin_region'])
+    value = control_footprint(zoned, 'EXPRESSION', 1, {'A': 0, 'B': 3, 'none': None})
+    assert value['zones'] == [('chin', pytest.approx(np.sqrt(3)))]
+    assert value['markers'] == [('A', pytest.approx(np.sqrt(3))), ('B', pytest.approx(np.sqrt(3)))]
+    # An eye shape offset moves only the eyes, whatever its basis holds elsewhere.
+    eyes = control_footprint(zoned, 'IDENTITY', 1, {'A': 0, 'B': 3})
+    assert eyes['markers'] == [('B', pytest.approx(2.))] and eyes['max_mm'] == pytest.approx(2.)
+
+
+def test_official_controls_map_to_the_face_they_move():
+    path = os.environ.get('GNM_MODEL_PATH')
+    if not path:
+        pytest.skip('Set GNM_MODEL_PATH to exercise the reviewed presentation asset')
+    from cranio.catalog import MARKERS
+    asset = load_asset(path)
+    vertices = {lm.id: lm.gnm_vertex for lm in MARKERS}
+    chin = control_footprint(asset, 'EXPRESSION', asset.expression_names.index('lower_face_region_000'), vertices)
+    assert chin['markers'][0][0] == 'Pogonion' and {'chin', 'lower_lip'} & {z for z, _ in chin['zones']}
+    brow = control_footprint(asset, 'EXPRESSION', asset.expression_names.index('left_eye_region_000'), vertices)
+    assert brow['markers'][0][0] == 'MidSupraorbital_Left'
+    pupils = control_footprint(asset, 'EXPRESSION', asset.expression_names.index('pupils_000'), vertices)
+    assert pupils['zones'] == [] and pupils['markers'] == []

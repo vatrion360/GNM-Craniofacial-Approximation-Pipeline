@@ -14,9 +14,15 @@ exports. The retained neutral fit is the surface to use for scientific evaluatio
    uses the active object. Live fitting stops. The original is retained and
    hidden in the viewport and render; use the Outliner to unhide it when needed.
 3. Under **Controls**, choose expression/tongue/pupils, teeth shape or eye shape.
-   Search the native component names in the list. Adjust one or more **Offset**
-   values; optionally edit either eye's axis-angle vector, in radians.
-4. Choose **Max combined shift (mm)** and press **Apply Preview**. Changes are
+   Search the native component names in the list. Each row names the face zones
+   the component moves most; the selected control shows, per unit of its value,
+   the largest displacement, the zones and the markers it moves (their GNM
+   vertex, model mm), and marks the markers that are in this case's fit.
+   Adjust one or more **Offset** values; optionally edit either eye's
+   axis-angle vector, in radians.
+4. **Engineering limits** is off while the limits are being tested: no
+   per-control bound and no attenuation. With it on, choose **Max combined
+   shift (mm)**. Press **Apply Preview**. Changes are
    computed only on this action, not on every slider movement. The status reports
    the applied maximum and attenuation factor. Inspect lips, teeth and eyelids.
 5. **Reset to Frozen Neutral** zeros the controls and restores the saved neutral
@@ -58,7 +64,9 @@ no separate jaw joint in this asset. These are numbered statistical components,
 not named emotions or independently calibrated anatomical dimensions. The
 upstream emotion sampler and its separate learned assets are not integrated.
 The control intervals (offsets ±3; each axis-angle component ±π/6 rad) are
-engineering restrictions, not validated physiological ranges. Teeth/eye offsets
+engineering restrictions, not validated physiological ranges; they apply only
+with **Engineering limits** on (off by default while they are reassessed; the
+sliders keep ±3 and ±π/6 as their soft range). Teeth/eye offsets
 are relative to the fitted coefficients, not new absolute coefficients.
 
 ## Preservation and bounded deformation

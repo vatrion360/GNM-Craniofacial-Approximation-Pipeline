@@ -95,10 +95,15 @@ JSON complet accesibil.
 
 Alege categoria de controale: expresie/limbă/pupile, forma dinților sau forma
 ochilor. Sunt componentele statistice native numerotate ale GNM, nu emoții
-denumite. Poți modifica și rotația fiecărui ochi, prin vector axă-unghi în radiani.
+denumite. Fiecare rând arată zonele feței pe care le mișcă cel mai mult, iar
+pentru controlul selectat vezi, pe unitate, deplasarea maximă, zonele și
+markerii mișcați (vârful lor GNM), cu marcaj pentru markerii folosiți în fitul
+cazului. Poți modifica și rotația fiecărui ochi, prin vector axă-unghi în radiani.
 **Apply Preview** calculează rezultatul; simpla deplasare a sliderelor nu rulează
-fitul. **Max combined shift (mm)** limitează deplasarea totală față de suprafața
-neutră salvată, implicit la 3 mm. Identitatea capului și rotația cap/gât sunt
+fitul. **Engineering limits** e oprit implicit cât timp limitele sunt testate:
+fără plafon pe control și fără atenuare. Pornit, aplică ±3 pe control, 30° la
+ochi și **Max combined shift (mm)** (implicit 3 mm) pe deplasarea totală față
+de suprafața neutră salvată. Identitatea capului și rotația cap/gât sunt
 blocate. **Reset to Frozen Neutral** revine la coordonatele neutre salvate.
 
 Pentru textură: **Texture region → Load GNM UV Texture**, apoi alege o imagine

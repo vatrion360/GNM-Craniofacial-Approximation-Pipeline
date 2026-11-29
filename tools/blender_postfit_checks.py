@@ -43,6 +43,16 @@ def run_postfit_checks(addon):
         obj.data.uv_layers['GNM_UV'].data.foreach_get('uv', uv)
         np.testing.assert_array_equal(uv.reshape(asset.uvs.shape), asset.uvs)
         control = next(r for r in obj.gnm_postfit_controls if r.name == 'lower_face_region_000')
+        # Each control names the face it moves; the chin component moves Pogonion most.
+        assert 'chin' in control.area or 'lower lip' in control.area, control.area
+        assert json.loads(control.detail)['markers'][0][0] == 'Pogonion', control.detail
+        assert not obj.gnm_presentation_settings.limits        # off while the limits are under test
+        control.value = 5.
+        assert bpy.ops.gnm.postfit(action='APPLY') == {'FINISHED'}
+        unlimited = module.coordinates(keys['Postfit preview'].data).copy()
+        assert np.max(np.linalg.norm(unlimited-expected, axis=1)) > 3.   # no 3 mm cap, no attenuation
+        assert json.loads(obj['gnm_postfit_state'])['last_preview']['limits'] is False
+        obj.gnm_presentation_settings.limits = True
         control.value = 1.
         obj.gnm_presentation_settings.max_mm = .5
         obj.gnm_presentation_settings.left_eye = (.03, 0., .01)
