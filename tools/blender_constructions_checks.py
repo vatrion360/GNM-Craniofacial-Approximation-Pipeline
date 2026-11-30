@@ -885,17 +885,17 @@ def _local_view(scene, obj):
     for other in scene.objects:
         other.select_set(other == obj)
     toggle()
-    if not area.spaces.active.local_view:
-        # Blender 4.5 in background finishes the operator without entering local view (no drawn region);
-        # 5.0 enters it. Without local view there is nothing to check: say so and go on.
-        print(f'LOCAL VIEW NOT TESTED: Blender {bpy.app.version_string} did not enter local view in background')
+    space = area.spaces.active
+    if space.local_view and not obj.local_view_get(space):
+        obj.local_view_set(space, True)
+    if not space.local_view or not obj.local_view_get(space):
+        # Blender 4.5 in background does not hold a working local view (no drawn region): the operator
+        # finishes, but objects cannot be in it. 5.0 holds it. Nothing to check here: say so and go on.
+        if space.local_view:
+            toggle()
+        print(f'LOCAL VIEW NOT TESTED: Blender {bpy.app.version_string} has no working local view in background')
         return None, None
-    if not obj.local_view_get(area.spaces.active):
-        # Blender 4.5 in background enters local view without the selected object: put it there, as the
-        # user's local view would have it; what is checked is that the new layer objects join it.
-        obj.local_view_set(area.spaces.active, True)
-    assert obj.local_view_get(area.spaces.active)
-    return area.spaces.active, toggle
+    return space, toggle
 
 
 def _live_eye_case(addon, scene, directory, path):
