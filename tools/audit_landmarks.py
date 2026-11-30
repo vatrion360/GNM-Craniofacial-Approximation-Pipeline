@@ -25,7 +25,7 @@ def main():
     report = audit_landmarks(labels, [mapping[label] for label in labels])
     report.update(model_sha256=sha256_file(args.npz), proximity_threshold_mm=args.near_mm,
                   candidate_proximity_is_not_anatomical_equivalence=True,
-                  marker_set_sizes={'extended': 48, 'paper': 32, 'legacy': 27})
+                  marker_set_sizes={'extended': len(labels), 'paper': 32, 'legacy': 27})
     report['near_candidates'] = []
     for a, b in combinations(labels, 2):
         distance = float(np.linalg.norm(model.mu[mapping[a]] - model.mu[mapping[b]]))

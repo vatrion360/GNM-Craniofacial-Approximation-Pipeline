@@ -1,0 +1,39 @@
+positions	landmark	abbr	definition	type
+1/2	Alare	al	Most lateral point on the nasal aperture in a transverse plane determined by instrument	III
+3/4	Asterion	ast	Point located on the intersection of the parietal, temporal, and occipital bones	I
+5/6	Auriculare	au	On the zygomatic root, vertically above the center of the external auditory meatus	II
+7	Basion	ba	Median plane at the anterior extent of the foramen magnum. It can be the most posterior aspect or the most inferior median point on the foramen magnum’s anterior rim	II
+8	Bregma	b	Located where the sagittal and coronal sutures meet	I
+9/10	Coronale	co	Most lateral point on the coronal suture	III
+11/12	Dacryon	d	Point on the medial border of the orbit where the lacrimomaxillary suture meets the frontal bone	I
+13/14	Ectoconchion	ec	Lateral point on the orbit at a line that bisects the orbit transversely	II
+15/16	Ectomolare	ecm	Most lateral point on the lateral surface of the alveolar crest, along the second molar on the maxilla	III
+17/18	Frontomalare anterior	fma	Most anterior projecting point on the frontomalare suture	III
+19/20	Frontomalare orbitale	fmo	Point located on the orbital rim marked by the zygomaticofrontal suture	II
+21/22	Frontomalare temporale	fmt	Most lateral part of the zygomaticofrontal suture	III
+23/24	Frontotemporale	ft	Most anterior and medial point of the inferior temporal line, on the zygomatic process of the frontal bone	II
+25	Glabella	g	Most projecting anterior median point on lower edge of the frontal bone, on the brow ridge, between the superciliary arches and above the nasal root	II
+26	Gnathion	gn	median point halfway between pogonion and menton	III
+27/28	Gonion	go	Point on the rounded margin of the angle of the mandible, bisecting two lines one following vertical margin of ramus and one following horizontal margin of corpus of mandible	II
+29	Incision	inc	Point at the occlusal surface where the upper central incisors meet	II
+30	Infradentale	id	Median point at the superior tip of the septum between the mandibular central incisors	II
+31	Inion	i	Median point between the apices of the superior nuchal lines at the base of the external occipital protuberance	II
+32	Lamda	l	Point at which the two legs of the lamboid suture and sagital suture meet	I
+33/34	Mastoidale	ms	Most posterior point of the mastoid notch	II
+35/36	Maxillofrontale	mf	Located at the intersection of the anterior lacrimal crest with the frontomaxillary suture	I
+37	Menton	me	Most inferior median point of the mental symphysis	III
+38/39	Mid-supraorbital	mso	Point on the anterior aspect of the superior orbital rim, at the line that vertically bisects the orbit	II
+40	Nasion	n	Located as the intersection of the naso-frontal sutures in the median plane	I
+41	Ophistion	o	Median point on the anterior side of the foramen magnum’s posterior rim	II
+42	Opisthocranion	op	Most posterior median point of the occipital bone, instrumentally determined as the greatest chord length from glabella	III
+43/44	Orbitale	or	Most inferior point on the inferior orbital rim. Usually falls along the lateral half of the orbital margin	II
+45	Pogonion	pg	Most anterior median point on the mental eminence of the mandible	III
+46/47	Porion	po	Most superior point on the upper margin of the external auditory meatus	II
+48	Prosthion	pr	Median point between the central incisors on the anterior margin of the maxillary alveolar rim	II
+49	Rhinion	rhi	Most rostral (end) point on the internasal suture	I
+50	Subspinale	ss	Deepest point seen in the profile view below the anterior nasal spine (point A)	II
+51	Supramentale	sm	Deepest median point in the groove superior to the mental eminence (point B)	II
+52	Vertex	v	Most superior point of the skull with respect to the mid sagittal plane	III
+53/54	Zygion	zy	Most lateral point on the zygomatic arch	III
+55/56	Zygomaxillare	zm	Most prominent point located at around the lower end of the zygomaxillary suture	III
+57/58	Zygoorbitale	zo	Point of intersection between zygomaxillary suture and orbit border	II

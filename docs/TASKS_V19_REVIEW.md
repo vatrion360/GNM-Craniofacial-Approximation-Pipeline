@@ -1,3 +1,5 @@
+> **Historical (5.3.0a1).** It records work before 5.3.0a1; options and modules it names (LOO, dense, local correction, `fit_identity`) were removed. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # GNM Craniofacial Approximation — analiza TASKS.md și plan revizuit
 
 Data: 29 octombrie 2026. Cod analizat: `main`, commit
@@ -60,7 +62,7 @@ revizie. Fișierele `test_addon_v13_headless.py` și `v13-test/` nu sunt prezent
 
 ## 2. Răspunsurile auditului T0.1
 
-Toate referințele `fișier:linie` de mai jos se referă la commit-ul indicat sus.
+Pentru revizia de după PR #63, vezi [auditul T0.1 din 20 noiembrie](AUDIT.md). Răspunsurile de mai jos și referințele `fișier:linie` descriu commit-ul din 29 octombrie.
 Sursa poate fi consultată la:
 https://github.com/vatrion360/GNM-Craniofacial-Approximation-Pipeline/tree/49a8ac1dfe263ef5c7c176a513fc05b67dc858e2
 
@@ -121,11 +123,11 @@ de acceptare din task sunt îndeplinite.
 
 | Task | Stare | Ce trebuie păstrat / adăugat |
 | --- | --- | --- |
-| T0.1 | Audit istoric existent; actualizare necesară | `docs/AUDIT.md` este din septembrie. Nu crea simultan `audit.md`: coliziune de nume pe Windows. |
-| T0.2 | Parțial | Exemple sintetice și teste end-to-end există; lipsește runnerul comparativ cu configurații externe. CT-urile nu sunt o condiție pentru dezvoltare. |
-| T0.3 | Parțial | `quality.py` are reversări de normale, degenerări, contacte și clearance local. Lipsesc interfața unitară, unele metrici regionale/profil și unghiul minim. |
+| T0.1 | Actualizat după PR #63 | [Auditul T0.1](AUDIT.md) documentează cele opt întrebări la revizia `af97f88`, cu surse fixate pe commit și verificări Python, Blender și T0.2. |
+| T0.2 | Implementat pentru regresie offline | Runnerul [T0.2](OFFLINE_BASELINE.md) repetă fituri din configurații externe și compară un snapshot numeric. Referința inclusă acoperă două cazuri sintetice. |
+| T0.3 | Indicatori geometrici implementați în CLI | [CLI pentru coerență](MESH_COHERENCE.md) măsoară procentul de vertecși faciali eligibili în volumul osos revizuit. [Raportul post-fit](POSTFIT_CONSISTENCY.md) acoperă unghiul minim, deformările și contactele înregistrate. Opțiunea `--coverage-review` măsoară aria osoasă fără acoperire cutanată pe normala exterioară, în limita distanței documentate. Opțiunea `--thickness-review` măsoară grosimile la puncte osoase pe direcții documentate și raportează minimul, mediana și maximul pe regiune. Opțiunile `--profile-reference` și `--profile-review` măsoară eroarea la repere cutanate omoloage, în 3D și în planul sagital documentat. Verificările pe geometrii sintetice sunt distincte de validarea manuală pe subiecți CT. |
 | A1.1–A1.3 | Parțial | Există un tabel citat și selecția/aplicarea lui; lipsesc schema generală, migrarea tuturor constantelor și comparația între tabele. |
-| A1.4 | Lipsește | Nu există ponderare explicită după SD. Ponderile curente sunt influențe relative. |
+| A1.4 | Implementat pentru fitul offline | CLI și Blender pot pondera reperele și regiunile dense după SD dintr-un tabel selectat explicit. Pentru valorile lipsă se păstrează ponderea de bază. Raportul înregistrează sursa și ponderile efective. [Protocol de ponderare](TISSUE_SCENARIOS.md#optional-sd-weighting-a14-offline-fits) |
 | A1.5 | Parțial | Normale și proveniența direcției există; lipsește direcția definită de fiecare sursă tisulară. |
 | A1.6 | Parțial | Există unele metadate de populație/sex; lipsesc estimatorul, postura și verificarea lor sistematică. |
 | A2.1–A2.4 | Lipsește | Nu există ansamblu Monte Carlo, covarianță, calibrare sau intervale predictive. Heatmap-ul actual este corect etichetat drept deplasare. |
@@ -137,21 +139,21 @@ de acceptare din task sunt îndeplinite.
 | A4.5 | Parțial | Mandibula poate avea plan separat și confirmarea articulației; lipsesc instrumentul dedicat condil–fosă și verificarea contactului dentar. |
 | A4.6 | Lipsește | Nu există eșantionarea sensibilității la poziția mandibulei. |
 | A4.7 | Lipsește | Fitul utilizează toate cele 253 de componente. |
-| A5 | Parțial | Există validări, strict, protocol înghețat și QC obligatoriu; lipsește contractul unic pass/warn/block/override și intervalele anatomice configurate. |
-| A6 | Parțial | Priorul neutru este deja implicit. Lipsesc comparația neutral/prior, justificarea obligatorie și tratarea structurată a vârstei. |
-| A7.1 | Substanțial, dar incomplet | `report.py` și `provenance.py` au versiuni, hash-uri, coeficienți, transformare, setări, reziduuri și metadate. Extindem acest raport, nu construim unul concurent. |
-| A7.2 | Lipsește | Nu există un domeniu de validitate alimentat de evaluări independente. Poate rămâne neconfigurat. |
-| A7.3 | Parțial | V19 separă copia neutră de prezentarea cu UV/expresii. Lipsesc modurile formale de export, etichetele obligatorii și capturile în Frankfort. |
-| B1 | Parțial | Solverul statistic este deja comun. Corecția locală este încă SciPy/offline; lipsește varianta NumPy și operatorul Finalize. |
-| B2.1 | Parțial | Există definiții și sugestii de plasare, fără atlas pe craniu de referință. |
+| A5 | Contract implementat; export gating deschis | [A5.1](CHECK_POLICY.md) adaugă verificări explicite pe raportul salvat, pass/warn/block/not_assessed, criterii configurate și excepții auditate în CLI/record/Blender. Noul [export explicit](SAVED_FIT_EXPORT.md) aplică gate-ul în modul scientific; exporturile mesh preexistente își păstrează comportamentul. Nu furnizează praguri anatomice sau validare. |
+| A6 | Parțial | Priorul neutru este implicit; comparația neutral/prior cu justificare este opt-in ([A6.1](TASK_A6_1.md)). Metadatele de vârstă și compararea descriptivă cu intervalele tabelelor sunt implementate ([A6.2](TASK_A6_2.md)). Comparația explicită din Blender este disponibilă ([A6.3](TASK_A6_3.md)); selectarea automată a tabelului și justificarea obligatorie pentru fluxurile priorului preexistente rămân neimplementate. |
+| A7.1 | Substanțial, dar incomplet | `report.py` și `provenance.py` au versiuni, hash-uri, coeficienți, transformare, setări, reziduuri și metadate. Extindem acest raport, nu construim unul concurent. Primul increment [A7.1](APPROXIMATION_RECORD.md) adaugă o vedere derivată opțională cu verificarea exporturilor; asocierea explicită a unui raport A2.1 păstrează statutul necalibrat și avertismentele ([incrementul 2](TASK_A7_1_LINKS.md)). [Exportul explicit din Blender](BLENDER_APPROXIMATION_RECORD.md) folosește raportul fitului salvat și procesul Python extern. Calibrarea și domeniul validat rămân deschise. |
+| A7.2 | Cadru implementat; dovezi manuale | [Comparație explicită](VALIDITY_DOMAIN.md) pe configurație, semnătură de rulare și observații legate de raport. Bannere pentru nepotrivire/date lipsă; valorile regionale și N provin exclusiv din declarația operatorului. Nu există un domeniu validat independent livrat cu software-ul. |
+| A7.3 | Export neutru și capturi implementate; prezentare/incertitudine deschise | [A7.3.1](SAVED_FIT_EXPORT.md) exportă fitul neutru salvat, cu mod explicit, material gri, etichete, proveniență și gate A5 pentru scientific. [A7.3.2](STANDARDIZED_CAPTURES.md) adaugă trei capturi ortografice cu bară de scară din cadrul revizuit salvat, într-un proces Blender separat. Nu exportă încă copiile texturate sau incertitudinea finală. |
+| B1 | Finalizare Blender disponibilă pentru fit cu markeri | [B1.1](NUMPY_LOCAL_SPLINE.md) adaugă solverul NumPy opt-in pentru nucleul 3D existent `-r`. [B1.2](LOCAL_CORRECTION_PREPARATION.md) mută selecția centrelor/caps în modul comun NumPy, folosit offline, cu audit de selecție și regresii exacte. Pipeline-ul rămâne implicit pe SciPy. [B1.3](BLENDER_LOCAL_FINALIZE.md) adaugă comanda explicită de finalizare din markerii curenți, pe o copie separată, cu Undo, proveniență și QC geometric de bază. |
+| B2.1 | Atlas implementat; resursele anatomice rămân externe | [Fișa reperului](PLACEMENT_ATLAS.md) separă definițiile documentate de notele moștenite. Craniul opțional și adnotările revizuite sunt furnizate de operator. Niciun punct nu se transferă pe caz. |
 | B2.2–B2.4 | Lipsește | ICP-ul actual aliniază GNM, nu transferă repere de pe un atlas osos. Lipsesc propunerile, coada lor de revizie și sesiunile A/B. |
 | B3 | Lipsește ca wizard | Există opțiuni pentru fragmente/scalp/mandibulă; nu există scenarii declarative complete. |
-| B4 | Parțial | Reutilizăm QC existent; lipsesc panoul unificat, benzile tisulare și corecția explicită opțională. |
+| B4 | Rezumat diagnostic implementat; verificări anatomice parțiale | [B4.1](POSTFIT_CONSISTENCY.md) reunește QC salvat, contacte, statistici de clearance local și unghiurile triunghiurilor exportate în CLI/Blender. Defectele cunoscute rămân roșii; lipsurile rămân neevaluate. Nu furnizează încă distanță semnată volumetrică, acoperire pe arie, benzi tisulare regionale sau corecție automată. |
 | B5 | Parțial | Proveniență pe obiecte/regiuni/markeri există; lipsesc atributele per-față și propagarea calibrată spre ponderi/incertitudine. |
 | C1 | Lipsește ca detector | Există raport de asimetrie și câmp de modificare craniană. Acestea nu diagnostichează etiologia sau patologia. |
 | C2 | Lipsește | Controalele post-fit pentru dantură nu compară automat dinții GNM cu dentiția observată. |
 | C3 | Parțial; CT manual | Există holdout de markeri și protocol documentat, nu un harness complet de validare CT. Păstrăm exporturile necesare evaluării manuale. |
-| T-FINAL | De rescris | Packaging, changelog, CI și CSV v3 există. Folosim numerotare ulterioară V19 și o bază nouă fixată prin commit. |
+| T-FINAL | Candidat pregătit pentru verificare | [Livrare 5.1.0rc1 / add-on 20.0.0](T_FINAL.md), pe baza integrată `4217ea4`. Pachet Python, ZIP Blender și verificări de instalare și regresie. |
 
 Module importante reutilizabile: `cranio/quality.py`, `cranio/report.py`,
 `cranio/provenance.py`, `cranio/protocol.py`, `cranio/craniometry.py`,

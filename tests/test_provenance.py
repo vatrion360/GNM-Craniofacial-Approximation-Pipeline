@@ -1,4 +1,5 @@
 import json
+from pathlib import Path
 import numpy as np
 import pytest
 from cranio.backend import GNMBackend
@@ -14,10 +15,11 @@ from cranio.validation import sha256_file
 
 def test_all_orbital_pairs_are_audited():
     pairs = bilateral_pairs()
-    assert len(pairs) == 17
-    assert ('Orbita_Dr_Int', 'Orbita_St_Int') in pairs
-    assert ('Orbita_Dr_Ext', 'Orbita_St_Ext') in pairs
-    assert side_of('Orbita_Dr_Ext') == -1 and side_of('Orbita_St_Int') == 1
+    assert len(pairs) == 29
+    assert ('Dacryon_Right', 'Dacryon_Left') in pairs
+    assert ('Ectoconchion_Right', 'Ectoconchion_Left') in pairs
+    assert side_of('Ectoconchion_Right') == -1 and side_of('Dacryon_Left') == 1
+    assert side_of('Orbita_Dr_Ext') == -1 and side_of('Orbita_St_Int') == 1  # old aliases
 
 
 def test_multiline_csv_and_duplicate_headers(tmp_path):
@@ -61,11 +63,13 @@ def test_invalid_prior_archives(tmp_path, kind):
 
 
 def test_report_replay_and_protocol_freeze(tmp_path, model_file, marker_file):
-    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'face.obj'), regularization='30', geometry_qc='full')
+    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'face.obj'), sigma_n_mm=1., sigma_t_mm=1., geometry_qc='full')
     assert run_pipeline(cfg) == 0
     report = json.loads(open(cfg.output_json).read())
-    assert report['schema_version'] == 2 and report['solver']['converged'] and report['solver']['irls_layers'] == 1
+    assert report['schema_version'] == 2 and report['solver']['converged'] and report['solver']['revision'] == 'gnm-joint-1'
     assert report['software']['implementation']['files']['cranio/optimize.py']
+    assert 'bundled_tissue_defaults' not in report
+    assert report['software']['implementation']['files']['cranio/data/tissue/schema.json']
     model, transform = GNMBackend(str(model_file)).load(), report['transform']
     replay = transform['scale']*(model.generate(report['identity_coefficients']) @ np.array(transform['rotation']).T)+transform['translation_mm']
     assert np.max(np.linalg.norm(replay-model.mu, axis=1)) < .001
@@ -114,10 +118,10 @@ def test_report_replay_and_protocol_freeze(tmp_path, model_file, marker_file):
     for split_hash in ('g'*64, None, 'c'*63):
         with pytest.raises(ValueError, match='SHA-256'):
             frozen_from_report(report, 'ct-study/r1', split_hash)
-    cfg.dense_weight = .6
+    cfg.prior_strength = 2.
     with pytest.raises(ValueError, match='settings'):
         validate_protocol(cfg, meta, targets, sha256_file(model_file))
-    cfg.dense_weight = .5
+    cfg.prior_strength = 1.
     meta['marker_records'][targets[0].label]['bone_source_geometry_sha256'] = 'f'*64
     with pytest.raises(ValueError, match='changed source'):
         validate_protocol(cfg, meta, targets, sha256_file(model_file))
@@ -131,7 +135,35 @@ def test_qc_failure_keeps_report_with_nonzero_exit(tmp_path, model_file, marker_
         result['status'] = 'needs_review'
         return result
     monkeypatch.setattr(cranio.quality, 'geometry_quality', forced_failure)
-    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'face.obj'), regularization='30', geometry_qc='full', require_qc=True)
+    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'face.obj'), sigma_n_mm=1., sigma_t_mm=1., geometry_qc='full', require_qc=True)
     assert run_pipeline(cfg) == 3
     report = json.loads(open(cfg.output_json).read())
     assert report['status'] == 'completed' and report['geometry_quality']['status'] == 'needs_review'
+
+
+def test_required_full_qc_without_bone_retains_diagnostic_artifacts(tmp_path, model_file, marker_file):
+    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path/'case.obj'),
+                         sigma_n_mm=1., sigma_t_mm=1., geometry_qc='full', require_qc=True)
+    assert run_pipeline(cfg) == 3
+    report = json.loads(Path(cfg.output_json).read_text())
+    assert report['status'] == 'completed' and Path(cfg.output).is_file()
+    assert report['geometry_quality']['status'] == 'incomplete_checks'
+    assert any('clearance was not assessed' in text for text in report['warnings'])
+
+
+@pytest.mark.parametrize('name', ['tissue/table.json', 'landmarks.json'])
+def test_bundled_data_changes_are_included_in_implementation_hash(tmp_path, monkeypatch, name):
+    from cranio import provenance
+    package = tmp_path/'cranio'
+    data = package/'data'
+    (data/'tissue').mkdir(parents=True)
+    (package/'provenance.py').write_text('# synthetic source fixture')
+    for fixture in ('tissue/table.json', 'landmarks.json'):
+        (data/fixture).write_text('{"revision":"before"}')
+    monkeypatch.setattr(provenance, '__file__', str(package/'provenance.py'))
+    before = provenance.implementation_manifest()
+    assert f'cranio/data/{name}' in before['files']
+    (data/name).write_text('{"revision":"after"}')
+    after = provenance.implementation_manifest()
+    assert before['source_sha256'] != after['source_sha256']
+    assert before['files']['cranio/provenance.py'] == after['files']['cranio/provenance.py']

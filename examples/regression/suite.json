@@ -1,0 +1,18 @@
+{
+  "mean_model": [
+    "--input",
+    "../synthetic_markers.csv",
+    "--sigma-n-mm",
+    "1",
+    "--sigma-t-mm",
+    "1"
+  ],
+  "sparse_offset": [
+    "--input",
+    "sparse_offset.csv",
+    "--sigma-n-mm",
+    "1",
+    "--sigma-t-mm",
+    "1"
+  ]
+}

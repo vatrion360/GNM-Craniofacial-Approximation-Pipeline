@@ -1,0 +1,149 @@
+{
+  "cases": {
+    "mean_model": {
+      "config": {
+        "case_posture": null,
+        "exclude": [],
+        "exclude_outliers": false,
+        "geometry_qc": "basic",
+        "identity_subspace": "all",
+        "overwrite": false,
+        "prior_compare": false,
+        "prior_justification": null,
+        "prior_strength": 1.0,
+        "prior_weight": 1.0,
+        "require_qc": false,
+        "seed": 42,
+        "sigma_n_mm": 1.0,
+        "sigma_t_mm": 1.0,
+        "skull_flip_normals": false,
+        "skull_normals_reviewed": false,
+        "strict": false,
+        "tissue_axis": "unconfigured",
+        "tissue_compare": null,
+        "tissue_labels": []
+      },
+      "converged": true,
+      "inputs": {
+        "markers": {
+          "sha256": "a225146462357ff5ee3ef8952de14e28706cfb76289c390b218fc45fc987b169"
+        },
+        "model": {
+          "sha256": "e3710378cbf8c765f79a9cef5732376fc995f52b5541195e8945dacaaa5c43de"
+        }
+      },
+      "lambda": 1.0,
+      "metrics": {
+        "displacement_from_posed_mean": {
+          "count": 17821,
+          "max_mm": 3.4809342861069267e-14,
+          "mean_mm": 1.0076736115021302e-14,
+          "median_mm": 7.105427357601002e-15,
+          "p95_mm": 2.847716647714797e-14,
+          "rmse_mm": 1.3920733259479989e-14
+        },
+        "final_fit": {
+          "count": 48,
+          "max_mm": 3.1776437161565096e-14,
+          "mean_mm": 9.836226068628113e-15,
+          "median_mm": 1.4210854715202004e-14,
+          "p95_mm": 2.8421738369791376e-14,
+          "rmse_mm": 1.4156149678466734e-14
+        },
+        "statistical_fit": {
+          "count": 48,
+          "max_mm": 3.1776437161565096e-14,
+          "mean_mm": 9.836226068628113e-15,
+          "median_mm": 1.4210854715202004e-14,
+          "p95_mm": 2.8421738369791376e-14,
+          "rmse_mm": 1.4156149678466734e-14
+        }
+      },
+      "outputs": {
+        "output": {
+          "sha256": "1c916717a78f792b9369509a7351ac1631c47a3762646b9e6bde7f75c429033b"
+        },
+        "output_error_mesh": {
+          "sha256": "b273d3f1c4583db888b1e6905e714d44d8005104b466c329866e3c82c92e07d6"
+        },
+        "output_statistical": {
+          "sha256": "1c916717a78f792b9369509a7351ac1631c47a3762646b9e6bde7f75c429033b"
+        }
+      },
+      "scale": 1.0
+    },
+    "sparse_offset": {
+      "config": {
+        "case_posture": null,
+        "exclude": [],
+        "exclude_outliers": false,
+        "geometry_qc": "basic",
+        "identity_subspace": "all",
+        "overwrite": false,
+        "prior_compare": false,
+        "prior_justification": null,
+        "prior_strength": 1.0,
+        "prior_weight": 1.0,
+        "require_qc": false,
+        "seed": 42,
+        "sigma_n_mm": 1.0,
+        "sigma_t_mm": 1.0,
+        "skull_flip_normals": false,
+        "skull_normals_reviewed": false,
+        "strict": false,
+        "tissue_axis": "unconfigured",
+        "tissue_compare": null,
+        "tissue_labels": []
+      },
+      "converged": true,
+      "inputs": {
+        "markers": {
+          "sha256": "42d0255f1fdcb73c8bd9837d2f620639ede18b9ffc4442214d5cc133b56acb68"
+        },
+        "model": {
+          "sha256": "e3710378cbf8c765f79a9cef5732376fc995f52b5541195e8945dacaaa5c43de"
+        }
+      },
+      "lambda": 1.0,
+      "metrics": {
+        "displacement_from_posed_mean": {
+          "count": 17821,
+          "max_mm": 1.838206655637439,
+          "mean_mm": 0.5442376595049379,
+          "median_mm": 0.43998413007408566,
+          "p95_mm": 1.1627860539806676,
+          "rmse_mm": 0.6327383644963719
+        },
+        "final_fit": {
+          "count": 8,
+          "max_mm": 0.8715912151313038,
+          "mean_mm": 0.26741041141131444,
+          "median_mm": 0.15967925874127625,
+          "p95_mm": 0.7270923379090584,
+          "rmse_mm": 0.3749127983568167
+        },
+        "statistical_fit": {
+          "count": 8,
+          "max_mm": 0.8715910444125929,
+          "mean_mm": 0.26741040390558146,
+          "median_mm": 0.15967933221544825,
+          "p95_mm": 0.7270922285178942,
+          "rmse_mm": 0.37491275499847343
+        }
+      },
+      "outputs": {
+        "output": {
+          "sha256": "eb0af4ba33dde89435fc06b87149ed01f657eb0447a6a7b25398ec3c462fae1c"
+        },
+        "output_error_mesh": {
+          "sha256": "47ebec3583ad75e7280a08d5d31b006a11e9382bad7726ed14e1118ff553e12d"
+        },
+        "output_statistical": {
+          "sha256": "eb0af4ba33dde89435fc06b87149ed01f657eb0447a6a7b25398ec3c462fae1c"
+        }
+      },
+      "scale": 1.0
+    }
+  },
+  "schema": "gnm.offline-baseline.v1"
+}

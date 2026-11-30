@@ -1,4 +1,133 @@
+> **Historical (5.3.0a1).** The `--local-correction` paragraph describes an option removed in 5.3.0a1. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # Specialist workflow
+
+## Guided donor workflow in Blender
+
+Open **3D View → Sidebar → GNM Markers**. The numbered tabs select a step.
+**Next step** checks the current and preceding steps. Select a blocker to
+activate its marker. **Show all affected markers** expands grouped findings.
+The interface follows Blender’s language preference, including Romanian.
+Steps 1–5 need only the skull and the values you enter. The GNM head enters
+at step 6. Anatomical information (7) is optional: its findings never block
+the next step or the export. A case saved by an add-on before this workflow is
+refused when opened. Start a new case with
+**New case**; the old scene stays in the file unchanged.
+
+1. **Case** records the case, operator, acquisition conditions, declared age
+   interval and sex assessment, and donor identity.
+2. **Skull** registers the observed meshes and checks metric scale. Pick the
+   two endpoints of a known length with the eyedropper beside A and B: a click
+   on the registered skull puts the endpoint on the nearest vertex of the
+   clicked triangle (two existing objects can be chosen instead). Enter the
+   reference distance and its tolerance. Record the laterality review. The
+   mandible articulation and the anatomical reference frame are here too.
+3. **Craniometry** holds the cranial measurements (Table 3), the cranial
+   features and the eyes. A distance constraint needs its tolerance σ.
+4. **Markers** places each included marker and enters its values. **Add
+   missing markers** adds the catalogue markers not yet in the case, unplaced;
+   markers copied from Craniometry and entered values are kept, and a marker
+   kept under an older spelling is not added twice. Select its
+   landmark type and constraint, inspect the estimated normal and record the
+   review. Replacing a placement or changing its recorded normal requires
+   another review.
+   The bone point, target, peg and donor ghost are small meshes that share a
+   status colour, shown through a status material in the default Solid view
+   (and through the object colour in Object Color mode). Grey means unplaced,
+   blue means excluded, and amber indicates pending source verification or
+   missing values. Red calls for review of placement, landmark type, normal
+   or target. Green means that the marker is ready on the bone side; its GNM
+   correspondence is reviewed at step 6. The list names the issue.
+   Select the landmark type according to the protocol's definition of the bone
+   point. Type I locates it at an anatomical junction, type II by local
+   curvature, and type III by its position relative to a reference, such as
+   an endpoint used to measure maximum width. The constraint separately
+   controls how the fit uses that marker. [Bookstein, Morphometric Tools for Landmark Data](https://www.cambridge.org/core/books/abs/morphometric-tools-for-landmark-data/retrospect-and-prospect/F1AD2DBA463A2C5E2EE7C285DA001DB7)
+   **Values for this marker** takes a depth in mm, surface normal or explicit
+   world direction, both positive sigmas in mm, a source and a note. Normal σ
+   is the uncertainty of the depth along the bone normal; from a tissue table
+   it is the SD of the depth for the declared group or, with only the 10th and
+   90th percentiles, (p90 − p10) / 2.56 under a normal distribution. Tangent σ
+   is how precisely the point can be located on the bone, larger for type II
+   and III landmarks; NORMAL and MINIMUM markers do not need it.
+   Legacy tissue depths remain visible. Entering a manual depth and direction
+   applies them to the skin target. A bilateral copy is independent and
+   editable. A copied normal uses the partner’s surface normal. An explicit
+   world vector is copied literally and may need reorientation. The values CSV
+   accepts partial tables by label, including incomplete rows. Blank fields
+   clear the corresponding manual inputs. Import checks the whole table before
+   applying edits.
+5. **Marker checks** exposes targets, bilateral widths, depth differences,
+   exclusions, unilateral minimum-thickness constraints and dental
+   consistency. For an included marker with a reviewed normal, the panel
+   resolves the current bone-to-target offset into a signed normal component
+   and a tangential length. For example, a 5 mm target can have +4 mm along the
+   normal and 3 mm in the tangent plane. These numbers describe the target
+   before fitting. Both sigmas use this same surface frame, including when
+   a world vector sets the direction of depth.
+   Each excluded marker needs a reason. The three full-position anchors needed
+   for similarity alignment must be non-collinear, and the complete set of
+   fitted donor centres must contain four noncoplanar points.
+   A warning (never a blocker) names two used markers that nearly coincide:
+   bone points closer than 4 mm, or catalog markers whose GNM skin vertices
+   lie closer than 4 mm on the mean face (Acanthion, Nasospinale and
+   Subspinale; Midphiltrum and Subspinale; Orbitale and Zygoorbitale;
+   Frontomalare anterior and orbital). Both weigh one region twice in the
+   fit: keep one, or check that both placements are intended.
+6. **GNM head and fit** loads the local GNM v3 archive and verifies its hash and
+   triangle topology. Select a row
+   to inspect its atlas card and donor vertex. Confirming the correspondence
+   records the label, vertex and donor checksum. Picking selects the nearest
+   corner of the clicked donor triangle and records that choice. Reload the
+   model to apply external JSON map edits. Each changed correspondence needs
+   review. The live preview and the manual preview may run before every
+   correspondence is reviewed; Run diagnostics, Finalize and the export need
+   them all reviewed. Skin follows skull, the pose sensitivity and the marker
+   diagnosis are here. **Run diagnostics** fits the case and checks it.
+   Inspect findings and record the reason for accepting any that remain.
+   Editing the inputs invalidates the diagnostic review.
+7. **Anatomical information** (optional) shows the nose and eye
+   constructions, the anatomical rules and the post-fit presentation.
+8. **Export** writes a ZIP with a world-mm OBJ, displacement PLY, marker CSV
+   v3, JSON review and a reviewer checklist with SHA-256 hashes. A second
+   specialist can record a review here. The checklist records whether it took
+   place. Reopen a saved case and reload its GNM archive to resume fitting.
+
+The manual solver uses a similarity-aligned neutral GNM donor and a Gaussian
+radial basis displacement field. The normal and tangent sigmas weight their
+respective residuals. A normal-only constraint supplies one observation.
+A unilateral minimum acts when skin falls short along the surface normal.
+Protected vertices retain their aligned donor positions. The initial RBF
+radius (35 mm), field scale (10 mm), and alert level (3 σ) are editable
+engineering settings. The live timing reports the last evaluation and mesh
+update on the current machine. Full diagnostics run on demand.
+
+Fold screening counts triangles whose area normal collapsed or reversed
+relative to the aligned donor. The diagnostic also checks contact between exterior
+skin triangles on the aligned donor and on the result. It skips pairs that
+share a vertex. The reviewer can find the original GNM face indices of every
+new pair in `diagnostic.self_contacts.new_face_pairs` in the exported review.
+The comparable-face count covers faces with area on both surfaces. A partial
+check requires a review note. If the candidate budget runs out, the
+new-pair count is unavailable. Bone screening uses the signed nearest surface
+at exterior skin vertices and separately records sources with unreviewed
+normals. Open fragments limit the interpretation of this check. The vertex
+displacement screen uses the nearest included site's normal and sigmas.
+The report also records marker residuals, fixed-pose influence (mean leverage
+over observed directions), and RMS distance to the linear GNM identity span.
+These quantities describe this fit. Anatomical accuracy requires independent
+reference data.
+
+To reproduce a reviewed manual OBJ from the exported v3 CSV, use a new
+output filename.
+
+```bash
+python gnm_reconstruct.py --input markers.csv --npz models/gnm_head.npz --output donor.obj
+```
+
+**Expert** exposes the existing tissue scenarios, fragment tools, ICP,
+statistical live/offline fitting and documentation tools. The following
+sections describe the specialist procedures, including the statistical path.
 
 ## Case preparation
 

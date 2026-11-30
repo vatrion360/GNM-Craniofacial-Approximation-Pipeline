@@ -42,38 +42,72 @@ def triangles_contact(a, b, tolerance=1e-8):
     return ~np.any(separated, axis=1)
 
 
+def _overlapping_boxes(tri, triangles, tolerance):
+    """Sweep triangle boxes in bounded blocks. Return original face indices."""
+    lower, upper = tri.min(axis=1), tri.max(axis=1) + tolerance
+    axis = np.argmax(np.ptp(lower, axis=0))
+    order = np.argsort(lower[:, axis], kind='stable')
+    lower, upper = lower[order], upper[order]
+    for start in range(0, len(order), 32):
+        rows = np.arange(start, min(start + 32, len(order)))
+        stop = np.searchsorted(lower[:, axis], upper[rows, axis].max(), side='right')
+        for first in range(start + 1, stop, 512):
+            cols = np.arange(first, min(first + 512, stop))
+            overlap = rows[:, None] < cols
+            for dim in range(3):
+                overlap &= lower[rows, dim, None] <= upper[cols, dim]
+                overlap &= upper[rows, dim, None] >= lower[cols, dim]
+            a, b = np.nonzero(overlap)
+            left, right = order[rows[a]], order[cols[b]]
+            adjacent = (triangles[left, :, None] == triangles[right, None, :]).any(axis=(1, 2))
+            if np.any(~adjacent):
+                yield left[~adjacent], right[~adjacent]
+
+
 def self_contacts(vertices, triangles, candidate_limit=2_000_000):
-    """Complete broad-phase search with a fail-closed computational budget."""
-    from scipy.spatial import cKDTree
-    tri = vertices[triangles]
-    if not len(tri):
-        return dict(complete=True, pairs=[], candidate_pairs_tested=0)
-    centers = tri.mean(axis=1)
-    radii = np.linalg.norm(tri-centers[:, None], axis=2).max(axis=1)
-    maximum = radii.max()
-    lower, upper, tree = tri.min(axis=1), tri.max(axis=1), cKDTree(centers)
-    pending, contacts, tested = [], [], 0
-    def check(pairs):
-        array = np.asarray(pairs, dtype=int)
-        contacts.extend(array[triangles_contact(tri[array[:, 0]], tri[array[:, 1]])].tolist())
-    for i, center in enumerate(centers):
-        ids = np.asarray(tree.query_ball_point(center, radii[i]+maximum+1e-8), dtype=int)
-        ids = ids[ids > i]
-        if not len(ids):
-            continue
-        ids = ids[np.all(lower[ids] <= upper[i]+1e-8, axis=1) & np.all(upper[ids] >= lower[i]-1e-8, axis=1)]
-        adjacent = np.any(triangles[ids, :, None] == triangles[i][None, None, :], axis=(1, 2))
-        ids = ids[~adjacent]
-        tested += len(ids)
-        if tested > candidate_limit:
-            return dict(complete=False, pairs=contacts, candidate_pairs_tested=tested, reason='candidate budget exceeded')
-        pending.extend((i, int(j)) for j in ids)
-        if len(pending) >= 4096:
-            check(pending)
-            pending = []
-    if pending:
-        check(pending)
-    return dict(complete=True, pairs=contacts, candidate_pairs_tested=tested)
+    """Test nonadjacent candidates within the budget, also in Blender's NumPy runtime."""
+    tri = np.asarray(vertices, dtype=float)[triangles]
+    pairs, tested = [], 0
+    if len(tri):
+        for left, right in _overlapping_boxes(tri, triangles, 1e-8):
+            count = min(len(left), candidate_limit - tested)
+            for start in range(0, count, 1024):
+                part = slice(start, min(start + 1024, count))
+                a, b = left[part], right[part]
+                hit = triangles_contact(tri[a], tri[b])
+                pairs.extend(np.sort(np.column_stack((a[hit], b[hit])), axis=1).tolist())
+            tested += count
+            if count < len(left):
+                return dict(complete=False, pairs=sorted(pairs), candidate_pairs_tested=tested,
+                            reason='candidate budget exceeded')
+    return dict(complete=True, pairs=sorted(pairs), candidate_pairs_tested=tested)
+
+
+def donor_surface_contacts(reference, final, triangles, skin_mask, candidate_limit=2_000_000):
+    """Compare comparable nondegenerate exterior faces in aligned donor and result."""
+    selected = np.flatnonzero(np.all(skin_mask[triangles], axis=1))
+    valid = np.ones(len(selected), dtype=bool)
+    for vertices in (reference, final):
+        tri = vertices[triangles[selected]]
+        area = np.linalg.norm(np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0]), axis=1)
+        valid &= area > 1e-10
+    faces = selected[valid]
+    summary = dict(scope='skin_exterior', exterior_faces=len(selected), comparable_faces=len(faces),
+                   candidate_limit=candidate_limit, status='not_assessed', new_face_pairs=None)
+    if not len(faces):
+        return summary
+    base = self_contacts(reference, triangles[faces], candidate_limit)
+    fit = self_contacts(final, triangles[faces], candidate_limit)
+    for stage, result in [('donor', base), ('result', fit)]:
+        summary[stage] = dict(complete=result['complete'], pairs_found=len(result['pairs']),
+                              candidates_tested=result['candidate_pairs_tested'])
+    summary['status'] = 'partial'
+    if base['complete'] and fit['complete']:
+        new = sorted(set(map(tuple, fit['pairs'])) - set(map(tuple, base['pairs'])))
+        summary['new_face_pairs'] = [[int(faces[i]), int(faces[j])] for i, j in new]
+        if len(faces) == len(selected):
+            summary['status'] = 'assessed'
+    return summary
 
 
 def sampled_bone_clearance(vertices, triangles, points, normals, budget=5000):
@@ -95,7 +129,7 @@ def sampled_bone_clearance(vertices, triangles, points, normals, budget=5000):
         nearest = int(lengths.argmin())
         clearance.append(float((closest[nearest]-point) @ normals[index]))
         distances.append(float(lengths[nearest]))
-    return dict(sample_indices=ids.tolist(), outward_clearance_mm=clearance,
+    return dict(status='assessed', sample_indices=ids.tolist(), outward_clearance_mm=clearance,
         minimum_outward_clearance_mm=min(clearance), negative_clearance_count=int(np.sum(np.asarray(clearance) < -.1)),
         tolerance_mm=.1, unsigned_distance=residual_metrics(distances),
         interpretation='Sampled local outward clearance; not a closed-volume containment certificate')
@@ -135,8 +169,12 @@ def geometry_quality(reference, statistical, final, triangles, mode='basic', ski
                 failed |= clearance['negative_clearance_count'] > 0
             else:
                 result[stage]['bone_clearance'] = dict(status='not_assessed', reason='no observed bone supplied')
-        result['status'] = 'passed_full_checks'
+        result['status'] = ('incomplete_checks' if result['final']['bone_clearance']['status'] == 'not_assessed'
+                            else 'passed_full_checks')
         result['scope_note'] = 'New defects relative to baseline; existing contacts and excluded adjacent faces still require review'
+    else:
+        for stage in ('statistical', 'final'):
+            result[stage]['bone_clearance'] = dict(status='not_assessed', reason='basic QC selected')
     if failed:
         result['status'] = 'needs_review'
     return result

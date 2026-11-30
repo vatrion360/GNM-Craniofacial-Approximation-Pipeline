@@ -1,0 +1,45 @@
+00:00.468  blend            | Read blend: "C:\Users\Admin\AppData\Local\Temp\tmpag27ms1x\recentered.blend"
+00:11.609  blend            | Read blend: "C:\Users\Admin\AppData\Local\Temp\tmpag27ms1x\workflow.blend"
+Info: 1 observed objects imported in mm. Review normals and articulation
+Info: 1 observed objects imported in mm. Review normals and articulation
+Info: 1 observed objects imported in mm. Review normals and articulation
+Info: Recentering complete: 16 objects moved by 12.00 mm (plane RMS error: 0.000 mm).
+Info: Saved as "recentered.blend"
+Info: 1 observed objects imported in mm. Review normals and articulation
+Info: 1 observed objects imported in mm. Review normals and articulation
+Error: Existing imports have different frames. Select a reference bone or import independently
+Info: 1 observed objects imported in mm. Review normals and articulation
+BLENDER_V21_ACQUISITION_PASS
+Error: Step 1 —  Case ID
+Error: Step 1 —  Case ID
+Info: Added 48; 48 markers. Existing case data preserved.
+Info: GNM model loaded: loaded (17821v, 0.7s, JSON:3)
+BLENDER_MARKER_GUIDANCE_PASS
+Info: Live fitting started.
+Error: Step 7 — Prosthion_BuzaSup Protected vertex cannot reach the marker tip; review mapping, protection or exclusion
+Error: Step 7 — Prosthion_BuzaSup Protected vertex cannot reach the marker tip; review mapping, protection or exclusion
+Error: Step 7 —  10064 vertices exceed the nearest-site displacement limit
+Error: Step 7 —  10064 vertices exceed the nearest-site displacement limit
+BLENDER_NEW_CONTACT_PAIRS 333
+BLENDER_EXTERIOR_CONTACTS {'scope': 'skin_exterior', 'exterior_faces': 22636, 'comparable_faces': 22636, 'candidate_limit': 2000000, 'status': 'assessed', 'new_face_pairs': [], 'donor': {'complete': True, 'pairs_found': 153, 'candidates_tested': 7738}, 'result': {'complete': True, 'pairs_found': 153, 'candidates_tested': 7788}}
+Info: Saved as "workflow.blend"
+Info: GNM model loaded: loaded (17821v, 0.7s, JSON:3)
+Error: Step 3 — Nasion Review skin correspondence
+Error: Step 3 — Nasion Review skin correspondence
+Info: GNM model loaded: loaded (17821v, 0.7s, JSON:3)
+Error: Step 3 —  Load and verify the GNM donor
+BLENDER_VIEWPORT_MARKERS_PASS
+Error: Step 4 — Nasion Bone surface changed; place the marker again
+Error: Step 4 — Nasion Bone surface changed; place the marker again
+Error: Step 7 —  Run diagnostics for the current inputs
+Error: Step 7 —  Run diagnostics for the current inputs
+BLENDER_WORKFLOW_PASS
+Blender 5.0.1 (hash a3db93c5b259 built 2025-12-16 01:32:30)
+OBJ import of 'first.obj' took 0.10 ms
+OBJ import of 'second.obj' took 0.10 ms
+OBJ import of 'separate.obj' took 96200 ns
+OBJ import of 'third.obj' took 0.13 ms
+OBJ import of 'legacy_shared.obj' took 0.12 ms
+OBJ import of 'adopted.obj' took 92900 ns
+
+Blender quit

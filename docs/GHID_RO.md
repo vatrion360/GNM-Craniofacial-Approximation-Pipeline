@@ -1,25 +1,100 @@
-# Ghid rapid în română: 5.0.0rc10 / addon 19.0.0
+# Ghid rapid în română: 5.3.0a1 / addon 22.0.0
 
-Addon-ul oferă **48 de markeri**, pipeline offline și verificarea mediului Python înainte de calcul. Tabelul 2 din PDF are 21 de tipuri anatomice, adică **32 de poziții**: 10 mediane și 11 perechi bilaterale. Reunirea lor cu cei 27 de markeri anteriori adaugă 21 de poziții noi.
+Addon-ul oferă **un singur set de 80 de markeri**, pipeline offline și verificarea mediului Python înainte de calcul. Tabelul 2 din PDF are 21 de tipuri anatomice, adică **32 de poziții**: 10 mediane și 11 perechi bilaterale. Reunirea lor cu cei 27 de markeri anteriori a dat 48 de poziții; cu cele 32 de poziții din tabelul autorului, catalogul actual are 80.
 
-Versiunea 18 adaugă separat **22 de repere osoase pentru cele 14 măsurători din Table 3**. Nu le adaugă automat ca ținte cutanate la cei 48 de markeri.
+Versiunea 18 adaugă separat **22 de repere osoase pentru cele 14 măsurători din Table 3**. Nu le adaugă automat ca ținte cutanate la markerii din catalog.
+
+## Pașii din Blender (fluxul cu 8 pași)
+
+Panoul **GNM Markers** urmează ordinea în care lucrezi pe un caz:
+
+| Pas | Ce faci |
+|---|---|
+| **1. Caz** | Datele cazului, operatorul, condițiile de achiziție, vârsta și sexul declarate. |
+| **2. Craniu** | Înregistrezi craniul, scara metrică, lungimea cunoscută (capetele A și B se aleg cu pipeta direct pe craniu: punctul ajunge pe cel mai apropiat vârf al triunghiului pe care ai dat clic) și lateralitatea; aici sunt și articulația mandibulei și cadrul anatomic de referință. |
+| **3. Craniometrie** | Măsurătorile din Table 3, trăsăturile craniene și ochii. O distanță are nevoie de σ-ul ei. |
+| **4. Markeri** | **Adaugă markerii lipsă** pune în caz markerii din catalog care lipsesc, neplasați (cei copiați din craniometrie rămân, fără dubluri). Plasezi markerii pe os și introduci valorile: adâncimea, direcția, σ, sursa și nota. Lângă câmpurile σ ai explicația de mai jos. |
+| **5. Verificări markeri** | Ținte, lățimi bilaterale, diferențe de adâncime, excluderi cu motiv, dentiția și geometria de poză. Doar verificări pe os. Un avertisment (nu un blocaj) arată doi markeri folosiți aproape suprapuși: puncte osoase la sub 4 mm sau aproape același vârf GNM (de exemplu Acanthion și Nasospinale, Orbitale și Zygoorbitale). Amândoi trag de aceeași zonă în fit. |
+| **6. Cap GNM și fit** | Modelul GNM, cardurile atlas și corespondențele, skin follows skull, live-ul, previzualizarea manuală, diagnosticul, diagnoza markerilor și sensibilitatea. |
+| **7. Informații anatomice** (opțional) | Construcțiile pentru nas și ochi, regulile anatomice și prezentarea după fit. |
+| **8. Export** | Pachetul revizuit, a doua revizuire, raportul și capturile. |
+
+- **Până la pasul 5 nu ai nevoie de modelul GNM.** Culoarea verde a unui marker înseamnă că e gata pe os; corespondența cu vârful GNM o revizuiești la pasul 6.
+- **Live-ul și previzualizarea manuală** pot rula și cu corespondențe nerevizuite, ca previzualizare. Diagnosticul, Finalize și exportul le cer pe toate revizuite.
+- **Pasul opțional** (7) nu blochează niciodată pasul următor sau exportul.
+- **Un caz salvat cu un add-on dinaintea acestui flux e refuzat la deschidere.** Datele din scenă rămân neatinse; butonul **Caz nou** pornește un caz într-o scenă nouă.
+
+**Cum alegi σ (pasul 4).** σ normal este incertitudinea adâncimii de-a lungul normalei osului. Dintr-un tabel de țesut, este abaterea standard (SD) pentru grupul declarat. Dacă tabelul dă doar percentilele 10 și 90, σ normal ≈ (p90 − p10) / 2,56, presupunând o distribuție normală. σ tangențial arată cât de precis poate fi localizat punctul pe os; e mai mare pentru reperele de tip II și III decât pentru tipul I. Markerii `NORMAL` și `MINIMUM` nu au nevoie de el.
+
+## Solverul statistic unic (5.3.0a1 / addon 22.0.0)
+
+Toate căile care transformă markerii într-o față (CLI-ul offline, previzualizarea live, finalizarea din Blender, fluxul ghidat și exportul lui, `cranio.evaluation`, `cranio.uncertainty`) folosesc același solver, `cranio/solver.py`. El potrivește împreună poza rigidă și coeficienții de identitate, cu scara fixată la 1, multiplicatorul priorului 1 și cel mult 50 de iterații. Aceleași intrări dau aceeași față în CLI și în Blender: identică bit cu bit în același mediu și la cel mult 0,001 mm între medii.
+
+- **σ per marker.** Greutatea unui marker vine numai din incertitudinea pe care o declari: `sigma_n_mm` pe normală și `sigma_t_mm` în planul tangent. Nicio valoare σ nu e presupusă: un marker fără σ e sărit, cu motivul „σ neintrodus”. Ponderile de încredere din catalog nu mai intră în fit. Tipuri: `FULL` (3 direcții), `NORMAL` (doar pe normală) și `MINIMUM` (activ numai când pielea e sub țintă).
+- **CSV v4** = v3 + `sigma_n_mm`, `sigma_t_mm`, `constraint` (o celulă goală se citește ca `FULL`) și `normal_x/y/z`; Blender exportă v4. Vezi [MARKERS](MARKERS.md#csv-v4-sigma-constraint-and-normal).
+- **Declarația σ pentru tot cazul.** Un CSV vechi (v1–v3) nu are σ: CLI-ul cere `--sigma-n-mm X --sigma-t-mm Y`, amândouă, refuzate pe un CSV v4. În Blender, **Declare Case Sigma** completează markerii care nu au încă σ și păstrează valorile deja introduse.
+- **Markerii aberanți sunt semnalați, nu excluși.** Un marker cu z peste 4,03 (`FULL`) sau 3,29 (`NORMAL`, `MINIMUM`) trece starea QC în `needs_review` și apare în raport. `--exclude-outliers` scoate pe rând, la cerere, cel mai depărtat marker. În Blender, un marker semnalat blochează exporturile care produc o față până îl repoziționezi sau îl excluzi cu un motiv scris.
+- **Criterii raportate** la fiecare rulare: C1 (z), C3 (plauzibilitatea identității), C4 (scară și corzi), C5 (simetrie) și C6 (convergență).
+- **Corzi.** Distanțele craniometrice revizuite intră în fit numai cu un σ propriu, confirmat; fără σ, coarda e sărită, cu motiv. Valoarea veche de 2 mm rămâne neconfirmată până o confirmi sau o schimbi.
+- **Replay donor.** Un caz ghidat semnat cu metoda veche (donor, reviziile 1–4) își reproduce fața semnată prin `python -m cranio.donor_fit`. CLI-ul pe un astfel de CSV dă fața solverului, nu fața semnată. Un caz real 21.0.10 se reproduce la cel mult 1e-6 mm, nu octet cu octet.
+- **Opțiuni retrase.** `--regularization`, `--lambda-*`, `--max-iter`, `--tolerance`, `--clip-sigma`, `--local-correction` și opțiunile TPS, opțiunile dense, `--symmetry-weight`, `--distance-weight`, `--prior-soft-*`, `--measurement-weight` și `--depth-weighting` se opresc cu o explicație; lista completă e în [CHANGELOG](../CHANGELOG.md). Corecția locală TPS și constrângerile dense au fost scoase; runda 2 va aduce osul ca inegalitate și o corecție netezită.
+
+## Construcțiile pentru nas și ochi
+
+- **Nasul** (Gerasimov în interpretarea Ullrich & Stephan 2011, Rynn 2010, Tedeschi-Oliveira 2016) se construiește doar pentru verificare: e desenat și raportat, cu abaterea feței fitate (vertexul 12296) pe axele fiecărei metode, dar nu mută niciodată fața. Formulele vin dintr-o interpretare încă neverificată pe articolele originale și poartă eticheta „source not verified”.
+- **Ochii** (Guyomarc'h et al. 2012, varianta proporțională) intră în fit doar dacă: cele 12 puncte de craniometrie `po`, `or`, `d`, `ec`, `sk`, `dlom` (ambele părți) sunt plasate și confirmate pe o sursă osoasă înregistrată (**Add Extended Bone References (+16)** adaugă `sk` și `dlom`); ambele σ sunt introduse în panoul **Eyes (Guyomarc'h 2012)**; **Eyes in the fit** e bifat; vârsta declarată are limita inferioară de cel puțin 18 ani. Fișierul de vârstă se citește numai la **Apply** (țesuturi), la exportul markerilor și la **Run diagnostics** din fluxul ghidat. SEE-ul publicat (1,4 / 1,3 / 2,3 mm) e doar text de referință.
+- Raportul spune pentru fiecare ochi de ce e sau nu e în fit și dă abaterea pe sus–jos, medial–lateral și antero-posterior. Stratul de construcții are câte un comutator pe metodă și nu ascultă de **Show GNM Ghosts**. O vârstă dată CLI-ului cu `--case-metadata`, absentă din pachet, poate pune ochii în fitul CLI deși Blender i-a lăsat afară.
+- Detalii, motivele din raport și limite: [NOSE_EYE_CONSTRUCTIONS](NOSE_EYE_CONSTRUCTIONS.md) (în engleză).
+
+## Pielea urmărește craniul (opțional)
+
+- **Ce face.** După fitul pe markeri, trei pași țin pielea afară din os și o trag spre grosimile markerilor cazului:
+  - pasul 1, în model: observații de câmp în solver;
+  - pasul 2, în afara modelului: o corecție netezită cu σ, cu intensitatea aleasă prin GCV;
+  - pasul 3: proiecția finală, după care nu mai rămâne piele în os.
+- **Câmpul de grosime** vine numai din markerii cazului: în fit, `FULL` sau `NORMAL`, cu adâncime și σ introduse, os observat, pe o zonă GNM a feței. Un marker contează în raza **R** pe care o introduci. R nu are valoare implicită.
+- **Tabelul de fond (opțional).** Un tabel de grosimi ales pentru caz (sex și clasă de IMC, de exemplu tabelele De Greef 2006 din `Manual-Test/tissue-tables/`) continuă câmpul acolo unde cazul nu are markeri. Fiecare rând stă pe osul de sub vârful GNM al markerului din catalog și ajunge până la 2 R. Lângă un marker al cazului (aproximativ 0,54 R) contează doar cazul; între markeri și dincolo de ei valoarea trece lin spre tabel, iar treapta de la marginea lui R dispare. În Blender: **Background tissue table** în același panou; în CLI: `--skull-follow-table tabel.csv`. Rândurile tabelului intră în documentul cazului, deci CLI-ul și Blender dau aceeași față.
+- **Pielea fără zonă** (calota, ceafa, gâtul) primește doar interdicția de a intra în os, cu sau fără tabel.
+- **Pornire.** În Blender: panoul **Skin follows skull** din pasul 6 (Cap GNM și fit), cu comutatorul și **Field radius R (mm)**. În CLI: `--skull-follow --depth-radius-mm R`, cu `--skull` și `--skull-normals-reviewed`. Blocul `skull_follow` din documentul cazului are prioritate. Cu funcția oprită, fața și hash-urile rămân identice.
+- **Ieșiri.**
+  - `face_statistical.obj` e fața pasului 1, iar `face.obj` fața finală;
+  - `face_skull_follow_correction.ply` e harta deplasării din afara modelului;
+  - raportul dă C2 înainte și după, conflictele de la markeri (markerii nu se mută), C1 pe fața finală și deplasarea pe zone.
+- **Adâncime nepotrivită.** Un marker a cărui adâncime introdusă diferă de distanța țintei lui până la cel mai apropiat os cu peste 2σₙ nu intră în câmp și nici în corecție (de exemplu, Ectomolare, punct intraoral). Rămâne în fit și apare în raport.
+- **Cazul tău manual (R = 20 mm):** C2 scade de la 161 la 1, iar cel rămas e markerul fix Eurion_Left. Ectomolare L/R și Infradentale ies din câmp, iar pliul de 25 mm din obraz dispare. Corecția mută pielea doar pe normala markerilor, deci nu mai trage vârfurile lateral. Deplasarea maximă din afara modelului e 15,0 mm, iar la tâmple 5,5/10,8 mm (înainte: 22,4 mm la Zygion_R). Nepotrivirea tangențială rămâne vizibilă la C1: 41 de markeri semnalați, față de 43 la fitul simplu. Detalii și limite: [SKULL_FOLLOWING_SKIN](SKULL_FOLLOWING_SKIN.md) (în engleză).
+
+## Diagnoza markerilor semnalați (ajutor de revizuire)
+
+- **Ce face.** Pentru fiecare marker peste limita C1, separă nepotrivirea pe normală de cea tangențială:
+  - **tangențial:** vârful GNM al etichetei stă lângă țintă, deci de revizuit corespondența;
+  - **normal:** plasarea sau adâncimea;
+  - **mixt.**
+- **Propunerea.** Pentru tangențiali (și micști), propune cel mai apropiat vârf de piele liber, dacă apropie ținta cu cel puțin σ-ul markerului. Nu schimbă nimic singură.
+- **În Blender:** butonul **Diagnose Flagged Markers** din secțiunea live (pasul 6, Cap GNM și fit). Butonul **#vârf (acum → propus mm)** setează doar override-ul de vârf; corespondența rămâne nerevizuită, până o confirmi.
+- **În CLI:** `--marker-diagnosis` (cheia `marker_diagnosis` și o secțiune în raport).
+- **Cazul tău:** 42 de markeri semnalați (22 tangențiali, 18 micști, 2 normali), 38 de propuneri. Nu e o cauză globală (scară sau poză): nepotrivirile arată în direcții diferite. Detalii: [MARKER_DIAGNOSIS](MARKER_DIAGNOSIS.md) (în engleză).
 
 ## Expresie, dantură, ochi și textură după fit (19.0.0)
 
 După finalizarea și verificarea aproximării, deschide **Post-fit Presentation /
 GNM UV**, selectează mesh-ul final la **Fitted source** și apasă **Create
-Presentation Copy**. Se păstrează suprafața finală, inclusiv corecția locală
-offline. Originalul rămâne în scenă, ascuns în viewport și randare; îl poți
+Presentation Copy**. Se păstrează suprafața finală.
+Originalul rămâne în scenă, ascuns în viewport și randare; îl poți
 reafișa din Outliner. Live se oprește. Într-o scenă live din versiuni mai vechi,
 rulează un refit înainte de creare; un rezultat offline trebuie să aibă raportul
 JSON complet accesibil.
 
 Alege categoria de controale: expresie/limbă/pupile, forma dinților sau forma
 ochilor. Sunt componentele statistice native numerotate ale GNM, nu emoții
-denumite. Poți modifica și rotația fiecărui ochi, prin vector axă-unghi în radiani.
+denumite. Fiecare rând arată zonele feței pe care le mișcă cel mai mult, iar
+pentru controlul selectat vezi, pe unitate, deplasarea maximă, zonele și
+markerii mișcați (vârful lor GNM), cu marcaj pentru markerii folosiți în fitul
+cazului. Poți modifica și rotația fiecărui ochi, prin vector axă-unghi în radiani.
 **Apply Preview** calculează rezultatul; simpla deplasare a sliderelor nu rulează
-fitul. **Max combined shift (mm)** limitează deplasarea totală față de suprafața
-neutră salvată, implicit la 3 mm. Identitatea capului și rotația cap/gât sunt
+fitul. **Engineering limits** e oprit implicit cât timp limitele sunt testate:
+fără plafon pe control și fără atenuare. Pornit, aplică ±3 pe control, 30° la
+ochi și **Max combined shift (mm)** (implicit 3 mm) pe deplasarea totală față
+de suprafața neutră salvată. Identitatea capului și rotația cap/gât sunt
 blocate. **Reset to Frozen Neutral** revine la coordonatele neutre salvate.
 
 Pentru textură: **Texture region → Load GNM UV Texture**, apoi alege o imagine
@@ -47,9 +122,10 @@ markerilor perechii, secțiunea **Endpoint marker review** afișează direct
 Sunt aceleași proprietăți din panoul principal, nu confirmări noi și independente.
 Confirmarea reperului osos și a relației perechii nu confirmă automat markerii.
 
-La Eurion, sursa inițială este `legacy-unvalidated`, iar cei 5 mm sunt o valoare
-moștenită, fără sursă individuală documentată în registru. **Apply Table 2 Tissue
-Depths** nu include Eurion. Completează metoda/sursa folosită efectiv și confirmă
+La Eurion, versiunile vechi puneau automat sursa `legacy-unvalidated` și 5 mm, o valoare
+moștenită, fără sursă individuală documentată în registru. Acum nicio adâncime nu este
+predefinită: o valoare veche de acest fel apare ca „veche, neconfirmată” (vezi mai jos).
+Completează metoda/sursa folosită efectiv și confirmă
 corespondența numai după verificare. Actualizarea nu inventează surse și nu
 marchează automat osul sau corespondențele drept verificate.
 
@@ -63,11 +139,11 @@ ancorării se execută la cererea unui fit.
 
 V18 construia un snapshot complet la fiecare redesenare a panoului pentru a afișa numărul de markeri și lambda. Cu **Skin-distance strength > 0**, această operație recitea geometria osului și calcula amprenta fișierului GNM, inclusiv cu Live oprit. În 18.0.1, afișarea numărului de markeri este o operație simplă, fără aceste citiri.
 
-Fitul automat pornește după **0,35 s fără modificări**; opțiunea **Refit after idle (s)** controlează pauza. Mutarea reperelor exclusiv osoase nu declanșează fitul când ponderea distanțelor cutanate este zero. LOO reutilizează descompunerile numerice între valorile lambda, cu aceeași funcție obiectiv și aceeași grilă.
+Fitul automat pornește după **0,35 s fără modificări**; opțiunea **Refit after idle (s)** controlează pauza. Mutarea reperelor exclusiv osoase nu declanșează fitul când ponderea distanțelor cutanate este zero. (Din 5.3.0a1 LOO nu mai există; fitul rulează în aproximativ 11 ms la 80 de markeri, vezi [PERFORMANCE](PERFORMANCE.md).)
 
-Salvează proiectul, oprește Live, dezactivează addon-ul vechi, instalează ZIP-ul complet 19.0.0 și repornește Blender. Încarcă din nou modelul GNM. Pentru editare fluentă, începe cu **Conditional LOO tuning** și **Dense on each refit** oprite; activarea lor schimbă timpul de calcul și trebuie consemnată în protocolul final. **Stop Live** permite plasarea reperelor fără refit automat; **Run Offline Fit and Import** rulează separat de interfață.
+Salvează proiectul, oprește Live, dezactivează addon-ul vechi, instalează ZIP-ul complet 20.0.0 și repornește Blender. Încarcă din nou modelul GNM. **Stop Live** permite plasarea reperelor fără refit automat; **Run Offline Fit and Import** rulează separat de interfață.
 
-Fitul live folosește CPU prin NumPy, nu placa RTX. Mai multă RAM/VRAM nu elimină blocajele de pe firul principal. Dacă problema persistă după actualizare, notează versiunea Blender, procesorul, numărul de triunghiuri, setările LOO/dense și timpul afișat la **Fit**. Măsurătorile de performanță pe un caz sintetic sunt în [PERFORMANCE](PERFORMANCE.md); nu reprezintă o măsurare pe stația ta Windows.
+Fitul live folosește CPU prin NumPy, nu placa RTX. Mai multă RAM/VRAM nu elimină blocajele de pe firul principal. Dacă problema persistă după actualizare, notează versiunea Blender, procesorul, numărul de triunghiuri și timpul afișat la **Fit**. Măsurătorile de performanță pe un caz sintetic sunt în [PERFORMANCE](PERFORMANCE.md); nu reprezintă o măsurare pe stația ta Windows.
 
 ## Măsurătorile craniene din Table 3
 
@@ -75,9 +151,9 @@ Fitul live folosește CPU prin NumPy, nu placa RTX. Mai multă RAM/VRAM nu elimi
 
 Lista afișează distanțele în mm; **Show / Hide Selected Chord** arată segmentul selectat. Dacă lipsește un capăt, valoarea este indisponibilă. Osul reconstruit rămâne etichetat ca atare. **Export Measurements JSON** salvează reperele, statutul și toate cele 14 rezultate; acestea sunt incluse și în CSV-ul markerilor și în rapoartele offline.
 
-Pentru condiționarea opțională a feței, activează **Use skin-distance control**, selectează markerii cutanați ancorați la cele două repere osoase, documentează metoda și confirmă corespondența. Apoi setează **Skin-distance strength** peste 0. Implicit este dezactivat. Poți utiliza distanța dintre țintele cutanate deja verificate sau o predicție cutanată explicită, cu metodă și toleranță. Distanța osoasă nu devine automat distanță pe piele. Basion și opisthion rămân numai pentru măsurare; reperele reconstruite nu sunt acceptate în acest termen de fit.
+Pentru condiționarea opțională a feței, activează **Use skin-distance control**, selectează markerii cutanați ancorați la cele două repere osoase, documentează metoda și confirmă corespondența. Apoi introdu predicția cutanată documentată (valoare și metodă) și sigma coardei; o coardă fără sigma confirmată nu intră în fit. Implicit este dezactivat. Distanța dintre țintele cutanate nu poate fi țintă: ar număra markerii de două ori. Distanța osoasă nu devine automat distanță pe piele. Basion și opisthion rămân numai pentru măsurare; reperele reconstruite nu sunt acceptate în acest termen de fit.
 
-Pentru un reper fără marker cutanat existent, **Create a custom skin control** cere vertex GNM, grosime pozitivă și sursă. Markerul nou pornește exclus și nerevizuit: verifică-l în panoul principal înainte de includere. Lambda continuă să depindă de numărul markerilor cutanați efectiv incluși, fără a număra din nou cele 14 distanțe.
+Pentru un reper fără marker cutanat existent, **Create a custom skin control** cere vertex GNM, grosime pozitivă și sursă. Markerul nou pornește exclus și nerevizuit: verifică-l în panoul principal înainte de includere. Multiplicatorul priorului nu depinde de numărul markerilor (implicit 1, `--prior-strength`); fiecare coardă intră în fit cu sigma ei, fără a număra din nou markerii.
 
 **Bregma nu este Vertex; `o` este opisthion, iar `op` opisthocranion.** `ftm` din articol este păstrat ca alias pentru `fmt`. Pentru `n–ns`, implementarea calculează coarda între cele două repere; documentează construcția nasospinale. Această convenție diferă de protocoalele care mediază două înălțimi nazale laterale. Valorile cazului din articol nu sunt precompletate. Detalii, ecuații și limite: [CRANIOMETRY](CRANIOMETRY.md).
 
@@ -92,7 +168,7 @@ py -3.12 -m venv .venv
 ```
 
 2. Obține modelul oficial conform [INSTALL](INSTALL.md), apoi verifică-l cu `.\.venv\Scripts\python.exe -m cranio.doctor --npz models\gnm_head.npz`. Modelul se păstrează local și nu este inclus în addon.
-3. Instalează `gnm_cranio-5.0.0rc10.zip` în Blender prin **Install from Disk** și activează **GNM Scientific Markers**. Dezactivează copia veche înainte de înlocuire. Pentru construirea ZIP-ului din surse: `python tools/build_addon.py`.
+3. Instalează `gnm_cranio-5.3.0a1.zip` în Blender prin **Install from Disk** și activează **GNM Scientific Markers**. Dezactivează copia veche înainte de înlocuire. Pentru construirea ZIP-ului din surse: `python tools/build_addon.py`.
 4. La **Python executable / venv folder**, selectează `python.exe` din `.venv\Scripts`, sau directorul `.venv` creat pe Windows. Poți lipi calea afișată de ultima comandă de mai sus.
 5. Apasă **Check Python Environment**. Rezultatul trebuie să confirme Python 3.10+ pe 64 de biți și `numpy/scipy/trimesh OK`.
 
@@ -102,13 +178,25 @@ Pentru instalare complet offline, pregătește kitul de dependențe pe aceeași 
 
 ## Markerii și valorile din PDF
 
-Alege **Extended 48**, **VAR 2026 Table 2: 32** sau **Legacy 27**, apoi **Add Missing Markers**. Butonul adaugă numai reperele lipsă; păstrează obiectele, grosimile introduse și selecțiile manuale de vertex. Alegerea unui set mai mic nu șterge lista existentă.
+Există **un singur set de 80 de markeri**, cu denumiri științifice și latura `_Right` / `_Left` (punctele mediane nu au sufix). Sunt cele 48 de poziții de până acum, redenumite, plus 32 de poziții din tabelul de repere craniometrice al autorului. Seturile Paper 32 și Legacy 27, selectorul de set și butonul **Apply Table 2 Tissue Depths** au fost eliminate. Tabelul complet, cu abrevieri, tipuri, vârfuri GNM și etichetele vechi, este în [MARKERS](MARKERS.md). Cele 80 de poziții sunt un meniu: un caz are nevoie doar de markerii pe care îi folosește.
 
-Într-o scenă nouă, setul Paper 32 folosește valorile din tabel. În Extended 48, valorile vechilor 27 se păstrează, iar cele 21 noi au sursa din PDF. **Apply Table 2 Tissue Depths** aplică explicit tabelul la toate reperele corespunzătoare și actualizează țintele deja plasate; operația permite Undo.
+**Add Missing Markers** adaugă numai reperele lipsă, ca neplasate; păstrează obiectele, grosimile introduse și selecțiile manuale de vertex și nu adaugă cerințe noi.
 
-Tabelul este referința „normal, female”, provenită din date Southwestern Native American, utilizată în cazul studiat. Nu este un tabel universal sau un set de măsurători al populației din România. Verifică aplicabilitatea și direcția de măsurare. Nu confunda Suborbitale cu foramenul infraorbital, LateralOrbit cu colțul ochiului sau Menton cu Gnathion.
+**Nicio adâncime nu este predefinită.** Valoarea fiecărui marker o introduci tu, la pasul 4 (Markeri). Valorile din tabelul PDF rămân doar ca referință în documentație și nu se aplică automat. Tabelele proprii, încărcate dintr-un fișier, funcționează ca înainte.
 
-PDF-ul nu conține corespondențe GNM. Candidații noi trebuie inspectați pe model și pot fi corectați prin **Pick GNM Vertex**. Candidatul implicit Pogonion a fost corectat: 12284 aparține buzei inferioare în GNM; noul candidat pentru bărbie este 12261. Selecțiile manuale și indicii expliciți din CSV v3 sunt respectați. Revizuiește cazurile vechi.
+**Ce înseamnă „marker folosit”.** Un marker este folosit când este plasat, are adâncimea introdusă și este inclus în fit. Doar markerii folosiți intră în fit, în pragurile minime (cel puțin patru constrângeri plasate și trei ținte complete necoliniare) și în verificările fluxului ghidat. Un marker plasat pe os, fără adâncime, este doar informativ: apare „de completat” și nu blochează exportul. Un marker plasat, cu adâncime, dar exclus explicit cere motivul scris al excluderii.
+
+**Valorile vechi.** Adâncimile puse automat de versiunile anterioare (sursa `legacy-unvalidated` sau sursa Table 2) nu se pot deosebi de cele introduse intenționat. Ele rămân vizibile, cu numărul lor, marcate „veche, neconfirmată”, dar nu intră în fit și nu poziționează ținta din previzualizare; markerul se comportă ca „plasat, fără adâncime”. Un marker plasat care avea doar vechea valoare implicită de 5,0 mm, nescrisă niciodată, apare tot ca valoare veche neconfirmată. Markerii neplasați nu primesc nicio valoare veche, pentru că ea nu fusese aplicată. La pasul 5, **Confirmă** păstrează valoarea și sursa pentru markerul selectat, iar **Confirmă toate valorile vechi** (numărul lor este afișat) le confirmă pe toate. Modificarea manuală a valorii o confirmă implicit.
+
+**Fără sursă nu înseamnă confirmat.** Versiunile vechi scriau și rânduri fără sursă: un marker de la pasul 4 copiat din craniometrie primea 0,0 mm și sursa `unspecified`. O adâncime cu sursa goală sau `unspecified` (spațiile și literele mari/mici nu contează) nu devine niciodată automat introdusă, nici la deschiderea scenei, nici la importul CSV. Peste 0 mm apare ca valoare „veche, neconfirmată”; la 0,0 mm markerul este doar „plasat, fără adâncime”, fără valoare veche afișată. Valoarea și sursa se păstrează. Raportul sesiunii afișează valoarea neconfirmată cu numărul ei („legacy value, unconfirmed: X mm”).
+
+**Deschiderea unei scene vechi.** O scenă salvată de o versiune anterioară se migrează o singură dată la deschidere, iar apoi primește amprenta `gnm_landmark_catalog`. Obiectele și etichetele markerilor, precum și cheile din scenă care le menționează, primesc denumirile noi. Revizuirile rămân valabile: redenumirea singură nu invalidează corespondența, diagnosticul, acceptarea sau a doua revizuire. Nu se șterge nicio valoare. Dacă migrarea eșuează, scena rămâne exact cum a fost salvată. Propunerile și previzualizările de articulare în așteptare, create înainte de migrare, trebuie regenerate. Etichetele vechi din CSV-uri și din fișierele cazului se citesc prin aliasuri, iar exportul scrie doar denumirile noi.
+
+**Necesită revizuire anatomică.** Cele 32 de vârfuri noi sunt candidați, nu corespondențe validate. Verifică în special: Basion și Opisthion (nu au un punct natural pe piele; candidații sunt pe ceafă, la 7,6 mm unul de altul); Auriculare (pielea de deasupra meatului este acoperită de pavilion; candidatul e pe linia pretragală, la aproximativ 16 mm anterior); Porion (este pe suprafața conchei); perechile apropiate (Frontomalare orbitale / anterior la aproximativ 3,5 mm, Zygoorbitale – Orbitale la 2,9 mm, Subspinale – Midphiltrum la 2,0 mm, Incision – Infradentale la 6,4 mm); Ectoconchion și Dacryon (stau pe colțurile ochiului, nu pe marginea osoasă); Prosthion și Infradentale (sunt în grupurile protejate ale buzelor); înclinarea șablonului GNM de −8,2° față de orizontala Frankfurt.
+
+Tabelul din PDF este referința „normal, female”, provenită din date Southwestern Native American, utilizată în cazul studiat. Nu este un tabel universal sau un set de măsurători al populației din România. Verifică aplicabilitatea și direcția de măsurare. Nu confunda Orbitale (fost Suborbitale) cu foramenul infraorbital, LateralOrbit cu colțul ochiului sau Menton cu Gnathion.
+
+PDF-ul nu conține corespondențe GNM. Candidații trebuie inspectați pe model și pot fi corectați prin **Pick GNM Vertex**. Candidatul implicit Pogonion a fost corectat: 12284 aparține buzei inferioare în GNM; noul candidat pentru bărbie este 12261. Selecțiile manuale și indicii expliciți din CSV v3 sunt respectați. Revizuiește cazurile vechi.
 
 ## Lucrul pe caz
 
@@ -126,6 +214,8 @@ python gnm_reconstruct.py --input markeri.csv --npz models/gnm_head.npz --output
 
 `--strict` verifică trasabilitatea și respinge corespondențele incluse marcate explicit ca nerevizuite. Nu certifică științific valorile introduse.
 
+Fitul offline aplică aceeași regulă pentru valorile vechi. Un rând plasat cu sursă automată (`legacy-unvalidated` sau sursa Table 2) ori fără sursă, cu adâncime peste 0, intră în fit numai dacă metadatele `confirmed_legacy_depths` îl listează sau dacă dai opțiunea `--accept-legacy-depths`. Altfel este omis cu motivul `unconfirmed legacy depth`, care apare în raportul rulării. Dacă rămân prea puțini markeri, rularea se oprește cu o eroare care numește opțiunea. `--strict` respinge aceste rânduri, inclusiv sursa Table 2. Exporturile din add-on listează singure adâncimile introduse care au nevoie de confirmare, deci nu cer opțiunea. Un rând fără sursă și cu exact 0,0 mm este locul rezervat pe care îl scriau versiunile vechi: este omis cu motivul `depth not entered (0.0 mm placeholder)`, cu aceleași excepții. Un rând fără nicio adâncime intră în fit ca înainte. Analizele `cranio.evaluation`, `cranio.uncertainty` și `cranio.linear_uncertainty` aplică aceeași regulă și acceptă aceeași opțiune.
+
 ## Rezultate și limite
 
 - `fata_statistical.obj`: rezultatul modelului statistic.
@@ -136,15 +226,15 @@ python gnm_reconstruct.py --input markeri.csv --npz models/gnm_head.npz --output
 
 RMSE mic arată potrivirea la țintele introduse. Numărul mai mare de markeri nu demonstrează automat acuratețe mai bună. Verificarea interactivă pe stația de lucru și validarea pe cazuri independente rămân necesare. [Protocolul bazat pe PDF](PDF_PROTOCOL.md) delimitează implementarea de metodele anatomice și artistice care nu au fost automatizate.
 
-## Cranii fragmentare, duplicate și lambda
+## Cranii fragmentare și duplicate
 
 Nu mai există alegerea unei jumătăți globale de păstrat. Pentru craniu drept + os nazal + mandibulă stângă, creează trei regiuni prin **Add Active Fragment**: craniu drept cu **Mirror selected region**, os nazal cu **Keep preserved**, mandibulă stângă cu **Mirror selected region**. Poți folosi obiecte separate sau grupuri de vertecși în același mesh. Înregistrează toate fragmentele păstrate.
 
 Mandibula nearticulată necesită propriul obiect-plan; numai după verificarea articulației poți bifa **Mandible articulated with cranium**. Planul unui obiect este planul său local XY. Completările se generează separat; originalele nu sunt tăiate, ascunse sau sudate. Verifică îmbinările și repoziționează/reverifică markerii după modificarea fragmentelor. Detaliile și limitele filtrului de suprapuneri sunt în [FRAGMENT_RESTORATION](FRAGMENT_RESTORATION.md).
 
-**Audit Landmark Duplicates** verifică selecțiile manuale și țintele coincidente. Catalogul are 48 de etichete și 48 de vertecși unici; Nasospinale și Acanthion au candidații cutanați la 1,5 mm distanță și necesită verificarea definițiilor pe os.
+**Audit Landmark Duplicates** verifică selecțiile manuale și țintele coincidente. Catalogul are 80 de etichete și 80 de vertecși unici; Nasospinale și Acanthion au candidații cutanați la 1,5 mm distanță și necesită verificarea definițiilor pe os.
 
-Lambda implicit este `lambda_bază × 48 / N_folosit`, limitat de minim/maxim: cu baza 1, pentru 12 repere lambda este 4; pentru 24 este 2; pentru 48 este 1. Se numără doar reperele plasate, mapate, distincte și incluse. Punctele dense și reperele excluse nu măresc numărul. Regula este o euristică; opțiunea LOO rămâne separată. Butonul offline transmite explicit modul ales.
+În versiunile anterioare lambda se alegea după numărul de repere (`lambda_bază × 48 / N`) sau prin LOO. Din 5.3.0a1 nu mai există nici lambda adaptiv, nici LOO: priorul identității are un singur multiplicator fix, 1 (`--prior-strength`), iar greutatea fiecărui reper vine din σ declarat. Se numără în continuare doar reperele plasate, mapate, distincte și incluse. Vezi [CHANGELOG, secțiunea 5.3.0a1](../CHANGELOG.md).
 
 ## Orientarea perpendiculară a markerilor
 

@@ -41,6 +41,8 @@ def run_craniometry_checks(addon, directory):
             marker = scene.gnm_markers[-1]
             assert not marker.use_for_fit and not marker.mapping_reviewed
             marker.mapping_reviewed = marker.use_for_fit = True
+            # A chord endpoint must be fitted, so it needs a declared sigma (synthetic value).
+            marker.wf_sigma_n = marker.wf_sigma_t = 1.
         bpy.context.view_layer.update()
         assert addon._source_manifest(scene, bpy.context.evaluated_depsgraph_get()) == original
         rows = {r['measurement']: r for r in core.measure(module.document(scene))}
@@ -58,25 +60,49 @@ def run_craniometry_checks(addon, directory):
             scene.gnm_live.npz_path = os.environ['GNM_MODEL_PATH']
             binding = next(b for b in scene.gnm_cranial_bindings if b.measurement == 'eu-eu')
             binding.marker_a, binding.marker_b = 'Cranio_eu_R', 'Cranio_eu_L'
-            binding.method = 'Synthetic paired skin-marker control'
+            binding.method = 'Synthetic documented skin-distance prediction'
+            # The skin-marker distance would count the markers twice: chords use a reviewed prediction.
+            binding.target_mode, binding.target_mm = 'reviewed_prediction', 130.
             binding.mapping_reviewed, binding.enabled = True, True
-            scene.gnm_craniometry.weight = .5
             before = addon._fingerprint(scene)
             snap = addon._build_snapshot(scene)
-            assert len(snap['measurement_controls']) == 1 and snap['measurement_weight'] == .5
+            assert snap['chords'] == [] and snap['chords_skipped'] == [('eu-eu', core.CHORD_SIGMA_SKIP)]
+            binding.sigma_mm = 2.
+            chord, = addon._build_snapshot(scene)['chords']
+            assert (chord.name, chord.vertices, chord.target_mm, chord.sigma_mm) == ('eu-eu', (0, 1), 130., 2.)
+            for code, x in [('ba', 4.), ('b', 24.)]:
+                module.place_reference(bpy.context, points[code], Vector((x, 0, 0)), obj)
+                scene.gnm_craniometry.active_point = scene.gnm_cranial_points.find(code)
+                assert bpy.ops.gnm.craniometry(action='REVIEW') == {'FINISHED'}
+            scene.gnm_craniometry.active_measurement = scene.gnm_cranial_bindings.find('ba-b')
+            assert bpy.ops.gnm.craniometry(action='ADD_DISTANCE') == {'FINISHED'}
+            independent = scene.gnm_donor_distances[0]
+            independent.vertex_a, independent.vertex_b = 2, 3
+            independent.offset_mm, independent.sigma_mm = 1.5, 1.
+            # Basion and Bregma are step 4 markers of the same bone sites: placing the step 2 point fills them.
+            assert len(scene.gnm_markers) == 4
+            for code, label in [('ba', 'Basion'), ('b', 'Bregma')]:
+                copied = scene.gnm_markers[label]
+                assert copied.is_placed and points[code].copied_marker == label
+                assert (copied.bone_empty.matrix_world.translation
+                        - points[code].bone_empty.matrix_world.translation).length < 1e-6
+            assert addon._build_snapshot(scene)['chords'][-1].target_mm == 21.5
             binding.sigma_mm = 3.
             assert addon._fingerprint(scene) != before
             path = Path(directory)/'cranial-markers.csv'
             addon._export_markers(scene, str(path))
             targets, _, meta = addon._core_module('io_csv').read_marker_csv(path, {}, {})
-            controls, _ = core.resolve_controls(meta['craniometry'], [t.label for t in targets],
+            assert meta['fit_settings']['craniometry_sha256'] == core.document_sha256(meta['craniometry'])
+            chords, skipped = core.resolve_chords(meta['craniometry'], [t.label for t in targets],
                 [t.vertex for t in targets], [t.xyz for t in targets], meta['marker_records'],
                 meta['bone_positions_mm'], meta['model_sha256'])
-            assert controls == addon._build_snapshot(scene)['measurement_controls']
-            # An excluded endpoint must remove only its dependent control.
+            snap = addon._build_snapshot(scene)
+            assert chords == snap['chords'] and skipped == snap['chords_skipped'] == []
+            # An excluded endpoint must remove only its dependent chord.
             scene.gnm_markers[1].use_for_fit = False
             snap = addon._build_snapshot(scene)
-            assert not snap['measurement_controls'] and len(snap['skipped_measurement_controls']) == 1
+            assert [chord.name for chord in snap['chords']] == ['ba – b']
+            assert snap['chords_skipped'] == [('eu-eu', 'skin endpoint not included in fit')]
             scene.gnm_markers[1].use_for_fit = True
             # Neither a reconstructed endpoint nor stale source geometry is accepted as observed.
             scene.gnm_markers[1].bone_status = 'reconstructed'
@@ -109,6 +135,48 @@ def run_craniometry_checks(addon, directory):
         assert bpy.ops.gnm.craniometry(action='CLEAR') == {'FINISHED'}
         assert name in bpy.data.objects and scene.gnm_markers[0].bone_empty.name == name
         assert point.bone_empty is None
+        # Step 2 creates the canonical bone observation once and preserves a subsequent independent edit.
+        point = points['n']
+        assert not module.place_reference(bpy.context, point, Vector((0, 0, 0)), obj)
+        marker = scene.gnm_markers['Nasion']
+        assert marker.is_placed and not marker.is_property_set('wf_depth') and not marker.wf_normal_review
+        count = len(scene.gnm_markers)
+        assert not module.place_reference(bpy.context, point, Vector((1, 0, 0)), obj)
+        assert len(scene.gnm_markers) == count and marker.bone_empty.location.x == 1.
+        marker.bone_empty.location.x += 4.
+        bpy.context.view_layer.update()
+        assert 'retained' in module.place_reference(bpy.context, point, Vector((2, 0, 0)), obj)
+        assert marker.bone_empty.location.x == 5. and point.bone_empty.location.x == 2.
+        scene.gnm_craniometry.active_point = scene.gnm_cranial_points.find('n')
+        marker.wf_note = 'Existing case note'
+        assert bpy.ops.gnm.craniometry(action='COPY_MARKER') == {'FINISHED'}
+        assert marker.bone_empty.location.x == 2. and marker.wf_note == 'Existing case note'
+        for code, x in [('d_R', 12.), ('d_L', -12.)]:
+            module.place_point(bpy.context, points[code], Vector((x, 0, 0)), obj)
+        assert bpy.ops.gnm.craniometry(action='SYNC') == {'FINISHED'}
+        binding = scene.gnm_cranial_bindings['d-d']
+        assert (binding.marker_a, binding.marker_b) == ('Dacryon_Right', 'Dacryon_Left')
+        orbital = scene.gnm_markers[binding.marker_a]
+        assert orbital.is_placed
+        orbital.bone_empty.location.y = .7
+        bpy.context.view_layer.update()
+        assert not module.place_reference(bpy.context, points['d_R'], Vector((12, 0, 0)), obj)
+        assert abs(orbital.bone_empty.location.y - .7) < 1e-6
+        count = len(scene.gnm_markers)
+        assert bpy.ops.gnm.craniometry(action='SYNC') == {'FINISHED'}
+        assert len(scene.gnm_markers) == count
+        # A step 2 point whose step 4 marker is the same landmark fills that marker when it is placed
+        # (manual test 2026-11-29: placed fmt/ft/po/ss/zm points left their markers unplaced).
+        assert not module.place_reference(bpy.context, points['fmt_R'], Vector((40., 5., 0)), obj)
+        copied = scene.gnm_markers['FrontomalareTemporale_Right']
+        assert copied.is_placed and points['fmt_R'].copied_marker == 'FrontomalareTemporale_Right'
+        assert (copied.bone_empty.matrix_world.translation - Vector((40., 5., 0))).length < 1e-6
+        # Ectoconchion and Alare keep separate localization protocols: no step 4 copy.
+        module.place_reference(bpy.context, points['ec_R'], Vector((35., 8., 0)), obj)
+        assert 'Ectoconchion_Right' not in scene.gnm_markers and not points['ec_R'].copied_marker
+        assert bpy.ops.gnm.workflow_action(action='BONE_POINT', label='ba') == {'FINISHED'}
+        assert scene.workflow.step == addon._core_module('workflow').number('craniometry') \
+            and module.selected_point(scene).code == 'ba'
         # Units and display helper lifetime are explicit.
         scene.unit_settings.scale_length = 1.
         try:
@@ -121,7 +189,7 @@ def run_craniometry_checks(addon, directory):
         assert module._draw_handle is not None
         addon._gnm_live_on_load_post(None)
         assert module._draw_handle is None
-        print('BLENDER_CRANIOMETRY_PASS: 22 points, 14 chords, controls, units, missing/inferred/stale, CSV parity')
+        print('BLENDER_CRANIOMETRY_PASS: 22 points, 14 chords, fit chords, units, missing/inferred/stale, CSV parity')
     finally:
         addon._stop_live()
         module.clear_segment()

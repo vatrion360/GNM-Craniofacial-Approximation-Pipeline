@@ -1,0 +1,7 @@
+00:01.078  blend            | Read blend: "D:\GNM20\GNM-Craniofacial-Approximation-Pipeline-release-t-final-5.1.0rc1\outputs\aproximare_craniu\Aproximare.blend"
+00:01.141  blend            | Read blend: "D:\GNM20\GNM-Craniofacial-Approximation-Pipeline-release-t-final-5.1.0rc1\outputs\scanare_PLY\Aproximare_PLY.blend"
+GNM_EXISTING_SCENE aproximare_craniu/Aproximare.blend Counter()
+GNM_EXISTING_SCENE scanare_PLY/Aproximare_PLY.blend Counter({'Reorient on the recorded bone or place the marker again': 16, 'verified': 2})
+Blender 5.0.1 (hash a3db93c5b259 built 2025-12-16 01:32:30)
+
+Blender quit

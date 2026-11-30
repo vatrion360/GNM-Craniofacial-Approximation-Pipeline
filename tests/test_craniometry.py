@@ -1,13 +1,9 @@
 """Anatomical bookkeeping and observable numerical effects; no accuracy claims."""
 import copy
 import json
-from types import SimpleNamespace
 import numpy as np
 import pytest
-from numpy.testing import assert_allclose
-from cranio import craniometry as cm, measurement_fit as mf
-from cranio.optimize import fit_identity
-from cranio.preview import fit_preview
+from cranio import craniometry as cm
 
 
 def case():
@@ -86,7 +82,7 @@ def test_invalid_or_unreviewed_controls_are_rejected(failure):
     if failure == 'hash': doc['points'][0]['source_geometry_sha256'] = 'wrong'
     if failure == 'stale': doc['bone_sources'][0]['geometry_sha256'] = 'c'*64
     if failure == 'review': doc['points'][0]['definition_reviewed'] = False
-    if failure == 'anchor': bones['right'][0] += .2
+    if failure == 'anchor': bones['right'][0] += 1.
     if failure == 'marker_review': records['left']['mapping_reviewed'] = False
     if failure == 'wrong_model': doc['model_sha256'] = 'c'*64
     if failure == 'base': doc['bindings'][0]['measurement'] = 'ba-b'
@@ -96,6 +92,30 @@ def test_invalid_or_unreviewed_controls_are_rejected(failure):
         doc['points'] += [dict(p, code=code) for p, code in zip(doc['points'][:2], ['zy_R', 'zy_L'])]
     with pytest.raises(ValueError):
         resolve(doc, records, bones)
+
+
+@pytest.mark.parametrize(('gap', 'valid'), [(.9999, True), (1., False), (1.001, False)])
+def test_distance_anchor_limit(gap, valid):
+    doc, records, bones = case()
+    bones['right'][1] = gap
+    if valid:
+        assert resolve(doc, records, bones)[0][0]['target_mm'] == 130.
+    else:
+        with pytest.raises(ValueError, match='< 1 mm'):
+            resolve(doc, records, bones)
+
+
+def test_statistical_distance_without_any_endpoint_markers():
+    doc, _, _ = case()
+    doc['points'][0]['code'], doc['points'][1]['code'] = 'ba', 'b'
+    doc['bindings'] = []
+    doc['statistical_distances'] = [dict(codes=['ba', 'b'], vertices=[7, 8], offset_mm=4., sigma_mm=2.)]
+    controls, skipped = resolve(doc, {}, {}, labels=())
+    assert not skipped and controls[0]['vertices'] == [7, 8] and controls[0]['target_mm'] == 124.
+    assert cm.control_protocol(doc)['statistical_distances'] == doc['statistical_distances']
+    doc['bone_sources'][0]['geometry_sha256'] = 'd'*64
+    with pytest.raises(ValueError, match='current'):
+        resolve(doc, {}, {}, labels=())
 
 
 def test_prediction_is_explicit_and_protocol_freezes_method_not_subject_values():
@@ -160,76 +180,8 @@ def test_endpoint_metadata_diagnostic_reports_only_the_failed_field(field, value
     assert str(error.value) == f'eu-eu: right: {issues[0]}'
 
 
-def problem():
-    rng = np.random.default_rng(62)
-    mu = rng.normal(size=(20, 3))*35
-    basis = rng.normal(size=(3, 20, 3))*3
-    idx = np.arange(20)
-    target = mu.copy()*1.4+[10, -20, 50]
-    control = dict(vertices=[0, 1], target_mm=np.linalg.norm(target[0]-target[1])+9., sigma_mm=3., influence=1.)
-    return mu, basis, idx, target, [control]
-
-
-def test_distance_jacobian_matches_finite_differences_at_nonunit_scale():
-    mu, basis, _, _, controls = problem()
-    prepared = mf.prepare(controls, len(mu), 20., .5)
-    c, scale = np.array([.2, -.4, .3]), 1.7
-    jac, rhs = mf.linear_rows(c, mu, basis, prepared, scale, np.ones(1))
-    _, _, _, dist = mf.differences(c, mu, basis, prepared[0])
-    assert_allclose(jac @ c-rhs, dist-prepared[1]/scale)
-    for i in range(3):
-        delta = np.eye(3)[i]*1e-6
-        plus = mf.differences(c+delta, mu, basis, prepared[0])[3]
-        minus = mf.differences(c-delta, mu, basis, prepared[0])[3]
-        assert_allclose(jac[:, i], (plus-minus)/2e-6, rtol=1e-6)
-
-
-@pytest.mark.parametrize('lam', [3., 'auto'])
-def test_shared_fit_improves_skin_distance_without_changing_lambda_count(lam):
-    mu, basis, idx, target, controls = problem()
-    weights = np.ones(len(idx))
-    base = fit_identity(mu, basis, idx, target, weights, lam=lam)
-    settings = dict(measurement_controls=controls, measurement_weight=2.)
-    offline = fit_identity(mu, basis, idx, target, weights, lam=lam, **settings)
-    model = SimpleNamespace(mu=mu, basis=basis, identity_dim=3)
-    snapshot = dict(labels=['P'+str(i) for i in idx], verts=idx, targets=target, weights=weights, **settings)
-    live = fit_preview(model, snapshot, lam, {})
-    for a, b in zip(live[:5], offline[:5]):
-        assert_allclose(a, b, atol=1e-10)
-    def error(result):
-        vertices = result.scale*(mu+np.einsum('i,ivk->vk', result.coefficients, basis))
-        return abs(cm.control_residuals(controls, vertices)[0]['residual_mm'])
-    # Conditional LOO is marker-only and may deliberately choose stronger ridge;
-    # require an observable pair improvement, not an assumed percentage gain.
-    assert error(offline) < error(base)-.5
-    disabled = fit_identity(mu, basis, idx, target, weights, lam=lam, measurement_controls=controls, measurement_weight=0.)
-    assert_allclose(base.coefficients, disabled.coefficients, atol=0)
-    assert base.scale == disabled.scale
-
-
-def test_final_scale_retains_distance_control_even_without_deformation_basis():
-    mu, basis, idx, target, controls = problem()
-    basis[:] = 0
-    result = fit_identity(mu, basis, idx, target, np.ones(len(idx)), lam=3,
-        measurement_controls=controls, measurement_weight=5.)
-    assert result.scale > 1.401  # Final marker-only Umeyama would reset this to exactly 1.4.
-    assert_allclose(np.mean(result.scale*(mu @ result.rotation.T)+result.translation, axis=0), target.mean(axis=0))
-
-
-def test_pair_count_does_not_inflate_block_mass_and_tolerance_has_effect():
-    _, _, _, _, controls = problem()
-    first = mf.prepare(controls, 20, 48, .5)[3]
-    controls += [dict(controls[0], vertices=[2, 3])]
-    second = mf.prepare(controls, 20, 48, .5)[3]
-    assert first.sum() == pytest.approx(second.sum())
-    controls[0]['sigma_mm'] *= 2
-    assert mf.prepare(controls, 20, 48, .5)[3][0] == pytest.approx(second[0]/4)
-    with pytest.raises(ValueError, match='Duplicate'):
-        mf.prepare(controls*2, 20, 48, .5)
-
-
 @pytest.mark.parametrize('external', [False, True])
-def test_offline_document_report_and_active_control_roundtrip(tmp_path, model_file, external):
+def test_offline_document_report_and_chord_roundtrip(tmp_path, model_file, external):
     from cranio.backend import GNMBackend
     from cranio.config import PipelineConfig
     from cranio.pipeline import run_pipeline
@@ -241,7 +193,9 @@ def test_offline_document_report_and_active_control_roundtrip(tmp_path, model_fi
     bones = model.mu-[0, 0, 5]
     for point, xyz in zip(doc['points'], bones[:2]):
         point['xyz_mm'] = xyz.tolist()
-    doc['bindings'][0].update(marker_a='P0', marker_b='P1')
+    # A skin_markers target would count the markers twice in the solver; the chord uses a reviewed prediction.
+    doc['bindings'][0].update(marker_a='P0', marker_b='P1', target_mode='reviewed_prediction',
+                              target_mm=float(np.linalg.norm(model.mu[0]-model.mu[1])), sigma_mm=1.5)
     rows = [dict(label=f'P{i}', vertex=i, placed=1, x=x, y=y, z=z, weight=1.,
         bone_x=bones[i, 0], bone_y=bones[i, 1], bone_z=bones[i, 2], tissue_depth_mm=5.,
         tissue_source='synthetic fixture', bone_status='observed', mapping_reviewed=1,
@@ -255,13 +209,15 @@ def test_offline_document_report_and_active_control_roundtrip(tmp_path, model_fi
         del metadata['craniometry']
     write_marker_csv_v3(csv, rows, metadata)
     cfg = PipelineConfig(input=str(csv), npz=str(model_file), output=str(tmp_path/'fit.obj'),
-                         regularization='adaptive', measurement_weight=.5, geometry_qc='full',
+                         sigma_n_mm=1., sigma_t_mm=1., geometry_qc='full',
                          craniometry=str(document_path) if external else None)
     assert run_pipeline(cfg) == 0
     report = json.loads(open(cfg.output_json).read())
     assert len(report['craniometry']['bone_measurements']) == 14
-    assert report['lambda'] == pytest.approx(48/12)
-    assert abs(report['craniometry']['statistical_skin'][0]['residual_mm']) < .001
+    assert report['lambda'] == 1.
+    chord = report['craniometry']['chords'][0]
+    assert chord['name'] == 'eu-eu' and abs(chord['residual_mm']) < .001
+    assert report['solver']['chords'] == report['craniometry']['chords'] and report['chords_skipped'] == []
     assert 'eu-eu' in open(cfg.output_stats).read()
     from cranio.protocol import frozen_from_report, validate_protocol
     from cranio.io_csv import read_marker_csv
@@ -283,10 +239,10 @@ def test_offline_document_report_and_active_control_roundtrip(tmp_path, model_fi
     cfg.exclude = ['P1']
     assert run_pipeline(cfg) == 0
     report = json.loads(open(cfg.output_json).read())
-    assert not report['craniometry']['controls'] and report['craniometry']['skipped_controls']
-    assert report['lambda'] == pytest.approx(48/11)
-    # A gross misplaced skin/bone endpoint is removed automatically together
-    # with its pair; the pair must not survive through its raw vertex indices.
+    assert not report['craniometry']['chords']
+    assert report['craniometry']['skipped_chords'] == [dict(name='eu-eu', reason='skin endpoint not included in fit')]
+    # A gross misplaced skin/bone endpoint is removed by --exclude-outliers together
+    # with its chord; the chord must not survive through its raw vertex indices.
     shift = np.array([180., -90., 120.])
     for axis, delta in zip('xyz', shift):
         rows[1][axis] += delta
@@ -296,9 +252,72 @@ def test_offline_document_report_and_active_control_roundtrip(tmp_path, model_fi
     write_marker_csv_v3(csv, rows, metadata)
     cfg.output = str(tmp_path/'auto-excluded.obj')
     cfg.output_json = cfg.output_stats = cfg.output_error_mesh = cfg.output_statistical = None
-    cfg.exclude, cfg.exclude_outliers, cfg.measurement_weight = [], True, .01
+    cfg.exclude, cfg.exclude_outliers = [], True
     assert run_pipeline(cfg) == 0
     report = json.loads(open(cfg.output_json).read())
-    assert 'P1' in [row[0] for row in report['auto_excluded']]
-    assert not report['craniometry']['controls']
-    assert report['craniometry']['skipped_controls'][0]['measurement'] == 'eu-eu'
+    assert 'P1' in [row['label'] for row in report['excluded_markers']]
+    assert not report['craniometry']['chords']
+    assert report['craniometry']['skipped_chords'][0]['name'] == 'eu-eu'
+
+
+def test_every_step2_point_with_a_same_landmark_marker_copies_to_it():
+    # A step 2 point and the step 4 marker of the same landmark are one bone site; ec and al keep
+    # separate localization protocols and stay unlinked.
+    from cranio.craniometry import BONE_EQUIVALENTS
+    assert BONE_EQUIVALENTS == {'n': 'Nasion', 'g': 'Glabella', 'ns': 'Nasospinale',
+        'd_R': 'Dacryon_Right', 'd_L': 'Dacryon_Left', 'eu_R': 'Eurion_Right', 'eu_L': 'Eurion_Left',
+        'zy_R': 'Zygion_Right', 'zy_L': 'Zygion_Left', 'sm': 'Supramentale', 'id': 'Infradentale', 'me': 'Menton',
+        'or_R': 'Orbitale_Right', 'or_L': 'Orbitale_Left', 'pr': 'Prosthion', 'pg': 'Pogonion',
+        'go_R': 'Gonion_Right', 'go_L': 'Gonion_Left',
+        'ba': 'Basion', 'b': 'Bregma', 'l': 'Lambda', 'o': 'Opisthion', 'op': 'Opisthocranion',
+        'fmt_R': 'FrontomalareTemporale_Right', 'fmt_L': 'FrontomalareTemporale_Left',
+        'ft_R': 'Frontotemporale_Right', 'ft_L': 'Frontotemporale_Left',
+        'po_R': 'Porion_Right', 'po_L': 'Porion_Left', 'ss': 'Subspinale',
+        'zm_R': 'Zygomaxillare_Right', 'zm_L': 'Zygomaxillare_Left'}
+    assert not {'ec_R', 'ec_L', 'al_R', 'al_L'} & set(BONE_EQUIVALENTS)
+
+
+def _feature_rules_doc(**rule):
+    doc = cm.empty_document('rules')
+    doc['feature_rules'] = {'eyes_guyomarch_2012': dict(
+        {'in_fit': True, 'sigma_ap_mm': None, 'sigma_frontal_mm': 0}, **rule)}
+    return doc
+
+
+def test_feature_rules_validation():
+    cm.validate_document(_feature_rules_doc())
+    cm.validate_document(_feature_rules_doc(sigma_ap_mm=1.5, sigma_frontal_mm=2))
+    bad = _feature_rules_doc()
+    bad['feature_rules'] = {'unknown_rule': {'in_fit': True}}
+    with pytest.raises(ValueError):
+        cm.validate_document(bad)
+    with pytest.raises(ValueError):
+        cm.validate_document(_feature_rules_doc(in_fit='yes'))
+    with pytest.raises(ValueError):
+        cm.validate_document(_feature_rules_doc(sigma_ap_mm=-1))
+
+
+def test_feature_rules_change_document_hash():
+    assert cm.document_sha256(_feature_rules_doc(sigma_ap_mm=1.0)) != cm.document_sha256(_feature_rules_doc(sigma_ap_mm=2.0))
+
+
+def test_accepted_points_reasons():
+    sha = 'c' * 64
+    doc = cm.empty_document('accepted')
+    doc['bone_sources'] = [dict(id='vault', geometry_sha256=sha)]
+    base = dict(source_id='vault', source_geometry_sha256=sha, definition_reviewed=True,
+                definition_text='Synthetic definition, not anatomical evidence',
+                definition_source='Synthetic software test')
+    doc['points'] = [
+        dict(base, code='sk_R', xyz_mm=[1, 2, 3], status='observed'),
+        dict(base, code='dlom_R', xyz_mm=[4, 5, 6], status='reconstructed'),
+        dict(base, code='sk_L', xyz_mm=[7, 8, 9], status='observed', definition_reviewed=False),
+        dict(base, code='dlom_L', xyz_mm=[1, 1, 1], status='observed', source_geometry_sha256='d' * 64),
+    ]
+    accepted, refused = cm.accepted_points(doc, ['sk_R', 'dlom_R', 'sk_L', 'dlom_L', 'po_R'])
+    assert list(accepted) == ['sk_R'] and accepted['sk_R'].tolist() == [1, 2, 3]
+    assert refused == {
+        'dlom_R': 'status reconstructed is not observed bone',
+        'sk_L': 'definition not reviewed',
+        'dlom_L': 'missing or stale bone source',
+        'po_R': 'missing'}

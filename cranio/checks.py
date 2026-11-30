@@ -2,7 +2,7 @@
 """Verificari de consistenta a plasarii markerilor (Etapa 0).
 
 Ruleaza INAINTE de orice fit, ca sa prinda erorile tipice de plasare
-(ex. Orbita_Int la centrul orbitei, Pogonion confundat cu Gnathion).
+(ex. Dacryon la centrul orbitei, Pogonion confundat cu Gnathion).
 """
 
 import numpy as np
@@ -11,10 +11,10 @@ from .landmarks import CONSISTENCY_PAIRS, side_of
 
 
 def check_side_swap(targets, rot, trans, scale):
-    """Detecteaza markeri Dr/St inversati.
+    """Detecteaza markeri Right/Left inversati.
 
     Dupa aliniere, in spatiul modelului GNM (+X = stanga subiectului),
-    un marker '_Dr' trebuie sa aiba x < 0 si unul '_St' x > 0.
+    un marker '_Right' trebuie sa aiba x < 0 si unul '_Left' x > 0.
     """
     swapped = []
     for label, _, xyz, _ in targets:
@@ -29,13 +29,6 @@ def check_side_swap(targets, rot, trans, scale):
     return swapped
 
 
-def flag_outliers(labels, residuals, min_mm=20.0, factor=2.5):
-    """Marcheaza landmarkurile cu reziduu suspicios de mare dupa fit."""
-    med = float(np.median(residuals))
-    thresh = max(min_mm, factor * med)
-    return [(l, float(r)) for l, r in zip(labels, residuals) if r > thresh], thresh
-
-
 def check_landmark_consistency(targets, mu, label_to_vertex, tol=0.20):
     """Detecteaza markerii plasati gresit din geometria landmarkurilor insesi.
 
@@ -44,7 +37,7 @@ def check_landmark_consistency(targets, mu, label_to_vertex, tol=0.20):
     MEDIANA rapoartelor (markerii corecti domina), apoi perechile al caror
     raport normalizat deviaza cu mai mult de ``tol`` sunt suspecte. Metoda
     e independenta de aliniere/rotatie si prinde erorile tipice de plasare
-    (ex. Orbita_Int la centrul orbitei -> distanta Dr-St de 2x prea mare).
+    (ex. Dacryon la centrul orbitei -> distanta Right-Left de 2x prea mare).
 
     Returneaza (rows, suspect) unde rows = lista de (a, b, d_csv,
     d_gnm_scalat, deviatie, este_suspect) pentru raport, iar suspect =

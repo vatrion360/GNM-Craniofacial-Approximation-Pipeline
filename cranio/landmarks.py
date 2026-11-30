@@ -3,223 +3,144 @@
 
 Sursa de adevar partajata de addon-ul Blender (addon_v12.py) si de
 pipeline-ul de reconstructie (gnm_reconstruct.py). Contine NUMAI date
-anatomice independente de modelul statistic: etichete, latura, adancimi
-de tesut, ponderi de incredere, perechi pentru verificari de consistenta,
+anatomice independente de modelul statistic: etichete, latura,
+ponderi de incredere, perechi pentru verificari de consistenta,
 hinturi de plasare, grupuri protejate si offseturi de regiuni dense.
 
 Legatura dintre etichete si indecsii de vertex ai unui model concret
 (ex. GNM Head v3.0) NU sta aici - este responsabilitatea backend-ului
 (vezi cranio.backend.gnm_backend).
 
-The original numeric defaults are inherited heuristics without row-level traceability.
-Additional v15 sites use the cited case-study reference in paper_reference.py.
-They are NOT certified transcriptions of the cited tissue-depth literature.
+Everything here is derived from the unified catalog (cranio/catalog.py); no tissue
+depth is supplied by default - depths exist only when the user enters them.
 Weights are relative influence controls, not probabilities or inverse variances.
 See docs/SCIENCE.md and docs/SPECIALIST_WORKFLOW.md before casework.
 """
 
-# Eticheta -> (adancime_tesut_mm, latura)
-# latura: -1 = dreapta subiectului (_Dr), +1 = stanga (_St), 0 = median.
-LANDMARK_INFO = {
-    "Nasion": (6.0, 0), "Rhinion": (3.0, 0), "Glabella": (5.0, 0),
-    "Pogonion": (10.0, 0), "Gnathion": (10.5, 0),
-    "Gonion_Dr": (13.0, -1), "Gonion_St": (13.0, 1),
-    "Orbita_Dr_Ext": (8.0, -1), "Orbita_St_Ext": (8.0, 1),
-    "Orbita_Dr_Int": (6.0, -1), "Orbita_St_Int": (6.0, 1),
-    "Supraorbitale_Dr": (7.0, -1), "Supraorbitale_St": (7.0, 1),
-    "Infraorbitale_Dr": (7.0, -1), "Infraorbitale_St": (7.0, 1),
-    "Zygion_Dr": (8.5, -1), "Zygion_St": (8.5, 1),
-    "Alare_Dr": (4.5, -1), "Alare_St": (4.5, 1),
-    "Eurion_Dr": (5.0, -1), "Eurion_St": (5.0, 1),
-    "Vertex_VarfCap": (5.5, 0),
-    "Nasospinale_BazaNas": (11.0, 0), "Prosthion_BuzaSup": (12.0, 0),
-    # V13.6: pentru diagnosticul de proiectie nazala (Gerasimov/Ullrich-
-    # Stephan). Adancimi orientative (de calibrat la validarea pe cazuri):
-    # Acanthion ~ zona subnasale; Piriform ~ tesutul nazolabial de pe
-    # marginea inferioara a aperturei.
-    "Acanthion": (10.0, 0),
-    "Piriform_Dr": (6.5, -1), "Piriform_St": (6.5, 1),
-}
+from .catalog import BY_ID, CATALOG, MARKERS, canonical_label
 
-# Ordinea canonica (cea din addonul V12) - folosita la initializarea
-# listei de markeri in Blender si la documentatie.
-LANDMARK_ORDER = [
-    "Nasion", "Rhinion", "Glabella", "Pogonion", "Gnathion",
-    "Gonion_Dr", "Gonion_St", "Orbita_Dr_Ext", "Orbita_St_Ext",
-    "Orbita_Dr_Int", "Orbita_St_Int", "Supraorbitale_Dr",
-    "Supraorbitale_St", "Infraorbitale_Dr", "Infraorbitale_St",
-    "Zygion_Dr", "Zygion_St", "Alare_Dr", "Alare_St",
-    "Eurion_Dr", "Eurion_St", "Vertex_VarfCap",
-    "Nasospinale_BazaNas", "Prosthion_BuzaSup",
-    "Acanthion", "Piriform_Dr", "Piriform_St",
-]
+LANDMARK_ORDER = [lm.id for lm in MARKERS]
 
-# Ponderi de incredere per landmark (pentru alinierea/fitul ponderat).
-# Markerii ososi precisi primesc 1.0; cei cu pozitie mai putin riguroasa
-# sau cu tesut moale gros/variabil primesc mai putin.
-CONFIDENCE_WEIGHTS = {
-    "Nasion": 1.0, "Rhinion": 1.0, "Glabella": 1.0,
-    "Pogonion": 1.0, "Gnathion": 1.0,
-    "Gonion_Dr": 1.0, "Gonion_St": 1.0,
-    "Orbita_Dr_Ext": 1.0, "Orbita_St_Ext": 1.0,
-    "Orbita_Dr_Int": 1.0, "Orbita_St_Int": 1.0,
-    "Supraorbitale_Dr": 0.5, "Supraorbitale_St": 0.5,
-    "Infraorbitale_Dr": 0.7, "Infraorbitale_St": 0.7,
-    "Zygion_Dr": 1.0, "Zygion_St": 1.0,
-    "Alare_Dr": 0.7, "Alare_St": 0.7,
-    "Eurion_Dr": 0.5, "Eurion_St": 0.5,
-    "Vertex_VarfCap": 0.5, "Nasospinale_BazaNas": 1.0,
-    "Prosthion_BuzaSup": 1.0,
-    # V13.6: puncte osoase bine definite pe craniu, dar cu corespondenta
-    # aproximativa pe template-ul de piele -> sub ponderea markerilor osoși
-    # precisi (1.0).
-    "Acanthion": 0.7,
-    "Piriform_Dr": 0.6, "Piriform_St": 0.6,
-}
 
+def side_of(label: str) -> int:
+    """-1 pentru *_Right (dreapta), +1 pentru *_Left (stanga), 0 altfel."""
+    label = canonical_label(label)
+    if label.endswith('_Right'):
+        return -1
+    if label.endswith('_Left'):
+        return 1
+    return 0
+
+
+def pair_label(label: str):
+    """Eticheta perechii contralaterale (Right<->Left) sau None pentru mediani."""
+    row = BY_ID.get(canonical_label(label))
+    return row.mirror if row is not None else None
+
+
+def bilateral_pairs():
+    """Lista de perechi (dreapta, stanga) in ordinea catalogului."""
+    return [(lm.id, lm.mirror) for lm in MARKERS if lm.side == 'right']
+
+
+# Ponderi de incredere per landmark: influenta relativa, nu probabilitate.
+CONFIDENCE_WEIGHTS = {lm.id: lm.weight for lm in MARKERS}
 DEFAULT_CONFIDENCE = 0.7
 
 # Perechi de referinta pentru verificarea consistentei plasarii markerilor:
 # bilaterale (latime) + lantul median facial (inaltime/profundime).
-CONSISTENCY_PAIRS = [
-    ("Orbita_Dr_Int", "Orbita_St_Int"),
-    ("Orbita_Dr_Ext", "Orbita_St_Ext"),
-    ("Infraorbitale_Dr", "Infraorbitale_St"),
-    ("Supraorbitale_Dr", "Supraorbitale_St"),
-    ("Zygion_Dr", "Zygion_St"),
-    ("Gonion_Dr", "Gonion_St"),
-    ("Eurion_Dr", "Eurion_St"),
-    ("Alare_Dr", "Alare_St"),
-    ("Nasion", "Rhinion"),
-    ("Rhinion", "Nasospinale_BazaNas"),
-    ("Nasospinale_BazaNas", "Prosthion_BuzaSup"),
-    ("Prosthion_BuzaSup", "Pogonion"),
-    ("Pogonion", "Gnathion"),
-    ("Nasion", "Pogonion"),
-    ("Orbita_Dr_Int", "Infraorbitale_Dr"),
-    ("Orbita_St_Int", "Infraorbitale_St"),
-    ("Piriform_Dr", "Piriform_St"),
+CONSISTENCY_PAIRS = bilateral_pairs() + [
+    ('Nasion', 'Rhinion'), ('Rhinion', 'Nasospinale'), ('Nasospinale', 'Prosthion'),
+    ('Prosthion', 'Pogonion'), ('Pogonion', 'Gnathion'), ('Nasion', 'Pogonion'),
+    ('Dacryon_Right', 'Infraorbitale_Right'), ('Dacryon_Left', 'Infraorbitale_Left'),
+    ('Nasion', 'Menton'), ('Pogonion', 'Menton'), ('Prosthion', 'Infradentale'),
 ]
 
-# Indicatii de plasare corecta pentru markerii frecvent gresiti (apar in
-# avertismente, ca ajutor pentru re-plasarea in Blender). Textele sunt in
-# engleza (ajung in rapoarte).
-PLACEMENT_HINTS = {
-    "Orbita_Dr_Int": "the dacryon bony point (medial rim of the orbit), "
-                     "not the center of the orbit/eyeball",
-    "Orbita_St_Int": "the dacryon bony point (medial rim of the orbit), "
-                     "not the center of the orbit/eyeball",
-    "Infraorbitale_Dr": "the infraorbital foramen (below the orbital rim, "
-                        "on the vertical of the pupil)",
-    "Infraorbitale_St": "the infraorbital foramen (below the orbital rim, "
-                        "on the vertical of the pupil)",
-    "Rhinion": "midpoint of the nasal bones (~25 mm below Nasion), on bone",
-    "Pogonion": "the anterior mental prominence (~35 mm above Gnathion), "
-                "not the lower border of the mandible",
-    "Prosthion_BuzaSup": "the lower border of the upper lip, on the midline",
-    "Acanthion": "tip of the anterior nasal spine (midline, at the base of "
-                 "the septum), on bone - NOT on the cartilaginous septum",
-    "Piriform_Dr": "the lower border of the piriform aperture (on bone), "
-                   "medial to the base of the nasal ala",
-    "Piriform_St": "the lower border of the piriform aperture (on bone), "
-                   "medial to the base of the nasal ala",
-}
+# Indicatii de plasare (engleza; ajung in avertismente si rapoarte).
+PLACEMENT_HINTS = {lm.id: lm.placement_hint for lm in MARKERS if lm.placement_hint}
 
 # Grupuri de vertecsi fara ancore anatomice (niciun landmark, nici os
 # direct): campul TPS interpolat le deformeaza nerealist -> amortizate.
 PROTECTED_GROUPS = ("eyes", "eye_interiors", "mouth_sock",
                     "upper_lip", "lower_lip")
 
-# Offseturi per regiune faciala (mm) - preluate din tabelul de adancimi de
-# tesut (aceeasi sursa ca LANDMARK_INFO), deci consistente cu baturile
-# markerilor. Folosite de constrangerile dense faciale (--skull).
-REGION_OFFSETS_MM = {
-    "brow_median": 5.0,        # ~ Glabella
-    "punte_nazala": 3.0,       # ~ Rhinion
-    "zigomatic": 8.5,          # ~ Zygion
-    "infraorbital": 7.0,       # ~ Infraorbitale
-    "barbie": 10.0,            # ~ Pogonion
-}
+MANDIBULAR_LANDMARKS = frozenset(lm.id for lm in MARKERS if lm.mandibular)
 
-# Geometria regiunii dense "punte_nazala" (V13.3, corectata).
-# Puntea osoasa se afla pe segmentul Nasion -> pronasale (vertex 12296),
-# la ~45% din lungime (oasele nazale ocupa jumatatea superioara a nasului
-# extern). Centrul patch-ului este interpolat acolo, cu raza de 14 mm, iar
-# tot ce e sub 6 mm deasupra varfului este exclus (cartilaj/apertura).
-# Istoric: pana in V13.3 patch-ul era centrat direct pe pronasale (sub
-# numele eronat "Rhinion" - quirk corectat separat in V13.4 prin remaparea
-# Rhinion -> 12310), deci constrangea apertura, nu puntea osoasa.
-NOSE_BRIDGE_RADIUS_MM = 14.0    # raza patch-ului pe puntea osoasa
-NOSE_BRIDGE_CENTER_FRAC = 0.45  # pozitia centrului pe Nasion -> pronasale
-NOSE_BRIDGE_TIP_CUT_MM = 6.0    # exclude vertecsii sub varf+6 mm (cartilaj)
+# A4.1: optional bone references, separate from tissue-depth/skin-fit markers.
+# TODO(verify-source): missing definitions and all new mappings remain unconfigured.
+REFERENCE_CATALOG_REVISION = 'extended-bone-references-v1'
 
 
-def side_of(label: str) -> int:
-    """-1 pentru *_Dr (dreapta), +1 pentru *_St (stanga), 0 altfel."""
-    if "Dr" in label.split("_"):
-        return -1
-    if "St" in label.split("_"):
-        return 1
-    return 0
-
-
-def pair_label(label: str):
-    """Eticheta perechii contralaterale (Dr<->St) sau None pentru mediani."""
-    if "_Dr" in label:
-        return label.replace("_Dr", "_St")
-    if "_St" in label:
-        return label.replace("_St", "_Dr")
+def _existing(code):
+    """ID of the catalog marker sharing this craniometry code and bone equivalence, else None."""
+    for lm in MARKERS:
+        if lm.craniometry_code == code and lm.bone_equivalent:
+            return lm.id
     return None
 
 
-def bilateral_pairs():
-    """Lista de perechi (dr, st) ordonate, derivata din LANDMARK_INFO."""
-    pairs = []
-    for label in LANDMARK_ORDER:
-        if "Dr" in label.split("_"):
-            st = pair_label(label)
-            if st in LANDMARK_INFO:
-                pairs.append((label, st))
-    return pairs
+BONE_REFERENCE_EXTENSIONS = {}
+for _code, _name, _side, _frame_only in (
+    ('ss', 'Subspinale (A)', 0, False),
+    ('sm', 'Supramentale (B)', 0, False),
+    ('id', 'Infradentale', 0, False),
+    ('me', 'Menton', 0, False),
+    ('po_R', 'Porion right', -1, True),
+    ('po_L', 'Porion left', 1, True),
+    ('or_R', 'Orbitale right', -1, False),
+    ('or_L', 'Orbitale left', 1, False),
+    ('co_R', 'Condylion right', -1, False),
+    ('co_L', 'Condylion left', 1, False),
+    ('zm_R', 'Zygomaxillare right', -1, False),
+    ('zm_L', 'Zygomaxillare left', 1, False),
+):
+    _marker = _existing(_code)
+    _row = BY_ID[_marker] if _marker else None
+    BONE_REFERENCE_EXTENSIONS[_code] = dict(
+        name=_name, side=_side, definition_text=_row.definition if _row else None,
+        definition_source=(_row.definition_source if _row else None),
+        definition_status='needs_expert_review', existing_marker=_marker,
+        # True means the catalogue identifies an EXISTING potential skin marker;
+        # it does not certify its vertex, direction or tissue-table applicability.
+        skin_correspondent=_marker is not None, reference_frame_only=_frame_only,
+        fit_target=False, gnm_vertex=None, tissue_depth_mm=None, sd_mm=None,
+        mapping_status='reuse_existing_requires_review' if _marker is not None else 'not_configured',
+        revision=REFERENCE_CATALOG_REVISION)
 
 
-# v15: union of the inherited 27 and the paper's 32 spatial positions.
-# Do not collapse orbital-rim/foramen, lateral-orbit/canthus or menton/gnathion.
-from .paper_reference import PAPER_LABELS, PAPER_DEPTHS, PAPER_DEFINITIONS, TISSUE_SOURCE
-
-LEGACY_LANDMARK_ORDER = tuple(LANDMARK_ORDER)
-ADDED_LANDMARKS = tuple(label for label in PAPER_LABELS if label not in LANDMARK_INFO)
-for _label in ADDED_LANDMARKS:
-    LANDMARK_INFO[_label] = (PAPER_DEPTHS[_label], side_of(_label))
-    LANDMARK_ORDER.append(_label)
-    CONFIDENCE_WEIGHTS[_label] = 0.5  # relative influence, not statistical confidence
-PLACEMENT_HINTS.update(PAPER_DEFINITIONS)
-PLACEMENT_HINTS['Nasospinale_BazaNas'] = (
-    'intersection of the midsagittal plane with the line joining the lowest '
-    'inferior nasal-aperture margins; distinguish from the anterior nasal-spine tip (Acanthion). '
-    'The inherited skin candidate is only 1.5 mm from Acanthion; review both definitions and directions')
-for _label in ADDED_LANDMARKS:
-    if _label.endswith('_Dr'):
-        CONSISTENCY_PAIRS.append((_label, pair_label(_label)))
-CONSISTENCY_PAIRS.extend([('Nasion', 'Menton'), ('Pogonion', 'Menton'),
-                          ('Prosthion_BuzaSup', 'Infradentale_BuzaInf')])
-
-
-def marker_labels(marker_set='EXTENDED_48'):
-    sets = {'EXTENDED_48': tuple(LANDMARK_ORDER), 'PAPER_32': PAPER_LABELS,
-            'LEGACY_27': LEGACY_LANDMARK_ORDER}
-    if marker_set not in sets:
-        raise ValueError(f'Unknown marker set: {marker_set}')
-    return sets[marker_set]
-
-
-def initial_tissue_source(label):
-    # Existing defaults are preserved; only newly introduced rows inherit
-    # paper depths automatically. Applying the whole table is a separate UI action.
-    return TISSUE_SOURCE if label in ADDED_LANDMARKS else 'legacy-unvalidated'
-
-
-MANDIBULAR_LANDMARKS = frozenset({
-    'Pogonion', 'Gnathion', 'Menton', 'Infradentale_BuzaInf', 'Supramentale',
-    'Gonion_Dr', 'Gonion_St', 'Midmasseter_Dr', 'Midmasseter_St', 'SubM2_Dr', 'SubM2_St',
-})
+# A4.3: optional bone counterparts; reuse existing skin sites, never duplicate them.
+FEATURE_REFERENCE_EXTENSIONS = {}
+for _code, _name, _side in (
+    ('pr', 'Prosthion (bone)', 0),
+    ('pg', 'Pogonion (bone)', 0),
+    ('go_R', 'Gonion right', -1),
+    ('go_L', 'Gonion left', 1),
+):
+    _marker = _existing(_code)
+    _row = BY_ID[_marker]
+    FEATURE_REFERENCE_EXTENSIONS[_code] = dict(
+        name=_name, side=_side, definition_text=_row.definition,
+        definition_source=_row.definition_source,
+        definition_status='needs_expert_review', existing_marker=_marker,
+        skin_correspondent=True, reference_frame_only=False, fit_target=False,
+        gnm_vertex=None, tissue_depth_mm=None, sd_mm=None,
+        mapping_status='reuse_existing_requires_review', revision='feature-bone-references-v1')
+# Orbital bone references used by the eyeball construction (Guyomarc'h et al. 2012).
+ORBIT_REFERENCE_EXTENSIONS = {}
+for _code, _name, _side, _text, _source in (
+    ('sk_R', 'Supraconchion right', -1, 'The highest point on the orbital rim',
+     "Guyomarc'h et al. 2012, J Forensic Sci 57(5):1271-1275, Table 1 (after Br\u00e4uer 1988)"),
+    ('sk_L', 'Supraconchion left', 1, 'The highest point on the orbital rim',
+     "Guyomarc'h et al. 2012, J Forensic Sci 57(5):1271-1275, Table 1 (after Br\u00e4uer 1988)"),
+    ('dlom_R', 'Deepest lateral orbital margin right', -1, 'The deepest point on the lateral orbital rim',
+     "Guyomarc'h et al. 2012, J Forensic Sci 57(5):1271-1275, Table 1 (after Stephan & Davidson 2008)"),
+    ('dlom_L', 'Deepest lateral orbital margin left', 1, 'The deepest point on the lateral orbital rim',
+     "Guyomarc'h et al. 2012, J Forensic Sci 57(5):1271-1275, Table 1 (after Stephan & Davidson 2008)"),
+):
+    ORBIT_REFERENCE_EXTENSIONS[_code] = dict(
+        name=_name, side=_side, definition_text=_text, definition_source=_source,
+        definition_status='needs_expert_review', existing_marker=None,
+        skin_correspondent=False, reference_frame_only=False, fit_target=False,
+        gnm_vertex=None, tissue_depth_mm=None, sd_mm=None,
+        mapping_status='not_configured', revision='orbit-bone-references-v1')
+REFERENCE_EXTENSIONS = {**BONE_REFERENCE_EXTENSIONS, **FEATURE_REFERENCE_EXTENSIONS, **ORBIT_REFERENCE_EXTENSIONS}

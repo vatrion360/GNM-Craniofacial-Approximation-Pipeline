@@ -1,7 +1,6 @@
 """Regression checks requiring the actual Blender API and ZIP namespace."""
 from pathlib import Path
 import json
-from types import SimpleNamespace
 import bpy
 from mathutils import Vector
 import numpy as np
@@ -88,7 +87,6 @@ def run_source_checks(addon, directory):
         all_points = np.array([o.matrix_world@v.co for o in imported for v in o.data.vertices])
         assert abs(np.ptp(all_points[:, 0])-40) < 1e-5
         assert all(o.get('gnm_acquisition_sha256') and len(o.get('gnm_acquisition_to_world')) == 16 for o in imported)
-        assert addon._nasal_rms(['Nasion', 'Rhinion'], [3, 4]) == np.sqrt(12.5)
         print('BLENDER_OBSERVED_SOURCES_TRANSFORMS_PROVENANCE_PASS')
     finally:
         addon._gnm_live_on_load_post(None)
@@ -101,12 +99,19 @@ def run_map_checks(addon, scene, model, directory):
     addon._LIVE.model_hash = addon._core_module('validation').sha256_file(scene.gnm_live.npz_path)
     first = scene.gnm_markers[0]
     previous_path = scene.gnm_live.json_path
+    previous_vertices, previous_map_path = scene.workflow.verified_vertices, scene.workflow.verified_map_path
     scene.gnm_live.json_path = str(Path(directory)/'reviewed-map.json')
     saved = [(m, m.gnm_vertex_override, m.mapping_reviewed) for m in scene.gnm_markers]
     try:
         for m in scene.gnm_markers:
             m.mapping_reviewed = False
         first.gnm_vertex_override = 100
+        try:
+            bpy.ops.gnm.export_landmark_json()
+        except RuntimeError:
+            pass
+        assert not Path(scene.gnm_live.json_path).exists()
+        first.mapping_reviewed = True
         assert bpy.ops.gnm.export_landmark_json() == {'FINISHED'}
         first.gnm_vertex_override = -1
         assert addon._resolve_vertex(first) == 100
@@ -121,32 +126,8 @@ def run_map_checks(addon, scene, model, directory):
         addon._LIVE.model = model
     finally:
         scene.gnm_live.json_path = previous_path
+        scene.workflow.verified_vertices, scene.workflow.verified_map_path = previous_vertices, previous_map_path
         addon._LIVE.reviewed_map = {}
         for m, override, reviewed in saved:
             m.gnm_vertex_override, m.mapping_reviewed = override, reviewed
     print('BLENDER_REVIEWED_MAP_CASE_ISOLATION_PASS')
-
-
-def run_icp_score_check(addon):
-    """A lower geometric cost must not outrank a better coverage-adjusted score."""
-    previous_model, previous_skull, previous_dense = addon._LIVE.model, addon._LIVE.skull, addon._LIVE.dense_set
-    previous_rows, previous_fit = addon._dense_rows, addon._CRANIO['weighted_umeyama']
-    points = np.random.default_rng(2).normal(size=(100, 3))
-    calls = []
-    def rows(world, *args, **kwargs):
-        index = len(calls)
-        calls.append(index)
-        # yaw0: cost 2 / coverage .5 = 4; yaw90: 3 / 1 = 3 (winner).
-        cost, kept = [(2., 50), (3., 100), (9., 100), (8., 100), (3., 100)][min(index, 4)]
-        return np.arange(kept), points[:kept], kept, cost, {}
-    try:
-        addon._LIVE.model = SimpleNamespace(mu=points)
-        addon._LIVE.skull = dict(points=points)
-        addon._LIVE.dense_set = (np.arange(100), None, None, None)
-        addon._dense_rows = rows
-        addon._CRANIO['weighted_umeyama'] = lambda *args: (1., np.eye(3), np.zeros(3))
-        assert addon._multi_start_icp(n_coarse=1, n_refine=1)[5] == 'yaw90'
-    finally:
-        addon._LIVE.model, addon._LIVE.skull, addon._LIVE.dense_set = previous_model, previous_skull, previous_dense
-        addon._dense_rows, addon._CRANIO['weighted_umeyama'] = previous_rows, previous_fit
-    print('BLENDER_ICP_COVERAGE_SCORE_PASS')

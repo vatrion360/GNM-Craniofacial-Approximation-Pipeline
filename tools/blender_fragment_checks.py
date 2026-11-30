@@ -1,4 +1,4 @@
-"""Headless acceptance for mixed-side fragments, safe originals and lambda."""
+"""Headless acceptance for mixed-side fragments, safe originals and duplicate correspondences."""
 import math
 import uuid
 
@@ -119,9 +119,9 @@ def run_fragment_checks(addon):
         print('BLENDER_MIXED_FRAGMENTS_PRESERVED_PASS')
 
 
-def run_lambda_checks(addon, scene, model):
+def run_duplicate_checks(addon, scene, model):
     snapshot = addon._build_snapshot(scene)
-    assert len(snapshot['labels']) == 48
+    assert len(snapshot['labels']) == 80
     first, second = scene.gnm_markers[0], scene.gnm_markers[1]
     old = first.gnm_vertex_override
     first.gnm_vertex_override = addon._resolve_vertex(second)
@@ -132,7 +132,6 @@ def run_lambda_checks(addon, scene, model):
     else:
         raise AssertionError('Preview accepted a duplicate manual correspondence')
     first.gnm_vertex_override = old
-    assert addon._adaptive_lambda(12, 1, .3, 1000) == 4
-    assert addon._adaptive_lambda(48, 1, .3, 1000) == 1
-    assert addon._adaptive_lambda(0, 1, .3, 1000) == 1000
-    print('BLENDER_DUPLICATE_AND_LAMBDA_PASS')
+    # The adaptive/LOO lambda heuristics were retired with the unified solver.
+    assert not hasattr(addon, '_adaptive_lambda')
+    print('BLENDER_DUPLICATE_CORRESPONDENCE_PASS')

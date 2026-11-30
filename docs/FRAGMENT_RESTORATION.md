@@ -1,16 +1,20 @@
+> **Historical (5.3.0a1).** The lambda and LOO parts (adaptive `base * 48 / N`, `--regularization`, `--lambda-*`) were removed in 5.3.0a1; fragment restoration and the duplicate audit are unchanged. See [CHANGELOG, section 5.3.0a1](../CHANGELOG.md).
+
 # Mixed fragments, duplicate audit and adaptive lambda (5.0.0rc3 / add-on 16)
+
+For explicit polygon provenance on preserved, mirrored or external donor fragments see [Face origin](FACE_ORIGIN.md).
 
 ## Landmark audit
 
-The pinned official GNM asset has **48 registry labels and 48 distinct skin-vertex candidates**. There are no exact registry duplicates. The 32 paper positions overlap with 11 of the original 27; these shared labels are stored once, producing 48 entries, not 59. The [machine-readable audit](landmark_audit.json) records the model hash and a reproducible proximity search:
+The catalog (80 markers) has **80 labels and 80 distinct skin-vertex candidates** on the pinned official GNM asset; there are no exact duplicates. The [machine-readable audit](landmark_audit.json) is the earlier 48-label audit (model hash and proximity search); regenerate it with:
 
 ```bash
 python tools/audit_landmarks.py --npz models/gnm_head.npz --output outputs/landmark_audit.json
 ```
 
-Within 2 mm, the only pair is **Nasospinale_BazaNas / Acanthion**, 1.5 mm apart on the neutral skin template (12298 / 12297). Different skin vertices are not proof of different bone sites. In this registry, Nasospinale means the intersection of the midsagittal plane with the line joining the inferior nasal-aperture margins; Acanthion means the anterior nasal-spine tip. Nomenclature is inconsistent between published protocols, so check the definitions used for the case and exclude one if the protocol treats them as the same measurement. Do not count two clicks on the same bone site as independent evidence.
+On the neutral skin template, two pairs of the 80 candidates lie within 2 mm: **Nasospinale / Acanthion** (old label `Nasospinale_BazaNas`), 1.50 mm apart (12298 / 12297), and **Midphiltrum / Subspinale**, 1.97 mm apart (12274 / 12283). The next closest are Orbitale / Zygoorbitale (2.94 mm on each side) and Frontomalare Anterior / Frontomalare Orbitale (3.47 mm left, 3.48 mm right). Different skin vertices are not proof of different bone sites. In this registry, Nasospinale means the intersection of the midsagittal plane with the line joining the inferior nasal-aperture margins; Acanthion means the anterior nasal-spine tip. Nomenclature is inconsistent between published protocols, so check the definitions used for the case and exclude one if the protocol treats them as the same measurement. Do not count two clicks on the same bone site as independent evidence.
 
-The nearby candidates remain available for compatibility; this revision does not invent a replacement skin correspondence. Suborbitale / Infraorbitale-foramen, LateralOrbit / lateral canthus, Menton / Gnathion and Infradentale / Pogonion also retain separate definitions. Proximity alone does not justify merging them. A definition reference is Caple (2018), *Elliptical Fourier analysis of lateral skull profiles as a tool to assist in human identification*, University of Queensland, [thesis](https://espace.library.uq.edu.au/view/UQ%3A726654/s4342843_final_thesis.pdf); the supplied paper's definitions remain documented in [PDF_PROTOCOL](PDF_PROTOCOL.md).
+The nearby candidates remain available for compatibility; this revision does not invent a replacement skin correspondence. Orbitale (former Suborbitale) / Infraorbitale-foramen, LateralOrbit / lateral canthus, Menton / Gnathion and Infradentale / Pogonion also retain separate definitions. Proximity alone does not justify merging them. A definition reference is Caple (2018), *Elliptical Fourier analysis of lateral skull profiles as a tool to assist in human identification*, University of Queensland, [thesis](https://espace.library.uq.edu.au/view/UQ%3A726654/s4342843_final_thesis.pdf); the supplied paper's definitions remain documented in [PDF_PROTOCOL](PDF_PROTOCOL.md).
 
 **Audit Landmark Duplicates** writes `GNM_Landmark_Audit` in Blender's Text Editor. Included placements are checked for repeated labels, repeated resolved GNM vertices and coincident skin targets (within 0.000001 mm). Such collisions stop preview/offline fitting and require correcting the correspondence or excluding a row. Bone sites within 0.1 mm produce a review warning, without silently merging distinct anatomical landmarks. Manual picks are included in this audit. Unplaced and documentation-only markers do not count as fitting constraints.
 
@@ -20,7 +24,7 @@ The preview and Blender's offline button now share:
 
 `lambda = clamp(lambda_base * 48 / N_used, lambda_min, lambda_max)`
 
-`N_used` is the number of distinct, placed, mapped markers with **Include in fit** enabled. The reference of 48 is fixed; changing the marker-set dropdown does not change a fit with the same data. With base 1 and default bounds:
+`N_used` is the number of distinct, placed, mapped markers with **Include in fit** enabled. The reference of 48 (`REFERENCE_MARKERS`) is a fixed constant of the formula, not the catalog size (80); the number of catalog positions does not change a fit with the same data. With base 1 and default bounds:
 
 | Included landmarks | Lambda |
 | ---: | ---: |

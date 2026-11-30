@@ -28,106 +28,130 @@ class PipelineConfig:
     npz: str = field(default_factory=default_npz_path)
     skull: Optional[str] = None
 
-    # Fit statistic
-    regularization: str = "auto"          # "auto" (LOO-CV) sau valoare fixa
-    lambda_base: float = 1.0
-    lambda_min: float = 0.3
-    lambda_max: float = 1000.0
+    # Explicit scenarios: no table or replacement by default.
+    tissue_table: Optional[str] = None
+    case_posture: Optional[str] = None
+    tissue_labels: List[str] = field(default_factory=list)
+    tissue_axis: str = 'unconfigured'
+    tissue_directions: Optional[str] = None
+    tissue_compare: Optional[str] = None
+
+    # Unified statistical solver (5.3.0a1): s = 1, per-marker sigma, prior multiplier
+    identity_subspace: str = 'all'
+    # Case-wide sigma declaration, only for CSVs without per-marker sigma (v1-v3); never a default.
+    sigma_n_mm: Optional[float] = None
+    sigma_t_mm: Optional[float] = None
+    prior_strength: float = 1.0
     exclude: List[str] = field(default_factory=list)
-    exclude_outliers: bool = False
+    exclude_outliers: bool = False          # sequential exclusion of the marker with the largest z
 
-    # Corectie locala TPS
-    skip_tps: bool = True
-    max_correction_mm: float = 15.0       # cap neted per-vertex pe scalp
-    face_cap_mm: float = 8.0              # cap neted per-vertex pe fata
-    protect_damping: float = 0.25         # amortizare zone fara ancore
-
-    # Constrangeri dense (necesita skull)
-    scalp_offset_mm: float = 5.0
-    dense_weight: float = 0.5
-    dense_samples: int = 200000
-    tps_scalp_centres: int = 500
-    tps_face_centres: int = 200
-    no_face_dense: bool = False
-    no_dense_fit: bool = False
-    no_dense_tps: bool = False
-
-    # Termeni optionali de loss (0.0 = dezactivat, comportament v3.1)
-    symmetry_weight: float = 0.0
-    distance_weight: float = 0.0
-    measurement_weight: float = 0.0
     craniometry: Optional[str] = None
-    prior_soft_sigma: float = 0.0
-    prior_soft_weight: float = 4.0
-    seed: int = 42
+    profile_constraint: Optional[str] = None
+    seed: int = 42                          # skull surface sampling
     overwrite: bool = False
     strict: bool = False
     prior: Optional[str] = None
+    prior_compare: bool = False
+    prior_justification: Optional[str] = None
     landmark_map: Optional[str] = None
     protocol: Optional[str] = None
     case_metadata: Optional[str] = None
-    max_iter: int = 30
-    tolerance: float = 1e-5
-    clip_sigma: float = 3.0
     prior_weight: float = 1.0
-    dense_max_rows: int = 1500
-    dense_nose_weight: float = 0.7
     skull_normals_reviewed: bool = False
     skull_flip_normals: bool = False
+    # Skin follows skull (opt-in): the case document block wins; these apply without one.
+    skull_follow: bool = False
+    depth_radius_mm: Optional[float] = None
+    # Optional tissue table whose depths continue the field where the case has no marker.
+    skull_follow_table: Optional[str] = None
+    # Opt-in review aid: why each flagged marker misfits, with a reviewable vertex proposal.
+    marker_diagnosis: bool = False
     geometry_qc: str = 'basic'
     require_qc: bool = False
+    anomaly_policy: Optional[str] = None
+    # Opt-in: fit depths older versions wrote (B1) without a confirmation recorded in the CSV.
+    accept_legacy_depths: bool = False
 
 
     def validate(self):
+        if type(self.prior_compare) is not bool:
+            raise ValueError('prior_compare must be boolean')
+        if type(self.accept_legacy_depths) is not bool:
+            raise ValueError('accept_legacy_depths must be boolean')
+        if self.prior_compare or self.prior_justification is not None:
+            from .prior_compare import validate_request
+            validate_request(self)
+        from .tissue_context import normalized_posture
+        normalized_posture(self.case_posture)
+        if self.tissue_axis not in ('unconfigured', 'existing', 'source'):
+            raise ValueError('Unknown tissue axis policy')
+        if self.tissue_table and self.tissue_compare:
+            raise ValueError('Choose tissue-table OR tissue-compare')
+        if not isinstance(self.tissue_labels, list) or any(not isinstance(x, str) or not x for x in self.tissue_labels):
+            raise ValueError('tissue_labels must be a list of nonempty labels')
+        if len(set(self.tissue_labels)) != len(self.tissue_labels):
+            raise ValueError('Duplicate tissue replacement labels')
+        if self.tissue_labels and not (self.tissue_table or self.tissue_compare):
+            raise ValueError('tissue-labels requires a table')
+        if self.tissue_labels and self.tissue_axis == 'unconfigured':
+            raise ValueError('Explicit --tissue-axis existing or source required for replacement')
+        if self.tissue_axis == 'source' and (not self.tissue_directions or not self.tissue_labels):
+            raise ValueError('Source direction mode requires --tissue-directions and --tissue-labels')
+        if self.tissue_directions and self.tissue_axis != 'source':
+            raise ValueError('--tissue-directions requires --tissue-axis source')
+        tissue_inputs = []
+        if self.tissue_table:
+            from .tissue import table_path
+            tissue_inputs.append(table_path(self.tissue_table))
+            if not tissue_inputs[0].is_file():
+                raise ValueError(f'Tissue table not found: {self.tissue_table}')
+        if self.profile_constraint and (self.skull or self.prior or self.exclude_outliers or self.protocol
+                                        or self.tissue_compare):
+            raise ValueError('Profile refinement currently requires marker-only statistical fitting: '
+                             'no skull, prior, automatic exclusion, tissue comparison or frozen protocol')
+        if self.identity_subspace not in ('all', 'head'):
+            raise ValueError('identity_subspace must be all or head')
         if not self.input or not os.path.isfile(self.input):
             raise ValueError(f"Marker input not found: {self.input}")
         if not os.path.isfile(self.npz):
             raise ValueError(f"Model not found: {self.npz}; see docs/INSTALL.md")
         if self.skull and not os.path.isfile(self.skull):
             raise ValueError(f"Skull not found: {self.skull}")
-        for name in ('prior', 'landmark_map', 'protocol', 'case_metadata', 'craniometry'):
+        for name in ('prior', 'landmark_map', 'protocol', 'case_metadata', 'craniometry', 'tissue_directions', 'profile_constraint', 'anomaly_policy', 'skull_follow_table'):
             if getattr(self, name) and not os.path.isfile(getattr(self, name)):
                 raise ValueError(f'{name} not found: {getattr(self, name)}')
         if self.skull and not self.skull_normals_reviewed:
             raise ValueError('Review exterior bone normals and supply --skull-normals-reviewed')
+        if type(self.marker_diagnosis) is not bool:
+            raise ValueError('marker_diagnosis must be boolean')
+        from .skull_follow.settings import check_flags
+        check_flags(self.skull_follow, self.depth_radius_mm)
+        if self.skull_follow_table and not self.skull_follow:
+            raise ValueError('--skull-follow-table needs --skull-follow')
+        if self.skull_follow and not self.skull:
+            raise ValueError('--skull-follow requires --skull with reviewed normals (--skull-normals-reviewed)')
         if self.skull_flip_normals and not self.skull:
             raise ValueError('--skull-flip-normals requires --skull')
         if self.geometry_qc not in ('basic', 'full') or ((self.protocol or self.require_qc) and self.geometry_qc != 'full'):
             raise ValueError('Protocol/required QC needs --geometry-qc full')
-        for name in ('max_iter', 'dense_max_rows'):
-            if not isinstance(getattr(self, name), int) or getattr(self, name) < 1:
-                raise ValueError(f'{name} must be a positive integer')
-        for name in ("max_correction_mm", "face_cap_mm", "scalp_offset_mm", 'clip_sigma', 'prior_weight', 'tolerance'):
+        for name in ('prior_strength', 'prior_weight'):
             value = getattr(self, name)
-            if not math.isfinite(value) or value <= 0:
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value <= 0:
                 raise ValueError(f"{name} must be finite and positive")
-        for name in ("dense_weight", "symmetry_weight", "distance_weight", "measurement_weight", "prior_soft_sigma", "prior_soft_weight", "dense_nose_weight"):
-            value = getattr(self, name)
-            if not math.isfinite(value) or value < 0:
-                raise ValueError(f"{name} must be finite and nonnegative")
-        if not math.isfinite(self.protect_damping) or not 0 <= self.protect_damping <= 1:
-            raise ValueError("protect_damping must be in [0, 1]")
-        for name in ("seed", "tps_scalp_centres", "tps_face_centres", "dense_samples"):
-            value = getattr(self, name)
-            if not isinstance(value, int) or value < 0:
-                raise ValueError(f"{name} must be a nonnegative integer")
-        if self.dense_samples < 10:
-            raise ValueError("dense_samples must be at least 10")
-        from .regularization import adaptive_lambda
-        adaptive_lambda(0, self.lambda_base, self.lambda_min, self.lambda_max)
-        if str(self.regularization).lower() not in ("auto", "adaptive"):
-            value = float(self.regularization)
-            if not math.isfinite(value) or value <= 0:
-                raise ValueError("regularization must be 'auto', 'adaptive' or finite and positive")
+        if self.prior_weight != 1 and not self.prior:
+            raise ValueError('--prior-weight needs --prior: it multiplies the demographic prior only, so '
+                             'without one it would change nothing; remove it or select the prior file')
+        if not isinstance(self.seed, int) or self.seed < 0:
+            raise ValueError("seed must be a nonnegative integer")
         from .validation import validate_outputs
-        validate_outputs([self.input, self.npz, self.skull, self.prior, self.landmark_map, self.protocol, self.case_metadata, self.craniometry],
+        validate_outputs([self.input, self.npz, self.skull, self.prior, self.landmark_map, self.protocol, self.case_metadata, self.craniometry, self.tissue_directions, self.profile_constraint, self.anomaly_policy, self.skull_follow_table, *tissue_inputs],
                          [self.output, self.output_error_mesh, self.output_stats,
                           self.output_json, self.output_statistical], self.overwrite)
 
     def fill_default_outputs(self):
         """Completeaza caile de iesire implicite din numele intrarii."""
         for name in ("input", "npz", "skull", "output", "output_stats", "output_error_mesh",
-                     "output_json", "output_statistical", "prior", "landmark_map", "protocol", "case_metadata", "craniometry"):
+                     "output_json", "output_statistical", "prior", "landmark_map", "protocol", "case_metadata", "craniometry", "tissue_table", "tissue_directions", "profile_constraint", "anomaly_policy", "skull_follow_table"):
             value = getattr(self, name)
             if value is not None:
                 setattr(self, name, os.fspath(value))

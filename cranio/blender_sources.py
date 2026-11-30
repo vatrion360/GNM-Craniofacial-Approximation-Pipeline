@@ -5,8 +5,17 @@ import numpy as np
 
 def generated_surface(obj):
     """Generated faces/pegs/patches cannot be registered as observed bone."""
-    return (any(obj.get(key) for key in ('gnm_generated', 'gnm_report', 'gnm_region_patch', 'gnm_reconstructed_via_mirroring'))
-            or obj.name.startswith(('GNM_HEAD', 'GNM_Offline_', 'GNM_BAT_', 'GNM_LM_', 'GNM_GERASIMOV')))
+    return ((obj.type == 'MESH' and obj.data.get('gnm_origin_kind') in ('mirrored','donor'))
+            or any(obj.get(key) for key in ('gnm_generated', 'gnm_report', 'gnm_region_patch', 'gnm_reconstructed_via_mirroring',
+                                            'gnm_marker_display'))
+            or obj.name.startswith(('GNM_HEAD', 'GNM_Offline_', 'GNM_BAT_', 'GNM_LM_', 'GNM_CONSTR_')))
+
+
+def require_source(obj):
+    """The checks source_geometry makes before it reads the geometry; a cached digest repeats them."""
+    if obj.type != 'MESH' or generated_surface(obj) or obj.mode != 'OBJECT':
+        raise ValueError('Use preserved bone meshes in Object Mode')
+    _check_origin(obj)
 
 
 def source_geometry(obj, depsgraph, flip_normals=False):
@@ -16,7 +25,13 @@ def source_geometry(obj, depsgraph, flip_normals=False):
     return evaluated_geometry(obj, depsgraph, flip_normals)[:4]
 
 
-def evaluated_geometry(obj, depsgraph, flip_normals=False):
+def _check_origin(obj):
+    if obj.data.get('gnm_origin_kind') is not None or obj.data.attributes.get('gnm_bone_origin') is not None:
+        from .blender_surface_origin import check
+        check(obj.data,obj)
+
+
+def evaluated_geometry(obj, depsgraph, flip_normals=False, *, with_local_hash=False):
     """World surface plus evaluated polygon IDs, also usable on inferred patches.
 
     This does not authorize an object as observed bone; source_geometry retains
@@ -24,6 +39,7 @@ def evaluated_geometry(obj, depsgraph, flip_normals=False):
     """
     if obj.type != 'MESH' or obj.mode != 'OBJECT':
         raise ValueError('Use a mesh in Object Mode')
+    _check_origin(obj)
     evaluated = obj.evaluated_get(depsgraph)
     mesh = evaluated.to_mesh()
     try:
@@ -42,7 +58,13 @@ def evaluated_geometry(obj, depsgraph, flip_normals=False):
         if not len(points) or not len(triangles) or not np.isfinite(points).all():
             raise ValueError('Bone source has empty or invalid geometry')
         digest = hashlib.sha256(points.astype('<f8').tobytes()+triangles.astype('<i8').tobytes()).hexdigest()
-        return points, triangles, digest, transform.tolist(), polygons
+        result = points, triangles, digest, transform.tolist(), polygons
+        if with_local_hash:
+            local = hashlib.sha256(vertices.astype('<f8', copy=False).tobytes())
+            local.update(triangles.astype('<i8').tobytes())
+            local.update(polygons.astype('<i4', copy=False).tobytes())
+            return (*result, local.hexdigest())
+        return result
     finally:
         evaluated.to_mesh_clear()
 

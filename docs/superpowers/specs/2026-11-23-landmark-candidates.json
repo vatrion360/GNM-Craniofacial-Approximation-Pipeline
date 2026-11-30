@@ -1,0 +1,78 @@
+{
+ "frankfurt_tilt_deg": -8.2,
+ "porion_rule": "top of deepest concha cluster",
+ "candidates": {
+  "Auriculare": {
+   "right": 11007,
+   "left": 4879
+  },
+  "Porion": {
+   "right": 11154,
+   "left": 5026
+  },
+  "Asterion": {
+   "right": 8469,
+   "left": 2341
+  },
+  "Mastoidale": {
+   "right": 8980,
+   "left": 2852
+  },
+  "FrontomalareOrbitale": {
+   "right": 10838,
+   "left": 4710
+  },
+  "FrontomalareAnterior": {
+   "right": 7638,
+   "left": 1510
+  },
+  "FrontomalareTemporale": {
+   "right": 7462,
+   "left": 1334
+  },
+  "Maxillofrontale": {
+   "right": 6646,
+   "left": 518
+  },
+  "Zygoorbitale": {
+   "right": 10878,
+   "left": 4750
+  },
+  "Zygomaxillare": {
+   "right": 7540,
+   "left": 1412
+  },
+  "Frontotemporale": {
+   "right": 8400,
+   "left": 2272
+  },
+  "Opisthocranion": {
+   "midline": 12460
+  },
+  "Inion": {
+   "midline": 12436
+  },
+  "Basion": {
+   "midline": 12432
+  },
+  "Opisthion": {
+   "midline": 12441
+  },
+  "Bregma": {
+   "midline": 12395
+  },
+  "Lambda": {
+   "midline": 12444
+  },
+  "Coronale": {
+   "right": 9805,
+   "left": 3677
+  },
+  "Incision": {
+   "midline": 12282
+  },
+  "Subspinale": {
+   "midline": 12283
+  }
+ }
+}

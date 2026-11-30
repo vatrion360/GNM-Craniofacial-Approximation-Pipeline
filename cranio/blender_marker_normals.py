@@ -7,6 +7,24 @@ from .blender_sources import evaluated_geometry, generated_surface
 from .surface_normals import estimate_normal
 
 
+def receipt(raw):
+    try:
+        record = json.loads(raw)
+    except (ValueError, TypeError):
+        return {}
+    return record if isinstance(record, dict) else {}
+
+
+def vector3(value):
+    if value is None:
+        return None
+    try:
+        vector = Vector(value)
+    except (TypeError, ValueError):
+        return None
+    return vector if len(vector) == 3 and all(np.isfinite(vector)) else None
+
+
 def normal_frame(normal):
     """Orthonormal frame with exact +Z direction, including near-axis normals.
 
@@ -26,7 +44,7 @@ def calculate(scene, obj, point, depsgraph, *, seed_polygon=None, previous=None)
     source = next((row for row in scene.gnm_bone_sources
                    if row.enabled and row.source_object == obj), None)
     inferred = any(row.enabled and row.result_object == obj and obj.get('gnm_region_patch') == row.uid
-                   and obj.get('gnm_reconstructed_via_mirroring') for row in scene.gnm_restoration_regions)
+                   and (obj.get('gnm_reconstructed_via_mirroring') or obj.get('gnm_external_donor')) for row in scene.gnm_restoration_regions)
     if source is None and not inferred:
         raise ValueError('Choose a registered observed source or an enabled inferred patch')
     if source and generated_surface(obj):
@@ -38,12 +56,13 @@ def calculate(scene, obj, point, depsgraph, *, seed_polygon=None, previous=None)
         placed_hash = previous.get('gnm_source_sha256_at_placement', '')
         if placed_hash and placed_hash != digest:
             raise ValueError('Source changed since placement; review and re-place this marker first')
-        raw = previous.get('gnm_normal_record', '')
-        if raw:
-            record = json.loads(raw)
-            if (record.get('source_geometry_sha256') == digest
-                    and np.linalg.norm(np.asarray(record['point_mm'])-point) < 1e-5):
-                seed_faces = [record['seed_triangle']]
+        record = receipt(previous.get('gnm_normal_record', ''))
+        previous_point = vector3(record.get('point_mm'))
+        seed = record.get('seed_triangle')
+        if (record.get('source_geometry_sha256') == digest and previous_point is not None
+                and np.linalg.norm(np.asarray(previous_point)-point) < 1e-5
+                and type(seed) is int and 0 <= seed < len(triangles)):
+            seed_faces = [seed]
     if seed_polygon is not None and seed_polygon >= 0:
         seed_faces = np.flatnonzero(polygons == seed_polygon)
     result = estimate_normal(vertices, triangles, np.asarray(point), scene.gnm_settings.normal_radius_mm,
@@ -53,6 +72,14 @@ def calculate(scene, obj, point, depsgraph, *, seed_polygon=None, previous=None)
                   bone_provenance='observed' if source else 'inferred',
                   explicit_normal_flip=bool(source.flip_normals) if source else False,
                   exterior_normals_reviewed=bool(source.normals_reviewed) if source else False)
+    if obj.data.get('gnm_origin_kind') is not None:
+        from . import surface_origin as origin, blender_surface_origin as adapter
+        index=int(polygons[result['seed_triangle']])
+        kind=obj.data['gnm_origin_kind']
+        if obj.data.attributes[origin.ATTRIBUTE].data[index].value!=origin.CODES[kind]:
+            raise ValueError('Face origin differs from its managed fragment')
+        result['face_origin']=dict(origin=kind,polygon=index,source_id=result['source_id'],
+            geometry_sha256=digest,lineage_sha256=adapter.lineage(obj),point_mm=[float(x) for x in point])
     if source is None:
         result['warnings'].append('Inferred bone: this is not observed surface evidence')
     elif not source.normals_reviewed:
@@ -107,7 +134,9 @@ def export_record(item):
     raw = item.bone_empty.get('gnm_normal_record', '') if item.bone_empty else ''
     if not raw or not item.is_placed:
         return {'method': 'legacy_or_manual_unrecorded'}
-    record = json.loads(raw)
+    record = receipt(raw)
+    if vector3(record.get('point_mm')) is None or vector3(record.get('normal')) is None:
+        return {'method': 'invalid_normal_record'}
     point = np.array(item.bone_empty.matrix_world.translation)
     direction = np.array(item.target_empty.matrix_world.translation)-point
     depth = np.linalg.norm(direction)

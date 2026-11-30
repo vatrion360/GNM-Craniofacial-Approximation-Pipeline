@@ -1,6 +1,22 @@
 # Cranial measurements and reviewed skin-distance controls
 
-Version: **5.0.0rc8 / add-on 18.0.2**. Interchange protocol: `table3-chords-v1`.
+Interchange protocol `table3-chords-v1`. Manual donor distance controls are available from add-on 21.0.8.
+
+## Using a measured length on the manual donor
+
+From 21.0.10, choose **Add missing counterpart markers** in step 2 to populate missing placements from a saved case. Dacryon right and left correspond to the medial orbital bone sites. For an uncatalogued counterpart, choose the step 4 marker for the case and apply the placement. The step 4 list **Placed points from step 2** also shows the bone-only sites.
+
+The manual donor fits each included full 3D target at the peg tip by default. A normal-only target fixes the projected position, and a minimum target sets a lower bound. A target incompatible with an enabled protected region is flagged during diagnostics. Disabling **Fit skin to marker tips** restores the weighted solution. Historical exported CSVs select their recorded solver.
+
+Each independent donor distance has separate manual and statistical switches. For the statistical fit, enable **Use in statistical fit** and set a positive statistical distance strength. Both fit paths use the measured bone chord plus the case adjustment as the donor target. Neither endpoint requires a tissue marker.
+
+1. In step 2, initialize the bone references. Select a catalogued reference or enter a name and choose **Add case point**. Place each endpoint on the observed skull and confirm its definition and position.
+2. Select a measurement and choose **Add distance from selected measurement**. Its two bone points are editable. Either can be a case point. The panel shows their straight-line distance in world millimetres.
+3. Choose two vertices on the GNM surface. **Pick on donor** uses the donor loaded in step 3. You can also enter its zero-based vertex indices. These endpoints are independent of the tissue marker list.
+4. Set the signed length adjustment and tolerance. The target on the skin equals the measured bone length plus this adjustment. Zero requests the measured length itself. The operator supplies this case-specific relationship. The software does not estimate a tissue correction from the bone endpoints.
+5. Preview in steps 4–6 and run step 7 to see the target, fitted length and signed residual. The global pose uses the usual marker observations. The additional scalar length fit preserves their fitted positions and respects the protected mask. Overlapping distances can compete, and tolerance controls their relative influence. The same inputs are written to CSV v3 for the offline manual fit.
+
+Placing Nasion, Glabella, Nasospinale, either Eurion or either Zygion also places the corresponding step 4 bone marker. Catalogued extended references with an existing counterpart use that marker. Check the construction used for Nasospinale. In step 4, review the normal and expand **Values for this marker** to enter its data. Step 5 edits the same fields. An independent step 4 placement is preserved with a message. Choose **Apply this position to step 4** to replace it. Clearing the measurement leaves its copied marker available.
 
 The catalogue follows Table 3 in the supplied article,
 [DOI 10.4995/var.2024.24796](https://doi.org/10.4995/var.2024.24796), which attributes
@@ -78,7 +94,7 @@ with the missing codes listed. No contralateral completion takes place.
 
 For an optional skin-distance control, select a measurement and enable **Use
 skin-distance control**. Bind both endpoints to included skin markers anchored
-at the corresponding bone references (0.1 mm tolerance). Each marker requires a
+less than 1 mm from the corresponding bone references. Each marker requires a
 reviewed GNM vertex, a tissue source and observed bone. Both cranial references
 must have current source hashes and reviewed definitions. Enter the method,
 tolerance and influence; explicitly confirm the bone-to-skin mapping. The global
@@ -97,11 +113,12 @@ The panel exposes **Bone provenance**, **Skin correspondence reviewed** and
 the same marker properties shown in the main panel; editing either view changes
 the same record. Cranial-reference review and pair-level mapping review remain
 separate. The inline checks read metadata only; current source geometry and
-the 0.1 mm bone anchor are still checked when a fit is requested.
+the strictly submillimetre bone anchor are still checked when a fit is requested.
 
 Legacy markers can retain `legacy-unvalidated` tissue sources and unconfirmed
-skin correspondences. Eurion's inherited 5 mm depth has no documented source in
-the registry, and **Apply Table 2 Tissue Depths** does not cover Eurion. Document
+skin correspondences. Eurion's inherited 5 mm depth had no documented source in
+the registry; since the unified catalog it is shown as an unconfirmed legacy value
+until you confirm or replace it (see [MARKERS](MARKERS.md)). Document
 the actual source/method and inspect the correspondence before confirming it.
 Blank, whitespace-only, non-text and reserved source placeholders are rejected.
 No review, tissue depth or source is supplied automatically by this patch.
@@ -142,18 +159,18 @@ same point/control snapshot. CLI usage, after the above review:
 
 ```bash
 python gnm_reconstruct.py --input case/markers.csv --npz models/gnm_head.npz \
-  --output case/face.obj --regularization adaptive --measurement-weight 0.5
+  --output case/face.obj --sigma-n-mm 1 --sigma-t-mm 1
 ```
 
-`0.5` is an example experiment setting, not a validated recommendation. A separate
+A separate
 `--craniometry case/craniometry.json` may be supplied when the CSV has no embedded
 document. Conflicting embedded/external documents are rejected. Case IDs must
 agree when provided; an active fit requires the same model SHA-256 and current
 source hashes in the marker CSV. Units are never guessed or converted silently.
-For documentation-only runs omit `--measurement-weight` (default 0).
+`--measurement-weight` is retired (5.3.0a1): there is no global strength.
 
 JSON `craniometry` contains all bone measurements, active/skipped controls and
-skin residuals after initial alignment, statistical fit and final local correction.
+skin residuals after initial alignment, and the final fit.
 TXT provides the bone table and final skin residuals. The raw document remains
 under `marker_metadata.craniometry`; input file hashes, model identity, coefficients,
 transform, version and settings are recorded by the existing report. Source
@@ -165,35 +182,22 @@ coordinates and predicted values remain case observations.
 ## Shared numerical contract
 
 `cranio.craniometry.resolve_controls` is the shared anatomical/provenance gate.
-`cranio.optimize.fit_identity` is the only fit implementation used by preview
-and offline. For each approved pair, the scalar residual is
+`cranio.solver.solve` is the only fit implementation used by preview
+and offline (5.3.0a1; chords enter with their own confirmed sigma and `influence`). For each approved pair, the residual row is
 
 \[
-r_k = s\|v_{a_k}(\beta)-v_{b_k}(\beta)\|-d_k^{skin}.
+(\|x_a-x_b\|-L^*)/\sigma_j,
 \]
 
-With block strength \(\alpha\), marker confidence sum \(W\), \(N\) included
-pairs, influence \(q_k\), and operator tolerance \(\sigma_k\) in mm, the base
-row mass is \(\alpha W q_k/(N\sigma_k^2)\). A Huber factor clips influence beyond
-\(2.5\sigma_k\) in world mm. All tolerances/influences are exported. Increasing
-the number of equally weighted pairs does not multiply the block's total mass.
-Increasing a tolerance weakens its control; it is not a calibrated uncertainty.
+with \(L^*\) the reviewed length (or the bone chord plus the declared offset) and \(\sigma_j\) the chord's own sigma in mm, scaled by its `influence` (default 1) as a documented multiplier. Chords are linearized at each Gauss-Newton iteration and solved jointly with pose and identity; scale stays 1. A chord enters the fit exactly when it is enabled and its sigma has been entered or confirmed; otherwise it is skipped with the reason. A larger sigma weakens a chord; it is not a calibrated uncertainty. Residuals are reported against 2\(\sigma_j\) (criterion C4).
 
-Distances are linearized with a Gauss–Newton Jacobian. The identity block uses
-model-mm targets \(d_k^{skin}/s\), matching the existing marker/ridge convention.
-Rotation and translation remain marker-derived. Scale includes the distance rows
-at **every pose update, including the final update**. Scalar IRLS updates scale
-and pair weights at fixed rotation. This extends the existing block-coordinate
-surrogate with clipping; it is not a globally optimal joint probabilistic fit.
-
-Adaptive lambda still uses the actual included **skin-marker count**, never
-`count + 14`. Conditional fixed-pose LOO still tunes marker rows only; it does
-not validate or cross-validate the augmented distance objective. Independent
+(Adaptive lambda and conditional LOO were removed in 5.3.0a1; the prior
+multiplier is fixed at 1.) The augmented distance objective is not
+validated or cross-validated. Independent
 subject-level validation and sensitivity analysis are needed before fixing
 weights for a blinded protocol. Pair targets derived from markers are dependent
 data and must not be counted again as independent evidence.
 
-Local correction remains opt-in and may change pair residuals; both statistical
-and final values are exported. The skull mesh and the original bone observations
+The statistical and final faces are the same since the local correction was removed. The skull mesh and the original bone observations
 are not deformed by this feature. No facial-accuracy improvement is established
 by the software regressions.

@@ -14,7 +14,7 @@ Ce face: esantioneaza N identitati din CVAE-ul conditional al GNM
 si deviatia standard per componenta de identitate (253,) intr-un npz mic.
 Addon-ul Blender V13 incarca npz-ul si il foloseste ca prior Gaussian
 diagonal in ridge-ul live (shrink spre media demografica, nu spre beta=0;
-vezi cranio.optimize.fit_identity: prior_mean/prior_scale/prior_weight).
+vezi cranio.solver.Prior: mean/scale/strength, construit de cranio.solver.build_prior).
 
 sigma este clipat la [SIGMA_CLIP_MIN, SIGMA_CLIP_MAX]: componentele cu
 dispersie demografica foarte mica (ex. 0.01 sigma) nu trebuie sa inghete

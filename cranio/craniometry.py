@@ -9,6 +9,16 @@ from typing import Mapping
 import json
 import numpy as np
 from .validation import finite_array, has_documented_tissue_source
+from .landmarks import BONE_REFERENCE_EXTENSIONS, FEATURE_REFERENCE_EXTENSIONS, REFERENCE_EXTENSIONS
+from . import donor_distances
+from .catalog import CATALOG
+from .mapping import GNM_V3_VERTEX_COUNT
+from .solver import Chord
+
+ANCHOR_LIMIT_MM = 1.0
+LEGACY_CHORD_SIGMA_MM = 2.0
+CHORD_SIGMA_SKIP = 'chord sigma not entered'
+CHORD_SIGMA_UNCONFIRMED = 'chord sigma not confirmed (legacy 2 mm default)'
 
 PROTOCOL = 'table3-chords-v1'
 REFERENCE = 'https://doi.org/10.4995/var.2024.24796 (Table 3; definitions attributed to White et al. 2012)'
@@ -38,6 +48,33 @@ for _code, _name, _hint in (
         POINTS[f'{_code}_{_side}'] = (_name + (' right' if _side == 'R' else ' left'), _hint)
 
 
+# Keep the original 22-entry registry and its ordering for unchanged sessions.
+# Only an explicit Blender action initializes the additional rows.
+ALL_POINTS = dict(POINTS)
+ALL_POINTS.update({code: (entry['name'], entry['definition_text'] or
+    'Definition not configured. Supply an expert-reviewed definition and source before confirmation.')
+    for code, entry in REFERENCE_EXTENSIONS.items()})
+
+# Equivalence concerns the bone placement only. Orbital soft-tissue sites
+# and points on the nasal wing have different localization protocols.
+BONE_EQUIVALENTS = {lm.craniometry_code: lm.id for lm in CATALOG if lm.bone_equivalent}
+
+
+def case_reference(code):
+    return code.startswith('case:') and bool(code[5:].strip())
+
+
+def require_reference_definition(code, point):
+    """A confirmed extension needs a case-recorded definition/source, not a guess."""
+    if code not in REFERENCE_EXTENSIONS:
+        return
+    for field in ('definition_text', 'definition_source'):
+        value = point.get(field)
+        if (not has_documented_tissue_source(value) or value.strip().casefold() in
+                ('todo(verify-source)', 'needs_expert_review', 'not_configured', '[de completat]')):
+            raise ValueError(f'{code}: supply documented {field} before confirming this reference')
+
+
 @dataclass(frozen=True)
 class Measurement:
     key: str
@@ -64,7 +101,7 @@ MEASUREMENTS = (
     Measurement('l-o', 'Occipital chord', 'l', 'o', False),
 )
 BY_KEY = {row.key: row for row in MEASUREMENTS}
-ALIASES = {'ftm-ftm': 'fmt-fmt', 'ftm_R': 'fmt_R', 'ftm_L': 'fmt_L'}
+ALIASES = {'ftm-ftm': 'fmt-fmt', 'ftm_R': 'fmt_R', 'ftm_L': 'fmt_L', 'A': 'ss', 'B': 'sm'}
 
 
 def empty_document(case_id=''):
@@ -89,6 +126,63 @@ def _sha(value):
     return isinstance(value, str) and len(value) == 64 and all(c in '0123456789abcdef' for c in value)
 
 
+def _sigma_entered(value, name):
+    """False when a chord sigma is not entered (missing, None or 0); otherwise it must be finite and positive."""
+    if value is None:
+        return False
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value < 0:
+        raise ValueError(f'{name}: sigma_mm must be finite and positive, or 0 when not entered')
+    return value > 0
+
+
+FEATURE_RULES = {'eyes_guyomarch_2012': ('in_fit', 'sigma_ap_mm', 'sigma_frontal_mm')}
+
+
+def _validate_feature_rules(rules):
+    if not isinstance(rules, dict):
+        raise ValueError('feature_rules must be an object')
+    for rule, row in rules.items():
+        if rule not in FEATURE_RULES:
+            raise ValueError(f'Unknown feature rule: {rule}')
+        if not isinstance(row, dict) or set(row) != set(FEATURE_RULES[rule]):
+            raise ValueError(f'{rule}: fields must be exactly {", ".join(FEATURE_RULES[rule])}')
+        _bool(row['in_fit'], f'{rule} in_fit')
+        for field in FEATURE_RULES[rule][1:]:
+            _sigma_entered(row[field], f'{rule} {field}')
+
+
+def accepted_points(document, codes):
+    """Split `codes` into accepted observed, reviewed, current-source bone points and refusal reasons."""
+    points, _ = validate_document(document)
+    sources = {s['id']: s['geometry_sha256'] for s in document.get('bone_sources', [])}
+    accepted, refused = {}, {}
+    for code in codes:
+        row = points.get(code)
+        if row is None or row.get('status') == 'missing':
+            refused[code] = 'missing'
+        elif row.get('status') != 'observed':
+            refused[code] = f"status {row.get('status')} is not observed bone"
+        elif not row.get('definition_reviewed'):
+            refused[code] = 'definition not reviewed'
+        elif not row.get('source_geometry_sha256') or sources.get(row.get('source_id')) != row['source_geometry_sha256']:
+            refused[code] = 'missing or stale bone source'
+        else:
+            accepted[code] = finite_array(row['xyz_mm'], code, (3,))
+    return accepted, refused
+
+
+def document_sha256(document):
+    """SHA-256 of the canonical JSON of a case document, without the derived `measurements`.
+
+    The marker CSV records it as `fit_settings.craniometry_sha256`, so the CLI can tell when it
+    fits with a different document than the one exported with the markers.
+    """
+    import hashlib
+    data = json.dumps({key: value for key, value in document.items() if key != 'measurements'},
+                      ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
+    return hashlib.sha256(data.encode('utf-8')).hexdigest()
+
+
 def validate_document(document):
     """Return canonical point/binding dictionaries; reject ambiguity and nonfinite data."""
     if not isinstance(document, dict) or type(document.get('schema_version')) is not int or document.get('schema_version') != 1:
@@ -97,7 +191,7 @@ def validate_document(document):
             or document.get('coordinate_space') != 'world'):
         raise ValueError('Craniometry requires table3-chords-v1 in world mm')
     points, bindings = {}, {}
-    for kind, registry, output, key in (('points', POINTS, points, 'code'), ('bindings', BY_KEY, bindings, 'measurement')):
+    for kind, registry, output, key in (('points', ALL_POINTS, points, 'code'), ('bindings', BY_KEY, bindings, 'measurement')):
         rows = document.get(kind, [])
         if not isinstance(rows, list):
             raise ValueError(f'Craniometry {kind} must be a list')
@@ -106,9 +200,22 @@ def validate_document(document):
                 raise ValueError(f'Invalid craniometry {kind} row')
             name = _text(row.get(key), key)
             name = ALIASES.get(name, name)
-            if name not in registry or name in output:
+            if (name not in registry and not (kind == 'points' and case_reference(name))) or name in output:
                 raise ValueError(f'Unknown or duplicate craniometry {key}: {name}')
             output[name] = dict(row, **{key: name})
+    if 'feature_rules' in document:
+        _validate_feature_rules(document['feature_rules'])
+    if 'skull_follow' in document:
+        from .skull_follow.settings import validate_block
+        validate_block(document['skull_follow'])
+    donors = document.get('donor_distances', [])
+    if not isinstance(donors, list):
+        raise ValueError('Craniometry donor_distances must be a list')
+    for row in donors:
+        if not isinstance(row, dict):
+            raise ValueError('Invalid craniometry donor_distances row')
+        _bool(row.get('sigma_confirmed', False), f"{row.get('name', 'donor distance')} sigma_confirmed")
+        _sigma_entered(row.get('sigma_mm'), row.get('name', 'donor distance'))
     for code, point in points.items():
         if point.get('status') not in ('missing', 'observed', 'reconstructed', 'unspecified'):
             raise ValueError(f'{code}: invalid bone status')
@@ -126,19 +233,26 @@ def validate_document(document):
         if digest and not _sha(digest):
             raise ValueError(f'{code}: invalid source geometry SHA-256')
         _bool(point.get('definition_reviewed', False), f'{code} definition_reviewed')
+        if code in REFERENCE_EXTENSIONS:
+            for field in ('definition_text', 'definition_source'):
+                _text(point.get(field, ''), f'{code} {field}')
+            if point.get('definition_reviewed', False):
+                require_reference_definition(code, point)
     for key, binding in bindings.items():
         _bool(binding.get('enabled', False), f'{key} enabled')
         _bool(binding.get('mapping_reviewed', False), f'{key} mapping_reviewed')
+        _bool(binding.get('sigma_confirmed', False), f'{key} sigma_confirmed')
         if not binding.get('enabled', False):
             continue
         if not BY_KEY[key].skin_control_allowed:
             raise ValueError(f'{key}: skull-base measurements have no supported skin correspondence')
         if binding.get('target_mode') not in ('skin_markers', 'reviewed_prediction'):
             raise ValueError(f'{key}: invalid skin target mode')
-        for name in ('sigma_mm', 'influence'):
-            value = binding.get(name)
-            if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
-                raise ValueError(f'{key}: {name} must be finite and positive')
+        # A sigma not entered (missing, None or 0) is valid here; resolve_chords skips that chord.
+        _sigma_entered(binding.get('sigma_mm'), key)
+        value = binding.get('influence')
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
+            raise ValueError(f'{key}: influence must be finite and positive')
         if binding['target_mode'] == 'reviewed_prediction':
             value = binding.get('target_mm')
             if isinstance(value, bool) or not isinstance(value, (int, float)) or not np.isfinite(value) or value <= 0:
@@ -153,8 +267,12 @@ def control_protocol(document):
     """Freeze control choices/tolerances/methods, excluding case-specific observations."""
     _, bindings = validate_document(document)
     fields = ('measurement', 'marker_a', 'marker_b', 'target_mode', 'sigma_mm', 'influence', 'method')
-    return dict(protocol=PROTOCOL, bindings=[{name: row[name] for name in fields}
+    policy = dict(protocol=PROTOCOL, bindings=[{name: row.get(name) for name in fields}
         for key, row in sorted(bindings.items()) if row.get('enabled', False)])
+    if document.get('statistical_distances'):
+        policy['statistical_distances'] = [{key: row[key] for key in ('codes', 'vertices', 'offset_mm', 'sigma_mm')}
+                                           for row in document['statistical_distances']]
+    return policy
 
 
 def measure(document):
@@ -215,7 +333,7 @@ def resolve_controls(document, labels, vertices, skin_targets, records, bone_pos
     """Validate opt-in controls against the *included* marker snapshot.
 
     Every endpoint needs preserved, reviewed bone, a current source hash and an
-    included reviewed skin marker anchored at that point (within 0.1 mm). An
+    included reviewed skin marker anchored less than 1 mm from that point. An
     excluded marker disables its dependent pair, including after outlier removal.
     """
     points, bindings = validate_document(document)
@@ -249,8 +367,11 @@ def resolve_controls(document, labels, vertices, skin_targets, records, bone_pos
             if (rec.get('bone_source_id') != point.get('source_id') or
                     rec.get('bone_source_geometry_sha256') != point.get('source_geometry_sha256')):
                 raise ValueError(f'{key}: {label} and bone reference must share a current source')
-            if label not in bone_positions or np.linalg.norm(finite_array(bone_positions[label], label, (3,))-point['xyz_mm']) > .1:
-                raise ValueError(f'{key}: {label} is not anchored at {code} (0.1 mm tolerance)')
+            if label not in bone_positions:
+                raise ValueError(f'{key}: missing bone placement for {label}')
+            gap = np.linalg.norm(finite_array(bone_positions[label], label, (3,))-point['xyz_mm'])
+            if gap >= ANCHOR_LIMIT_MM:
+                raise ValueError(f'{key}: {label} is {gap:.4f} mm from {code}; anchor gap must be < 1 mm')
         va, ta = lookup[a]
         vb, tb = lookup[b]
         pair = tuple(sorted((va, vb)))
@@ -264,7 +385,100 @@ def resolve_controls(document, labels, vertices, skin_targets, records, bone_pos
         controls.append(dict(measurement=key, vertices=[va, vb], target_mm=target,
             sigma_mm=float(binding['sigma_mm']), influence=float(binding['influence']),
             target_mode=binding['target_mode'], method=binding['method'], bone_mm=measurement['bone_mm']))
+    sources = {row['id']: row['geometry_sha256'] for row in document['bone_sources']}
+    for row in document.get('statistical_distances', []):
+        codes = row['codes']
+        if not isinstance(codes, list) or len(codes) != 2 or codes[0] == codes[1]:
+            raise ValueError('Select two distinct cranial points for the donor distance')
+        ends = [points.get(code) for code in codes]
+        name = ' – '.join(codes)
+        for point in ends:
+            if (not point or point['status'] != 'observed' or not point.get('definition_reviewed')
+                    or not point.get('source_geometry_sha256')
+                    or sources.get(point.get('source_id')) != point['source_geometry_sha256']):
+                raise ValueError(f'{name}: place and review both points on current observed bone')
+        length = float(np.linalg.norm(np.asarray(ends[0]['xyz_mm']) - ends[1]['xyz_mm']))
+        problem = donor_distances.issue(dict(row, bone_mm=length), GNM_V3_VERTEX_COUNT)
+        if problem:
+            raise ValueError(f'{name}: {problem}')
+        pair = tuple(sorted(row['vertices']))
+        if pair in pairs:
+            raise ValueError(f'{name}: duplicate skin vertex pair')
+        pairs.add(pair)
+        controls.append(dict(measurement=name, vertices=list(row['vertices']), target_mm=length+row['offset_mm'],
+            sigma_mm=row['sigma_mm'], influence=1., target_mode='donor_vertices',
+            method='Measured bone chord plus case length adjustment', bone_mm=length))
     return controls, skipped
+
+
+def has_chord_rows(document):
+    """True when the case document has an enabled binding or a donor distance, i.e. possible chords."""
+    return (any(isinstance(row, dict) and row.get('enabled') is True for row in document.get('bindings', []))
+            or bool(document.get('donor_distances')))
+
+
+def _sigma_skip(row):
+    sigma = row.get('sigma_mm')
+    if not _sigma_entered(sigma, row.get('name') or row.get('measurement') or 'chord'):
+        return CHORD_SIGMA_SKIP
+    if sigma == LEGACY_CHORD_SIGMA_MM and row.get('sigma_confirmed') is not True:
+        return CHORD_SIGMA_UNCONFIRMED
+    return ''
+
+
+def resolve_chords(document, labels, vertices, skin_targets, records, bone_positions, model_sha256):
+    """The one authoritative chord set: enabled donor distances and reviewed bindings.
+
+    Returns ``(chords, skipped)``; ``skipped`` holds ``(name, reason)``. The
+    legacy ``statistical_distances`` list is not read. A binding whose target is
+    the skin-marker distance is refused: it would count the markers twice.
+    """
+    # Raw rows: a missing sigma must be a skip, which validate_document would reject.
+    chords, skipped, kept, usable, seen = [], [], [], {}, set()
+    for row in document.get('bindings', []):
+        if not isinstance(row, dict) or row.get('enabled') is not True:
+            kept.append(row)
+            continue
+        key = ALIASES.get(row.get('measurement'), row.get('measurement'))
+        if row.get('target_mode') == 'skin_markers':
+            raise ValueError(f'{key}: the skin_markers target depends on the markers, '
+                             'so the solver would count it twice; use a reviewed prediction')
+        if key in seen:
+            raise ValueError(f'Unknown or duplicate craniometry measurement: {key}')
+        seen.add(key)
+        if _sigma_skip(row) == CHORD_SIGMA_SKIP:
+            skipped.append((key, CHORD_SIGMA_SKIP))
+        else:
+            kept.append(row)
+            usable[key] = row
+    kept = dict(document, bindings=kept)
+    kept.pop('statistical_distances', None)
+    controls, unresolved = resolve_controls(kept, labels, vertices, skin_targets, records, bone_positions, model_sha256)
+    skipped.extend((entry['measurement'], entry['reason']) for entry in unresolved)
+    pairs = {}
+
+    def add(chord):
+        pair = tuple(sorted(chord.vertices))
+        if pair in pairs:
+            raise ValueError(f'{chord.name}: duplicate skin vertex pair, already used by {pairs[pair]}')
+        pairs[pair] = chord.name
+        chords.append(chord)
+
+    for control in controls:
+        reason = _sigma_skip(usable[control['measurement']])
+        if reason:
+            skipped.append((control['measurement'], reason))
+        else:
+            add(Chord(control['measurement'], tuple(control['vertices']), control['target_mm'],
+                      control['sigma_mm'], control['influence']))
+    for row in document.get('donor_distances', []):
+        name = row['name']
+        reason = row.get('issue') or ('bone distance not measured' if row.get('bone_mm') is None else _sigma_skip(row))
+        if reason:
+            skipped.append((name, reason))
+        else:
+            add(Chord(name, tuple(row['vertices']), row['bone_mm'] + row['offset_mm'], row['sigma_mm']))
+    return chords, skipped
 
 
 def control_residuals(controls, vertices_world):

@@ -7,30 +7,49 @@ from .provenance import implementation_manifest
 from .validation import has_documented_tissue_source, sha256_file, validate_outputs
 
 CASE_FIELDS = {'input', 'output', 'output_error_mesh', 'output_stats', 'output_json',
-    'output_statistical', 'npz', 'skull', 'prior', 'landmark_map', 'protocol', 'case_metadata', 'craniometry', 'overwrite', 'require_qc'}
+    'output_statistical', 'npz', 'skull', 'prior', 'prior_justification', 'landmark_map', 'protocol', 'case_metadata', 'craniometry', 'overwrite', 'require_qc', 'anomaly_policy', 'tissue_table', 'tissue_directions', 'case_posture'}
 
 
 def scientific_settings(config):
     values = config if isinstance(config, dict) else asdict(config)
-    return {key: value for key, value in values.items() if key not in CASE_FIELDS}
+    settings = {key: value for key, value in values.items() if key not in CASE_FIELDS}
+    if not settings.get('accept_legacy_depths', False):
+        settings.pop('accept_legacy_depths', None)  # absent when off, as in run reports
+    if not settings.get('marker_diagnosis'):
+        settings.pop('marker_diagnosis', None)      # absent when off, as in run reports
+    if not settings.get('skull_follow', False):
+        settings.pop('skull_follow', None)          # absent when off, as in run reports
+        settings.pop('depth_radius_mm', None)
+    if not settings.get('skull_follow_table'):
+        settings.pop('skull_follow_table', None)
+    return settings
 
 
 def _is_sha256(value):
     return isinstance(value, str) and len(value) == 64 and all(c in '0123456789abcdef' for c in value)
 
 
+def _chord_policy(document):
+    """The frozen chord choices of a case document; every enabled chord enters the unified fit."""
+    from .craniometry import control_protocol
+    return None if document is None else control_protocol(document)
+
+
 def frozen_from_report(report, protocol_id, split_sha256):
     if not isinstance(protocol_id, str) or not protocol_id.strip() or not _is_sha256(split_sha256):
         raise ValueError('Protocol ID and immutable subject-split SHA-256 required')
+    if report['config'].get('anomaly_policy'):
+        raise ValueError('Anomaly policies are not supported in frozen protocols yet')
+    if report['config'].get('profile_constraint'):
+        raise ValueError('Profile refinement is not supported in frozen protocols yet')
     if report['config']['geometry_qc'] != 'full':
         raise ValueError('Development run must use full geometry QC')
-    from .craniometry import control_protocol
     return dict(schema_version=1, protocol_id=protocol_id, split_sha256=split_sha256,
-        craniometry_policy=control_protocol(report['marker_metadata']['craniometry']) if report['config'].get('measurement_weight', 0) > 0 else None,
+        craniometry_policy=_chord_policy(report['marker_metadata'].get('craniometry')),
         model_sha256=report['inputs']['model']['sha256'], source_sha256=report['software']['implementation']['source_sha256'],
         runtime_versions={key: report['software'][key] for key in ('numpy', 'scipy', 'trimesh')},
         settings=scientific_settings(report['config']), skull_required='skull' in report['inputs'],
-        optional_inputs={key: report['inputs'].get(key, {}).get('sha256') for key in ('prior', 'landmark_map')},
+        optional_inputs={key: report['inputs'].get(key, {}).get('sha256') for key in ('prior', 'landmark_map', 'tissue_table')},
         scope='Engineering freeze; preregistration and independent CT validation remain required')
 
 
@@ -41,12 +60,15 @@ def validate_protocol(cfg, metadata, targets, model_hash):
         protocol = json.load(stream)
     if not isinstance(protocol, dict) or protocol.get('schema_version') != 1:
         raise ValueError('Unsupported frozen protocol schema')
+    from .tissue import table_path
+    optional_inputs = {key: sha256_file(getattr(cfg, key)) if getattr(cfg, key) else None
+                       for key in ('prior', 'landmark_map')}
+    optional_inputs['tissue_table'] = sha256_file(table_path(cfg.tissue_table)) if cfg.tissue_table else None
     expected = dict(model_sha256=model_hash, source_sha256=implementation_manifest()['source_sha256'],
         runtime_versions={key: version(key) for key in ('numpy', 'scipy', 'trimesh')},
         settings=scientific_settings(cfg), skull_required=bool(cfg.skull),
-        optional_inputs={key: sha256_file(getattr(cfg, key)) if getattr(cfg, key) else None for key in ('prior', 'landmark_map')})
-    from .craniometry import control_protocol
-    expected['craniometry_policy'] = control_protocol(metadata.get('craniometry')) if cfg.measurement_weight > 0 else None
+        optional_inputs=optional_inputs)
+    expected['craniometry_policy'] = _chord_policy(metadata.get('craniometry'))
     for name, value in expected.items():
         if protocol.get(name) != value:
             raise ValueError(f'Frozen protocol mismatch: {name}')

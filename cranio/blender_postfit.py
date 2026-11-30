@@ -6,12 +6,14 @@ import textwrap
 from pathlib import Path
 import bpy
 import numpy as np
-from bpy.props import (PointerProperty, CollectionProperty, StringProperty,
+from bpy.props import (BoolProperty, PointerProperty, CollectionProperty, StringProperty,
                        FloatProperty, FloatVectorProperty, IntProperty, EnumProperty)
 from bpy.types import PropertyGroup, Operator, Panel, UIList
 from mathutils import Matrix
 from . import postfit
 from .backend.gnm_backend import OFFICIAL_V3_SHA256
+from .catalog import MARKERS
+from . import workflow
 
 _addon = None
 _cache = {}
@@ -108,6 +110,44 @@ def materials(obj, asset):
     obj.data.polygons.foreach_set('material_index', indices)
 
 
+def marker_vertices(scene):
+    """The GNM vertex of every catalog marker, with this case's reviewed or chosen vertex where set."""
+    vertices = {lm.id: lm.gnm_vertex for lm in MARKERS}
+    for item in scene.gnm_markers:
+        vertex = _addon._resolve_vertex(item)
+        if vertex is not None:
+            vertices[item.label] = vertex
+    return vertices
+
+
+def footprint(row, value):
+    """Store what a control moves (computed once, at freeze): the main zones and the full record."""
+    row.area = ', '.join(zone.replace('_', ' ') for zone, _ in value['zones'][:2])
+    row.detail = json.dumps(value, allow_nan=False)
+
+
+def draw_footprint(layout, scene, row):
+    """The zones and markers the selected control moves, per unit of its value; markers in the fit marked."""
+    if not row.detail:
+        layout.label(text='Create a new presentation copy to see what this control moves')
+        return
+    value = json.loads(row.detail)
+    box = layout.box()
+    box.label(text=f"{row.name}: up to {value['max_mm']:.2f} mm per unit (model mm)")
+    if value['zones']:
+        box.label(text='Zones: ' + ', '.join(f"{z.replace('_', ' ')} {mm:.1f}" for z, mm in value['zones']))
+    else:
+        box.label(text='No face zone moves (teeth, tongue, eyes or pupils only)')
+    for label, mm in value['markers']:
+        item = scene.gnm_markers.get(label)
+        used = item is not None and item.is_placed and item.use_for_fit
+        box.label(text=f"{label}  {mm:.1f} mm" + ('  · in the fit' if used else ''),
+                  icon='ERROR' if used else 'DOT')
+    if any((scene.gnm_markers.get(l) is not None and scene.gnm_markers[l].is_placed
+            and scene.gnm_markers[l].use_for_fit) for l, _ in value['markers']):
+        box.label(text='Moves markers of the fit: the preview leaves their targets')
+
+
 def freeze(context):
     scene = context.scene
     source = scene.gnm_postfit_source or context.active_object
@@ -148,13 +188,16 @@ def freeze(context):
             identity_coefficients=beta.tolist(), model_to_world=model_to_world.tolist(),
             note='Presentation scenario; original neutral fit retained'), allow_nan=False)
         obj.gnm_presentation_settings.model_path = bpy.path.abspath(scene.gnm_live.npz_path)
+        vertices = marker_vertices(scene)
         for i, name in enumerate(asset.expression_names):
             row = obj.gnm_postfit_controls.add()
             row.name, row.kind, row.index = name, 'EXPRESSION', i
+            footprint(row, postfit.control_footprint(asset, 'EXPRESSION', i, vertices))
         for i, name in enumerate(asset.identity_names):
             if name.startswith(('teeth_', 'eyes_')):
                 row = obj.gnm_postfit_controls.add()
                 row.name, row.kind, row.index = name, 'TEETH' if name.startswith('teeth_') else 'EYES', i
+                footprint(row, postfit.control_footprint(asset, 'IDENTITY', i, vertices))
         assign_uv(mesh, asset)
         materials(obj, asset)
         _addon._stop_live()
@@ -208,7 +251,7 @@ def apply_preview(scene, reset=False):
             (expr if row.kind == 'EXPRESSION' else delta)[row.index] = row.value
         angles[2], angles[3] = st.left_eye, st.right_eye
     output, stats = postfit.evaluate(asset, neutral, state['model_to_world'],
-        state['identity_coefficients'], expr, delta, angles, st.max_mm)
+        state['identity_coefficients'], expr, delta, angles, st.max_mm, limits=st.limits)
     # All computation/validation succeeds before mutating the preview.
     key.data.foreach_set('co', output.astype(np.float32).ravel())
     key.relative_key = obj.data.shape_keys.key_blocks['Basis']
@@ -223,13 +266,21 @@ def apply_preview(scene, reset=False):
         eye_axis_angle_radians=angles.tolist(), limit_mm=st.max_mm, **stats,
         applied_utc=datetime.datetime.now(datetime.timezone.utc).isoformat())
     obj['gnm_postfit_state'] = json.dumps(state, allow_nan=False)
-    st.status = f"Max shift {stats['applied_max_mm']:.3f} mm; combined multiplier {stats['attenuation']:.3f}. Inspect lips, teeth and eyelids."
+    if st.limits:
+        st.status = (f"Max shift {stats['applied_max_mm']:.3f} mm; combined multiplier {stats['attenuation']:.3f}. "
+                     "Inspect lips, teeth and eyelids.")
+    else:
+        st.status = (f"Limits off (testing): max shift {stats['applied_max_mm']:.3f} mm, no attenuation. "
+                     "Inspect lips, teeth and eyelids.")
 
 
 class GNMPostfitControl(PropertyGroup):
     kind: StringProperty()
     index: IntProperty()
-    value: FloatProperty(name='Offset', default=0., min=-3., max=3.)
+    # Soft range: the engineering bound; the hard range is wide while the limits are under test.
+    value: FloatProperty(name='Offset', default=0., min=-50., max=50., soft_min=-3., soft_max=3.)
+    area: StringProperty()      # the face zones it moves most
+    detail: StringProperty()    # postfit.control_footprint as JSON
 
 
 class GNMPresentationSettings(PropertyGroup):
@@ -237,10 +288,15 @@ class GNMPresentationSettings(PropertyGroup):
     active: IntProperty(default=0)
     category: EnumProperty(name='Controls', items=[('EXPRESSION', 'Expression / tongue / pupils', ''),
         ('TEETH', 'Teeth shape offsets', ''), ('EYES', 'Eye shape offsets', '')])
+    limits: BoolProperty(name='Engineering limits', default=False,
+        description='On: each control within ±3, eyes within 30°, combined shift within Max. Off (testing): '
+                    'no bound and no attenuation; head identity and head/neck pose stay locked')
     max_mm: FloatProperty(name='Max combined shift (mm)', default=3., min=0., max=20.,
         description='Engineering displacement bound from frozen neutral, not an anatomical safety threshold')
-    left_eye: FloatVectorProperty(name='Left eye axis-angle (rad)', size=3, min=-np.pi/6, max=np.pi/6)
-    right_eye: FloatVectorProperty(name='Right eye axis-angle (rad)', size=3, min=-np.pi/6, max=np.pi/6)
+    left_eye: FloatVectorProperty(name='Left eye axis-angle (rad)', size=3, min=-np.pi/2, max=np.pi/2,
+                                  soft_min=-np.pi/6, soft_max=np.pi/6)
+    right_eye: FloatVectorProperty(name='Right eye axis-angle (rad)', size=3, min=-np.pi/2, max=np.pi/2,
+                                   soft_min=-np.pi/6, soft_max=np.pi/6)
     texture_part: EnumProperty(name='Texture region', items=[(p[0], p[1], '') for p in PARTS])
     status: StringProperty(default='Apply Preview to update the surface')
 
@@ -248,7 +304,7 @@ class GNMPresentationSettings(PropertyGroup):
 class GNM_UL_postfit(UIList):
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname):
         row = layout.row(align=True)
-        row.label(text=item.name)
+        row.label(text=item.name + (f' · {item.area}' if item.area else ''))
         row.prop(item, 'value', text='')
 
     def filter_items(self, context, data, propname):
@@ -314,10 +370,15 @@ class GNM_OT_postfit_texture(Operator):
 
 
 class GNM_PT_postfit(Panel):
+    bl_parent_id = workflow.panel_id('anatomy')
     bl_label = 'Post-fit Presentation / GNM UV'
     bl_idname = 'GNM_PT_postfit'
     bl_space_type, bl_region_type, bl_category = 'VIEW_3D', 'UI', 'GNM Markers'
     bl_options = {'DEFAULT_CLOSED'}
+
+    @classmethod
+    def poll(cls, context):
+        return workflow.at_step(context, 'anatomy')
 
     def draw(self, context):
         layout, scene = self.layout, context.scene
@@ -333,9 +394,14 @@ class GNM_PT_postfit(Panel):
         layout.label(text='Native statistical components, not named emotions')
         layout.prop(st, 'category')
         layout.template_list('GNM_UL_postfit', '', obj, 'gnm_postfit_controls', st, 'active', rows=6)
+        if 0 <= st.active < len(obj.gnm_postfit_controls):
+            draw_footprint(layout, scene, obj.gnm_postfit_controls[st.active])
         layout.prop(st, 'left_eye')
         layout.prop(st, 'right_eye')
-        layout.prop(st, 'max_mm')
+        layout.prop(st, 'limits')
+        row = layout.row()
+        row.enabled = st.limits
+        row.prop(st, 'max_mm')
         layout.operator('gnm.postfit', text='Apply Preview', icon='CHECKMARK').action = 'APPLY'
         layout.operator('gnm.postfit', text='Reset to Frozen Neutral', icon='LOOP_BACK').action = 'RESET'
         layout.label(text='Controls take effect on Apply Preview')
