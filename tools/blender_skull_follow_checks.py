@@ -17,6 +17,9 @@ import numpy as np
 # Blender 5.0 (NumPy 1.26) on the official model, against 100 ms for the plain preview. The author
 # accepted this on 29.11.2026; this bound only guards against a regression.
 ACCEPTED_LIVE_MS = 250.
+# A shared GitHub-hosted runner cannot hold an interactive budget (Blender 4.5 there: the plain preview at 109-164 ms
+# against well under 100 ms here). On it the bound is widened to catch only gross regressions.
+SHARED_RUNNER_FACTOR = 3. if os.environ.get('GITHUB_ACTIONS') == 'true' else 1.
 RUNTIME_TOLERANCE_MM = .001
 RADIUS_MM = 30.
 
@@ -121,9 +124,10 @@ def check_live_step1_budget(addon, scene, repeats=7):
         assert res['status'] == 'ok', res.get('error')
     median = float(np.median(spans))
     assert scene.gnm_skull_follow.status.startswith('Live step 1'), scene.gnm_skull_follow.status
-    assert median <= ACCEPTED_LIVE_MS, spans
+    bound = ACCEPTED_LIVE_MS * SHARED_RUNNER_FACTOR
+    assert median <= bound, (bound, spans)
     print(f'BLENDER_SKULL_FOLLOW_LIVE_PASS: step 1 live, fit + apply median {median:.1f} ms '
-          f'(min {min(spans):.1f}); accepted bound {ACCEPTED_LIVE_MS:g} ms (plain preview budget 100 ms)')
+          f'(min {min(spans):.1f}); accepted bound {bound:g} ms (plain preview budget 100 ms)')
 
 
 def _exclude_flagged(addon, scene, model):
