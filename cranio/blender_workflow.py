@@ -798,6 +798,7 @@ def hide_preview(scene):
 
 def preview_tick():
     global _preview_key
+    stamp_layout()
     scene = bpy.context.scene
     if scene is None or not hasattr(scene, 'workflow'):
         return .5
@@ -1123,18 +1124,23 @@ def require_current_case(scene):
 
 @bpy.app.handlers.persistent
 def refuse_old_cases(*_):
-    """On open (before the add-on's scene migration): refuse every case saved without the layout stamp."""
+    """On open (before the add-on's scene migration): refuse every case saved without the layout stamp;
+    every other case is current and is stamped at once."""
     for scene in bpy.data.scenes:
         if scene.library is None:
             refuse_if_old(scene)
+    stamp_layout()
 
 
 @bpy.app.handlers.persistent
 def stamp_layout(*_):
-    """Saving records the workflow layout of every case that is not refused."""
+    """Record the workflow layout of every case that is not refused: on open, while it is worked on (the
+    live timer) and on save. Blender's autosave runs no save handler, so the stamp must already be in
+    the scene; without it a recovered autosave of a current case would be refused."""
     for scene in bpy.data.scenes:
         w = getattr(scene, 'workflow', None)
-        if scene.library is None and w is not None and not w.refused:
+        if (scene.library is None and w is not None and not w.refused
+                and w.layout_version != workflow.SOLVER_STATE_SCHEMA):
             w.layout_version = workflow.SOLVER_STATE_SCHEMA
 
 

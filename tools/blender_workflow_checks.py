@@ -706,6 +706,29 @@ def check_length_vertex_pick(scene, bone):
     print('BLENDER_LENGTH_VERTEX_PICK_PASS')
 
 
+def check_autosave_keeps_current_case(directory):
+    """Blender's autosave runs no save handler. A case worked on in this session is stamped by the live
+    timer, so a recovered autosave opens as a current case, not as one from an earlier version."""
+    scene = bpy.context.scene
+    assert adapter.has_case_data(scene) and not scene.workflow.refused
+    markers = [m.label for m in scene.gnm_markers]
+    scene.workflow.layout_version = 0                           # never saved in this session
+    adapter.preview_tick()
+    assert scene.workflow.layout_version == workflow.SOLVER_STATE_SCHEMA, 'the live timer stamps a current case'
+    autosave = directory/'autosave.blend'
+    bpy.app.handlers.save_pre.remove(adapter.stamp_layout)     # as Blender's autosave writes the file
+    try:
+        bpy.ops.wm.save_as_mainfile(filepath=str(autosave), copy=True)
+    finally:
+        bpy.app.handlers.save_pre.append(adapter.stamp_layout)
+    bpy.ops.wm.open_mainfile(filepath=str(autosave))
+    scene = bpy.context.scene
+    assert not scene.workflow.refused, 'a recovered autosave of a current case was refused'
+    assert [m.label for m in scene.gnm_markers] == markers
+    assert any(panel.poll(bpy.context) for panel in PANELS)
+    print('BLENDER_AUTOSAVE_CURRENT_CASE_PASS')
+
+
 def check_old_case_refused(directory):
     """A case saved without the layout stamp is refused on open, untouched, and New case starts over."""
     scene = bpy.context.scene
@@ -741,6 +764,7 @@ try:
         check_donor_pick()
         check_case_geometry(Path(directory))
         run(Path(directory))
+        check_autosave_keeps_current_case(Path(directory))
         check_old_case_refused(Path(directory))
     print('BLENDER_WORKFLOW_PASS')
 finally:

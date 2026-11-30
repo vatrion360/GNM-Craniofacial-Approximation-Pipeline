@@ -4,7 +4,7 @@ authors:
   - name: "VATRION"
     website: "https://github.com/vatrion360"
 title: "GNM-Craniofacial-Approximation-Pipeline: Blender add-on and offline fitting pipeline for supervised craniofacial approximation"
-version: 5.3.0
+version: 5.3.1
 repository-code: "https://github.com/vatrion360/GNM-Craniofacial-Approximation-Pipeline"
 license: Apache-2.0
 keywords:

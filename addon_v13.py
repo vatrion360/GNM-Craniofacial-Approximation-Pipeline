@@ -1,4 +1,4 @@
-"""GNM Craniofacial Markers 23.0.0 / software package 5.3.0.
+"""GNM Craniofacial Markers 23.0.1 / software package 5.3.1.
 
 Install the complete ZIP built with tools/build_addon.py. The bundled numerical
 core is imported under the add-on namespace. Optional previews run serially in
@@ -41,7 +41,7 @@ from bpy_extras import view3d_utils
 bl_info = {
     "name": "GNM Scientific Markers",
     "author": "VATRION",
-    "version": (23, 0, 0),
+    "version": (23, 0, 1),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > GNM Markers",
     "category": "3D View",

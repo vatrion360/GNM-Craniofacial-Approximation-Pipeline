@@ -1,3 +1,9 @@
+# 5.3.1 / add-on 23.0.1
+
+Released 30 November 2026. A fix for 5.3.0.
+
+**A recovered autosave of a current case is no longer refused.** Blender's autosave runs no save handler, so a case worked on but never saved reached the autosave without the layout stamp. Recovering that autosave refused the case as one from an earlier version, and saving it kept the refusal. The stamp is now written when a file opens (for every case that is not refused) and by the live timer while the case is worked on, as well as on save. A file already saved with the refusal stays refused; it can be repaired by clearing `workflow.refused` and setting `workflow.layout_version` to 2, but only for a case known to have been made with 5.3.0.
+
 # 5.3.0 / add-on 23.0.0
 
 Released 30 November 2026. The first release since 5.0.2 and the release of the 5.3.0a1 solver below. Cases saved by an earlier version are refused when opened (Blender and CLI), not migrated: start them again.
