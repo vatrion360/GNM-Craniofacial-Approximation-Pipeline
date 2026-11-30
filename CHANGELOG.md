@@ -1,4 +1,8 @@
-# Unreleased: the reordered workflow
+# 5.3.0 / add-on 23.0.0
+
+Released 30 November 2026. The first release since 5.0.2 and the release of the 5.3.0a1 solver below. Cases saved by an earlier version are refused when opened (Blender and CLI), not migrated: start them again.
+
+## The reordered workflow
 
 The Blender sidebar follows the operator's order: Case, Skull, Craniometry, Markers, Marker checks, GNM head and fit, Anatomical information (optional), Export. Steps 1-5 need only the skull and the entered values (bone-side checks); the GNM head, its correspondences and the manual preview move to step 6. Optional steps never block. A case saved before this workflow is refused when opened (solver state schema 2), not migrated. Step numbers in earlier entries and specs refer to the earlier eight-step workflow:
 
@@ -15,7 +19,29 @@ The Blender sidebar follows the operator's order: Case, Skull, Craniometry, Mark
 
 **Musculature removed.** The musculature step (case muscle sets, staged captures, the `--muscles` zonal check and its tools) is gone: it served visuals the approximation does not need.
 
-# 5.3.0a1 / add-on 22.0.0
+**Marker checks.** Marker status colours show in the viewport (markers are small spheres with a status material). A warning names two used markers that nearly coincide on the GNM head or on the bone. The known length for the unit scale is picked on skull vertices, and **Add missing markers** is back in step 4.
+
+## Nose and eye constructions
+
+`cranio/constructions/` draws the Rynn 2010 and Tedeschi-Oliveira 2016 nose constructions and the Guyomarc'h 2012 eyeball placement from bone points in world mm, as a construction layer that replaces the Gerasimov ghost. The nose is diagnostic only: drawn and reported, never moving the face. The eyes can enter the fit as observations with their own sigma. Inputs come from reviewed craniometry only. See [NOSE_EYE_CONSTRUCTIONS](docs/NOSE_EYE_CONSTRUCTIONS.md).
+
+## Skin follows skull
+
+An opt-in second round of the fit keeps the skin out of the bone and pulls it toward a depth field built from the case's own markers (`--skull-follow --depth-radius-mm R`; in Blender, step 6). Where the case markers are sparse, a background tissue table (for example De Greef 2006 by sex and BMI class) continues the field: `--skull-follow-table table.csv`, or the table path in Blender; its rows travel in the case document. Depth-mismatched markers feed neither the field nor the correction. The live tick runs about 170 ms with it on. See [SKULL_FOLLOWING_SKIN](docs/SKULL_FOLLOWING_SKIN.md).
+
+## Marker diagnosis
+
+`--marker-diagnosis` and **Diagnose Flagged Markers** explain why each marker past its C1 limit misfits and propose a reviewable vertex where another correspondence might fit. Nothing changes without the operator. See [MARKER_DIAGNOSIS](docs/MARKER_DIAGNOSIS.md).
+
+## Post-fit presentation
+
+Each post-fit control names the face zones and markers it moves. **Engineering limits** is off by default while the limits are reassessed.
+
+## Tests and CI
+
+CI runs Blender 4.5: construction object names stay within its 63-byte limit, the local-view check is skipped where 4.5 has no local view in background, and live-time bounds are widened threefold on shared GitHub runners. The SHA-pinned example data keeps its line endings on Windows (`.gitattributes`).
+
+# 5.3.0a1 / add-on 22.0.0 (pre-release)
 
 One statistical solver replaces the three deformation paths. `cranio/solver.py` fits pose (R, t) and identity coefficients β jointly by Gauss-Newton, with scale fixed at 1, a fixed prior multiplier λ = 1 (`--prior-strength`) and a cap of 50 iterations (`SOLVER_REVISION = 'gnm-joint-1'`). The offline CLI, the live preview, Blender's finalize, the guided workflow (preview, diagnostic and export), `cranio.evaluation` and `cranio.uncertainty` all call it, so the same inputs give the same face: bit for bit in the same runtime, within 0.001 mm across runtimes (criterion C6; the Blender-versus-CLI check measured at most 3.6e-6 mm). A face from the guided workflow now comes from the GNM statistical model, not from the mean face plus an RBF field. The live fit takes about 11 ms at 80 markers (see [PERFORMANCE](docs/PERFORMANCE.md)).
 
