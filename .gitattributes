@@ -1,0 +1,3 @@
+# The example data bytes are SHA-256 pinned (examples/calibration_synthetic/manifest.json and the
+# regression suite): never convert their line endings, also on a Windows checkout.
+examples/** -text

@@ -483,14 +483,22 @@ def _world_vertices(obj):
     return np.array([tuple(obj.matrix_world @ v.co) for v in obj.data.vertices])
 
 
+def _constructions():
+    """The add-on's construction layer module (the package name differs between the source tree and the ZIP)."""
+    return next(m for k, m in sys.modules.items() if k.endswith('.blender_constructions'))
+
+
 def _cname(scene, method):
-    """GNM_CONSTR_<method>_<case>: the add-on's _case_name convention (the first 12 case ID characters)."""
-    return f"GNM_CONSTR_{method}_{scene.gnm_settings.case_id[:12]}"
+    """GNM_CONSTR_<method>_<case>: the add-on's _case_name convention (the first 12 case ID characters),
+    shortened by fit_name when it would not fit Blender's 63-byte ID names before 5.0."""
+    return _constructions().collection_name(scene, method)
 
 
 def _oname(scene, method, primitive):
     """GNM_CONSTR_<method>_<primitive>_<case>, the same convention."""
-    return f"GNM_CONSTR_{method}_{primitive}_{scene.gnm_settings.case_id[:12]}"
+    name = _constructions().object_name(scene, method, primitive)
+    assert len(name.encode('utf-8')) <= 63, name          # fits Blender 4.x ID names, case suffix kept
+    return name
 
 
 def _assert_layer(scene, rows):

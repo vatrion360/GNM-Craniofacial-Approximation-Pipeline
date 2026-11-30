@@ -44,14 +44,28 @@ _METHOD_KEY, _PRIMITIVE_KEY = 'gnm_construction', 'gnm_construction_primitive'
 _api = None  # the add-on module, set by register()
 
 
+# Blender before 5.0 keeps 63 bytes of an ID name. _case_name appends '_' and up to 12 case-ID
+# characters, so the base keeps 50 bytes; a longer one keeps its start plus a hash of the whole,
+# deterministic and distinct, so the case suffix is never cut off.
+NAME_BASE_BYTES = 50
+
+
+def fit_name(base):
+    """``base`` when it fits NAME_BASE_BYTES, else its first 41 characters, '~' and an 8-hex hash."""
+    if len(base.encode('utf-8')) <= NAME_BASE_BYTES:
+        return base
+    import hashlib
+    return base[:41] + '~' + hashlib.sha1(base.encode('utf-8')).hexdigest()[:8]
+
+
 def collection_name(scene, method):
-    """GNM_CONSTR_<method>_<case>, through the add-on's _case_name."""
-    return _api._case_name(PREFIX + method, scene)
+    """GNM_CONSTR_<method>_<case>, through the add-on's _case_name (see fit_name)."""
+    return _api._case_name(fit_name(PREFIX + method), scene)
 
 
 def object_name(scene, method, primitive):
-    """GNM_CONSTR_<method>_<primitive>_<case>, through the add-on's _case_name."""
-    return _api._case_name(f'{PREFIX}{method}_{primitive}', scene)
+    """GNM_CONSTR_<method>_<primitive>_<case>, through the add-on's _case_name (see fit_name)."""
+    return _api._case_name(fit_name(f'{PREFIX}{method}_{primitive}'), scene)
 
 
 def layer_collection(scene, method):
