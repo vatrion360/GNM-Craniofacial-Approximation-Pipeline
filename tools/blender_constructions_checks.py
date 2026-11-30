@@ -890,6 +890,10 @@ def _local_view(scene, obj):
         # 5.0 enters it. Without local view there is nothing to check: say so and go on.
         print(f'LOCAL VIEW NOT TESTED: Blender {bpy.app.version_string} did not enter local view in background')
         return None, None
+    if not obj.local_view_get(area.spaces.active):
+        # Blender 4.5 in background enters local view without the selected object: put it there, as the
+        # user's local view would have it; what is checked is that the new layer objects join it.
+        obj.local_view_set(area.spaces.active, True)
     assert obj.local_view_get(area.spaces.active)
     return area.spaces.active, toggle
 
