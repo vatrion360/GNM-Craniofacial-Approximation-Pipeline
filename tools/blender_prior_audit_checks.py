@@ -45,10 +45,12 @@ def run_prior_audit_checks(addon, scene, model, directory):
         st.prior_justification='Scenariu sintetic — fără validare anatomică'
         bpy.context.view_layer.update()
         np.testing.assert_array_equal([tuple(m.target_empty.matrix_world.translation) for m in scene.gnm_markers if m.is_placed],targets)
+        assert settings.offline_summary             # of the ordinary fit before it, kept by the refusals above
         assert bpy.ops.gnm.run_offline(prior_compare=True)=={'FINISHED'}
         folder=Path(addon._OFFLINE['folder'])
         wait()
         assert settings.offline_status.startswith('Comparison completed;'),settings.offline_status
+        assert settings.offline_summary==''         # a comparison has its own report
         bundle=folder/'face_prior_compare'
         summary=json.loads((bundle/'summary.json').read_text(encoding='utf-8'))
         assert summary['justification']==st.prior_justification
@@ -82,6 +84,7 @@ def run_prior_audit_checks(addon, scene, model, directory):
         assert not addon._OFFLINE['prior_compare']
         wait()
         assert settings.offline_status.startswith('Completed;')
+        assert json.loads(settings.offline_summary)['folder']==ordinary.name
         report=json.loads((ordinary/'face_report.json').read_text(encoding='utf-8'))
         assert report['config']['prior_justification']==st.prior_justification
         assert not report['config']['prior_compare']

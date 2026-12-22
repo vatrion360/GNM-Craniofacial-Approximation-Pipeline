@@ -310,6 +310,58 @@ def measure(document):
     return rows
 
 
+BONE_LENGTH_TOLERANCE_MM = .5
+BONE_LENGTH_TARGET = ('The predicted skin distance leaves no room for soft tissue: the skin would be pulled to the '
+                      'bone width or inside it. Enter the skin prediction or turn the distance off')
+BONE_LENGTH_OFFSET = ('The bone-to-skin adjustment leaves no room for soft tissue: the skin would be pulled to the '
+                      'bone width or inside it. Enter the adjustment or turn the distance off')
+
+
+def _no_room_for_tissue(a, b, skin_mm, bone_mm):
+    """A right-left distance whose skin length is the bone length (within the tolerance) or less.
+
+    At ectoconchion the skin vertex is the outer corner of the eye, inside the orbital rim, so a shorter skin
+    distance can be right: there only the bone length itself counts.
+    """
+    if a[:-2] != b[:-2] or {a[-2:], b[-2:]} != {'_R', '_L'}:
+        return False
+    excess = skin_mm - bone_mm
+    return excess <= BONE_LENGTH_TOLERANCE_MM and (a[:-2] != 'ec' or excess >= -BONE_LENGTH_TOLERANCE_MM)
+
+
+def _skin_and_bone(name, skin_mm, bone_mm):
+    skin, bone = f'{skin_mm:.2f}', f'{bone_mm:.2f}'
+    return f"{name} \u00b7 {skin} {'=' if skin == bone else '<' if skin_mm < bone_mm else '>'} {bone} mm"
+
+
+def bone_length_targets(document):
+    """[(message, 'zy-zy \u00b7 95.00 < 120.00 mm')]: the enabled distances that leave no room for soft tissue.
+
+    The detail compares the skin with the bone. Only right-left distances, where the tissue lies at both ends
+    and along the distance. On one like n-ns it lies across, so the skin can measure as much as the bone. A
+    document the fit refuses gives []: that refusal names its own reason.
+    """
+    try:
+        measured = {row['measurement']: row['bone_mm'] for row in measure(document)}
+        _, bindings = validate_document(document)
+    except ValueError:
+        return []
+    found = []
+    for key, row in bindings.items():
+        bone, spec = measured[key], BY_KEY[key]
+        if (row.get('enabled', False) and row['target_mode'] == 'reviewed_prediction' and bone is not None
+                and _no_room_for_tissue(spec.a, spec.b, row['target_mm'], bone)):
+            found.append((BONE_LENGTH_TARGET, _skin_and_bone(key, row['target_mm'], bone)))
+    for row in document.get('donor_distances', []):
+        codes = [end.get('code', '') for end in row.get('endpoints', [])]
+        if row.get('issue') or row.get('bone_mm') is None or len(codes) != 2:
+            continue
+        skin = row['bone_mm'] + row['offset_mm']
+        if _no_room_for_tissue(*codes, skin, row['bone_mm']):
+            found.append((BONE_LENGTH_OFFSET, _skin_and_bone(row['name'], skin, row['bone_mm'])))
+    return found
+
+
 def skin_marker_issues(record: Mapping[str, object]) -> list[str]:
     """Describe missing endpoint metadata without reading geometry or changing review.
 

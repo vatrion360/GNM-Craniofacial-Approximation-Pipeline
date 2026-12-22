@@ -226,6 +226,12 @@ def marker_properties():
         wf_exclusion=StringProperty(name='Exclusion reason'))
 
 
+def age_changed(self, context):
+    """The typed years are a fit input of the eye rule alone, so only the eyes ask for a refit."""
+    if addon is not None and addon._core_module('blender_craniometry').eyes_in_fit(self.id_data):
+        addon._request_refit(self.id_data)
+
+
 class GNMWorkflow(PropertyGroup):
     step: IntProperty(name='Step', min=1, max=len(workflow.STEPS), default=1)
     # Stamped when the file is saved; a case opened without it was recorded by an earlier add-on.
@@ -233,7 +239,9 @@ class GNMWorkflow(PropertyGroup):
     refused: BoolProperty(default=False, options={'HIDDEN'})
     expert: BoolProperty(name='Expert')
     modality: StringProperty(name='Scan modality')
-    age_range: StringProperty(name='Declared age interval')
+    age_range: StringProperty(name='Declared age interval', update=age_changed,
+        description='Age at death in years: 30 or 30-35. With the eyes in the fit it opens the eye rule, valid from '
+                    '18 years, unless an age file is chosen. It does not age the face')
     sex_range: StringProperty(name='Declared sex assessment')
     donor_id: StringProperty(name='Donor ID', default='GNM Head v3')
     donor_hash: StringProperty(name='Expected donor SHA-256', default=OFFICIAL_V3_SHA256)
@@ -321,7 +329,7 @@ def _craniometry_document(scene, hashes, model_hash):
     return module.document(scene, manifest, model_hash, include_frame=False)
 
 
-def snapshot(scene, *, verify_placements=False, verify_donor=False, method=None):
+def snapshot(scene, *, verify_placements=False, verify_donor=False, method=None, draft=False):
     """The guided-workflow state.
 
     method None: a signed manual donor case (workflow.is_signed_donor_case) keeps its donor state,
@@ -330,6 +338,8 @@ def snapshot(scene, *, verify_placements=False, verify_donor=False, method=None)
     eyes, and the age the eye rule reads while the eyes are in the fit).
     workflow.DONOR_METHOD or workflow.SOLVER_METHOD builds that state; the catalog migration
     rewrites a stored digest with the state it was computed for.
+    A craniometry document that is not valid yet raises ValueError, so nothing is fitted or exported
+    without it. draft: only for drawing; the state then names the reason in skull['craniometry_problem'].
     """
     w, settings = scene.workflow, scene.gnm_settings
     case = {key: getattr(settings, key) if hasattr(settings, key) else getattr(w, key)
@@ -385,14 +395,19 @@ def snapshot(scene, *, verify_placements=False, verify_donor=False, method=None)
                      **review)
         if method == workflow.DONOR_METHOD or workflow.is_signed_donor_case(donor):
             return donor
-    document = _craniometry_document(scene, hashes, case['donor_hash'])
+    try:
+        document = _craniometry_document(scene, hashes, case['donor_hash'])
+    except ValueError as exc:
+        if not draft:
+            raise
+        document, skull['craniometry_problem'] = None, str(exc)
     if document is not None:
         skull['craniometry'] = document
         # The chord rows of the fit; equal to the document's, as validate_exchange requires.
         distances = document.get('donor_distances', [])
         if addon._core_module('blender_craniometry').eyes_in_fit(scene):
-            # The age the eye rule reads: the declaration tissue Apply or the marker export last
-            # read (blender_tissue.declared_age_range), as the live preview uses it.
+            # The age the eye rule reads (blender_tissue.declared_age_range): the declaration last read
+            # from the age file or the years of the Case step, as the live preview uses it.
             tissue = addon._core_module('blender_tissue')
             age = tissue.declared_age_range(scene)
             skull['eye_age_range_years'] = None if age is None else list(age)
@@ -403,6 +418,20 @@ def snapshot(scene, *, verify_placements=False, verify_donor=False, method=None)
     return dict(schema=workflow.SOLVER_STATE_SCHEMA, method=workflow.SOLVER_METHOD, step=w.step, case=case, skull=skull,
                 donor_verified=verified, topology_hash=w.topology_hash, markers=markers,
                 settings=workflow.solver_settings(), **review)
+
+
+def offline_inputs(scene, state):
+    """Fingerprint of what an offline fit of this scene uses. Opens no file: it runs at every redraw.
+
+    Unlike workflow.input_digest it leaves out the verification of the GNM head, which changes no result,
+    and adds the settings that only the offline fit and the live preview read.
+    """
+    owners = ((scene.gnm_live, ('identity_subspace', 'prior_strength', 'prior_sex', 'prior_ethnicity',
+                                'prior_weight', 'prior_dir')),
+              (scene.gnm_settings, ('offline_dense', 'profile_enabled', 'profile_path')),
+              (scene.gnm_skull_follow, ('enabled', 'radius_mm', 'background_path')))
+    return workflow.digest([{key: state[key] for key in ('case', 'skull', 'markers', 'settings')},
+                            *({name: getattr(owner, name) for name in names} for owner, names in owners)])
 
 
 def toggle_review(scene, action):

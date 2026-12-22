@@ -15,6 +15,8 @@ import numpy as np
 from mathutils import Vector
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT/'tools'))
+from blender_layout_stub import RecordingLayout
 sys.path.insert(0, str(ROOT))
 if '--' in sys.argv:
     archive = Path(sys.argv[sys.argv.index('--') + 1]).resolve()
@@ -253,6 +255,32 @@ def check_marker_guidance(scene):
         adapter.set_rows(scene, {item.label: values})
         bpy.context.view_layer.update()
     print('BLENDER_MARKER_GUIDANCE_PASS')
+
+
+def check_issue_text():
+    """A step warning draws its text, the untranslated names under it and a button to the step that fixes it."""
+    ui, checks = addon._core_module('workflow_ui'), addon._core_module('checks')
+    romanian = addon._core_module('workflow_ro')._ro
+    pairs = checks.pairs_text([('Prosthion', 'Pogonion'), ('Prosthion', 'Infradentale')])
+    issue = workflow.Issue(checks.JAW_OPEN, warning=True, step='skull', detail=pairs)
+    view = bpy.context.preferences.view
+    original_language = view.language
+    try:
+        for language, text in (('en_US', checks.JAW_OPEN), ('ro_RO', romanian[checks.JAW_OPEN])):
+            view.language = language
+            layout = RecordingLayout()
+            ui.issue_text(layout, issue.message, [issue])
+            assert ''.join(''.join(layout.labels).split()) == ''.join((text + pairs).split()), (language, layout.labels)
+            (title, button), = layout.operators
+            assert (title, button.action, button.step) == ('Skull', 'GO', workflow.number('skull'))
+        # A joined list of reasons is still translated part by part, without a button.
+        layout = RecordingLayout()
+        reasons = 'Enter depth, Enter tissue source'
+        ui.issue_text(layout, reasons, [workflow.Issue(reasons, 'Nasion')])
+        assert layout.labels == ['Introdu adâncimea, Introdu sursa valorii'] and not layout.operators, layout.labels
+    finally:
+        view.language = original_language
+    print('BLENDER_ISSUE_TEXT_PASS')
 
 
 def check_donor_pick():
@@ -761,6 +789,7 @@ def check_old_case_refused(directory):
 addon.register()
 try:
     with tempfile.TemporaryDirectory() as directory:
+        check_issue_text()
         check_donor_pick()
         check_case_geometry(Path(directory))
         run(Path(directory))

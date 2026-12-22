@@ -13,6 +13,7 @@ import copy
 import hashlib
 import json
 import math
+import re
 from pathlib import Path
 from .tissue import _json, load_table
 
@@ -20,6 +21,10 @@ KEY = 'age_at_death_estimate'
 LIMITATION = ('Soft-tissue ageing is not modelled. No age parameter is inferred for GNM. '
               'Age-range overlap alone does not establish table applicability or accuracy; '
               'no table is selected and no target or fit is changed by this audit.')
+# The method of an age typed at the Case step: the interval is the only thing the operator declared.
+STEP_METHOD = 'Operator-declared interval, Case step'
+_YEARS = re.compile(r'\s*(\d{1,3})(?:\s*[-\u2013\u2014]\s*(\d{1,3}))?\s*(?:years?|yrs?|(?:de\s+)?ani)?\s*', re.IGNORECASE)
+_MAX_TYPED_YEARS = 120
 
 
 def empty_estimate() -> dict:
@@ -63,6 +68,33 @@ def validate_estimate(value: dict | None) -> dict | None:
     return copy.deepcopy(value)
 
 
+def parse_years(text: str) -> list[int] | None:
+    """The years typed at the Case step, '30' or '30-35' with an optional unit; anything else is not guessed."""
+    match = _YEARS.fullmatch(text)
+    if match is None:
+        return None
+    lower = int(match[1])
+    upper = lower if match[2] is None else int(match[2])
+    return [lower, upper] if lower <= upper <= _MAX_TYPED_YEARS else None
+
+
+def step_estimate(text: str) -> dict | None:
+    """The age typed at the Case step as an unreviewed declaration, or None when it names no years."""
+    years = parse_years(text)
+    return None if years is None else dict(empty_estimate(), range_years=years, method=STEP_METHOD, source=text)
+
+
+def is_step_estimate(estimate: dict | None) -> bool:
+    """An age typed at the Case step. A reviewed assessment is documented, whatever its method says."""
+    return estimate is not None and estimate['method'] == STEP_METHOD and not estimate['reviewed']
+
+
+def years_text(bounds) -> str:
+    """'30' or '30\u201335'."""
+    lower, upper = (f'{bound:g}' for bound in bounds)
+    return lower if lower == upper else f'{lower}\u2013{upper}'
+
+
 def _case(metadata: dict) -> dict:
     case = metadata.get('case_metadata')
     if case is None:
@@ -77,14 +109,38 @@ def is_declared(metadata: dict) -> bool:
     return KEY in metadata or KEY in _case(metadata)
 
 
+def choose(first: dict | None, second: dict | None) -> dict | None:
+    """The declaration that counts of two; ValueError when both are documented, or both typed, and differ.
+
+    An age typed at the Case step gives way to a documented one that names an interval.
+    """
+    if first is None or second is None or first == second:
+        return second if first is None else first
+    typed = [is_step_estimate(estimate) for estimate in (first, second)]
+    if typed[0] == typed[1]:
+        raise ValueError('Conflicting age_at_death_estimate declarations')
+    step, documented = (first, second) if typed[0] else (second, first)
+    return step if documented['range_years'] is None else documented
+
+
 def resolve(metadata: dict) -> dict:
-    """Reject conflicting non-null declarations, without averaging or overriding."""
+    """The declared age of the CSV and its case metadata, without averaging; see choose for two of them."""
     declarations = dict(csv=validate_estimate(metadata.get(KEY)),
                         case_metadata=validate_estimate(_case(metadata).get(KEY)))
-    supplied = [v for v in declarations.values() if v is not None]
-    if supplied and any(v != supplied[0] for v in supplied[1:]):
-        raise ValueError('Conflicting age_at_death_estimate declarations; reconcile CSV/case metadata')
-    return dict(estimate=copy.deepcopy(supplied[0]) if supplied else None, declarations=declarations)
+    try:
+        estimate = choose(*declarations.values())
+    except ValueError as exc:
+        raise ValueError(f'{exc}; reconcile CSV/case metadata') from None
+    return dict(estimate=copy.deepcopy(estimate), declarations=declarations)
+
+
+def _replaced_warnings(case: dict) -> list[str]:
+    """Name an age typed at the Case step that a documented one with other years replaced."""
+    if case['estimate'] is None or is_step_estimate(case['estimate']):
+        return []
+    years = case['estimate']['range_years']
+    return [f"Case step age {years_text(typed['range_years'])} replaced by the documented case age {years_text(years)}"
+            for typed in case['declarations'].values() if is_step_estimate(typed) and typed['range_years'] != years]
 
 
 def describe_age(metadata: dict, table=None) -> dict:
@@ -108,7 +164,7 @@ def describe_age(metadata: dict, table=None) -> dict:
         status = ('outside_reported_range' if intersection is None else
                   'within_reported_range' if reference[0] <= bounds[0] and bounds[1] <= reference[1]
                   else 'partial_overlap')
-    warnings = []
+    warnings = _replaced_warnings(case)
     if status != 'within_reported_range':
         warnings.append(f'Age assessment: {status}; review case estimate and tissue-table source. No age correction applied.')
     warnings.append(LIMITATION)

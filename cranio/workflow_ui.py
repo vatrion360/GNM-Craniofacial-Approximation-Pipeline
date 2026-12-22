@@ -7,6 +7,9 @@ from bpy.types import Panel, UIList
 from mathutils import Vector
 
 from . import blender_atlas, blender_constructions, blender_workflow as adapter, workflow, workflow_expert as expert
+from .checks import pairs_text
+from .eye_observations import EYE_LABELS
+from .report import OFFLINE_SUMMARY_SCHEMA
 
 
 def action(layout, text, name, *, step='case', label='', icon='NONE', depress=False):
@@ -29,6 +32,21 @@ def section(layout, identifier, title):
 def lines(layout, text):
     for line in textwrap.wrap(text, width=46):
         layout.label(text=line)
+
+
+def issue_text(layout, message, issues):
+    """One message with the names and values of its issues, and a button when another step fixes it."""
+    tr = bpy.app.translations.pgettext_iface
+    text = tr(message)
+    if text == message:         # a joined list of reasons: 'Enter depth, Enter tissue source'
+        text = ', '.join(tr(part) for part in message.split(', '))
+    lines(layout, text)
+    for issue in issues:
+        if issue.detail:
+            lines(layout, issue.detail)
+    step = next((issue.step for issue in issues if issue.step), '')
+    if step:
+        action(layout, workflow.STEPS[workflow.number(step) - 1].title, 'GO', step=step, icon='BACK')
 
 
 def selected_description(layout, item, name):
@@ -316,6 +334,44 @@ def acceptance(layout, report):
         lines(layout, flag)
 
 
+def over_limit(layout, label, fix='Reposition or exclude'):
+    """A marker over its limit, with a button to the step that fixes it. An eye has no marker to reposition:
+    its orbital points and its sigmas are at the craniometry step."""
+    eye = label in EYE_LABELS
+    text = bpy.app.translations.pgettext_iface('Check the orbital points' if eye else fix)
+    action(layout, f'{label} · {text}', 'GO', step='craniometry' if eye else 'marker_checks',
+           label='' if eye else label, icon='ERROR')
+
+
+def offline_result(layout, context, state):
+    """The offline fit last imported into the scene, from the summary kept there; it reads no file."""
+    import json
+    try:
+        summary = json.loads(context.scene.gnm_settings.offline_summary)
+    except ValueError:
+        return
+    if not isinstance(summary, dict) or summary.get('schema') != OFFLINE_SUMMARY_SCHEMA:
+        return
+    tr = bpy.app.translations.pgettext_iface
+    layout.label(text=f"{tr('Offline fit')} {summary['folder']}")
+    checking = any(row['placement_issue'] == 'Checking placement source' for row in state['markers'].values())
+    if summary['inputs'] and not checking and summary['inputs'] != adapter.offline_inputs(context.scene, state):
+        layout.label(text='Previous result · inputs changed', icon='ERROR')
+    if summary['jaw_open']:
+        message = 'The mandible seems open'
+        issue_text(layout, message, [workflow.Issue(message, step='skull', detail=pairs_text(summary['jaw_open']))])
+    acceptance(layout, summary)
+    for label in summary['blocking_markers']:
+        over_limit(layout, label)
+    count = summary['skin_in_bone']
+    layout.label(text=f"{tr('Skin vertices in bone')}: {tr('not assessed') if count is None else count}")
+    if summary['warnings']:
+        others = section(layout, 'gnm_offline_warnings', f"{tr('Other warnings')} ({len(summary['warnings'])})")
+        if others is not None:
+            for text in summary['warnings']:
+                lines(others, text)
+
+
 def result(layout, context, state):
     s = context.scene
     w = s.workflow
@@ -382,8 +438,7 @@ def result(layout, context, state):
             fix = 'Reposition or exclude' if report.get('solver_revision') else 'Review protection'
             for finding in report['findings']:
                 if finding.get('blocking'):
-                    action(layout, finding['label'] + ' · ' + bpy.app.translations.pgettext_iface(fix),
-                           'GO', step='marker_checks', label=finding['label'], icon='ERROR')
+                    over_limit(layout, finding['label'], fix)
         elif report['findings']:
             layout.prop(w, 'acknowledgement')
             action(layout, 'Accept listed findings', 'ACCEPT')
@@ -392,6 +447,7 @@ def result(layout, context, state):
         expert._draw_live_section(live, context)
     if s.gnm_settings.offline_status:
         lines(layout, s.gnm_settings.offline_status)
+    offline_result(layout, context, state)
     offline = section(layout, 'gnm_external_fit', 'Offline statistical fit')
     if offline is not None:
         expert.offline(offline, context)
@@ -465,7 +521,7 @@ class GNM_PT_panel(Panel):
             lines(box, bpy.app.translations.pgettext_iface(workflow.OLD_CASE))
             box.operator('gnm.new_case_scene', icon='ADD')
             return
-        state = adapter.snapshot(scene)
+        state = adapter.snapshot(scene, draft=True)
         step = state['step']
         key = workflow.step_key(step)
         if workflow.moved_to_solver(state):
@@ -510,7 +566,8 @@ def started(n, state):
     rows = state['markers'].values()
     skull = state['skull']
     return dict(case=lambda: bool(state['case']['observer_id']), skull=lambda: bool(skull['sources']),
-                craniometry=lambda: bool(skull.get('craniometry') or skull.get('donor_distances')),
+                craniometry=lambda: any(skull.get(key) for key in ('craniometry', 'donor_distances',
+                                                                   'craniometry_problem')),
                 markers=lambda: any(r['placed'] for r in rows),
                 marker_checks=lambda: any(r['exclusion'] for r in rows),
                 gnm_fit=lambda: bool(state['donor_verified'] or state['diagnostic']), anatomy=lambda: False,
@@ -526,7 +583,7 @@ class StepPanel:
         return workflow.at_step(context, cls.key)
 
     def draw(self, context):
-        state = adapter.snapshot(context.scene)
+        state = adapter.snapshot(context.scene, draft=True)
         if self.key == 'markers':
             rows = [row for row in state['markers'].values() if row['included']]
             for title, complete in (('Placed', sum(row['placed'] for row in rows)),
@@ -551,7 +608,7 @@ class StepPanel:
         for message, issues in grouped.items():
             box = self.layout.box()
             box.alert = not issues[0].warning
-            lines(box, ', '.join(bpy.app.translations.pgettext_iface(part) for part in message.split(', ')))
+            issue_text(box, message, issues)
             labels = [issue.label for issue in issues if issue.label]
             if labels:
                 # Compact and navigable even when every marker of the case needs attention.

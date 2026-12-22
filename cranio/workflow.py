@@ -6,9 +6,10 @@ import math
 from dataclasses import dataclass
 
 from .catalog import BY_ID, MARKERS, canonical_label
+from .checks import JAW_OPEN, open_jaw_pairs, pairs_text
 from .mapping import correspondence_key, GNM_V3_VERTEX_COUNT
 from . import donor_distances
-from .craniometry import has_chord_rows
+from .craniometry import bone_length_targets, has_chord_rows
 from .solver import SOLVER_REVISION
 
 DONOR_REVISION = 2
@@ -56,6 +57,8 @@ class Issue:
     message: str
     label: str = ''
     warning: bool = False
+    step: str = ''              # key of the step that fixes it, when that is another step
+    detail: str = ''            # names and values shown under the message, never translated
 
 
 def case_checks(state):
@@ -86,12 +89,44 @@ def skull_checks(state):
         yield Issue('Review anatomical left and right')
 
 
+CRANIOMETRY_INCOMPLETE = ('A craniometry entry is incomplete or invalid. The preview, diagnostics and export '
+                          'wait for it')
+
+
 def craniometry_checks(state):
-    """The chord rows the craniometry gives the fit."""
+    """The chord rows the craniometry gives the fit, and the age its eye rule needs."""
+    if state['skull'].get('craniometry_problem'):           # only in a state built to be drawn
+        yield Issue(CRANIOMETRY_INCOMPLETE, detail=state['skull']['craniometry_problem'])
     for row in state['skull'].get('donor_distances', []):
         problem = donor_distances.issue(row, GNM_V3_VERTEX_COUNT)
         if problem:
             yield Issue(f"{row['name']}: {problem}")
+    if state['skull'].get('craniometry'):
+        for message, detail in bone_length_targets(state['skull']['craniometry']):
+            yield Issue(message, warning=True, detail=detail)
+    yield from eye_age_checks(state)
+
+
+def eye_age_checks(state):
+    """With the eyes in the fit: a missing age, or a Case step age that contradicts the age file.
+
+    The state does not record whether an age file is chosen (a new key would change the digest of
+    every reviewed case), so the first message names both places.
+    """
+    skull = state['skull']
+    if 'eye_age_range_years' not in skull:
+        return
+    from .age_context import parse_years, years_text
+    used, typed = skull['eye_age_range_years'], parse_years(state['case'].get('age_range', ''))
+    if used is None and typed is None:
+        yield Issue('Eyes in the fit: no age in years. Enter it at the Case step (30 or 30-35). '
+                    'If an age file is chosen, run diagnostics to read it', warning=True, step='case')
+    elif used is None:
+        yield Issue('Eyes in the fit: the chosen age file is not read or has no range. '
+                    'Run diagnostics to read it, or clear the file to use the Case step age', warning=True)
+    elif typed is not None and (typed[1] < used[0] or used[1] < typed[0]):
+        yield Issue('The Case step and the age file name different ages. The eyes use the file', warning=True,
+                    step='case', detail=f'{years_text(typed)} \u00b7 {years_text(used)}')
 
 
 def depth_entered(row):
@@ -247,7 +282,23 @@ def near_pair_checks(state):
         yield Issue(found[label], label, warning=True)
 
 
+def jaw_checks(state):
+    """One warning when the markers of the fit read as an open mandible.
+
+    The targets are those of guided_solver.observations_from_state, so the CLI judges the same markers.
+    The rule needs no GNM vertex: a marker without one still counts. A half-entered row is left out.
+    """
+    from .guided_solver import observations_from_state
+    rows = {label: dict(row, vertex=row.get('vertex') or 0) for label, row in state['markers'].items()
+            if row.get('target') is not None}
+    observations, _ = observations_from_state(dict(markers=rows))
+    pairs = open_jaw_pairs({obs.label: obs.target for obs in observations})
+    if pairs:
+        yield Issue(JAW_OPEN, warning=True, step='skull', detail=pairs_text(pairs))
+
+
 def review_checks(state):
+    yield from jaw_checks(state)
     yield from near_pair_checks(state)
     for label, row in state['markers'].items():
         if not row['included'] and row['placed'] and depth_entered(row) and not row['exclusion'].strip():

@@ -53,6 +53,24 @@ def sigma_changed(self, context):
     changed(self, context)
 
 
+def binding_enabled(self, context):
+    # A row whose target was never chosen has, while it is ticked, the only one the fit accepts. The default
+    # itself stays, and comes back with the untick: it is part of the document, so another one would change
+    # the digest of the cases already reviewed.
+    if self.enabled and not self.is_property_set('target_mode'):
+        self.target_mode = 'reviewed_prediction'
+        self.mode_from_tick = True      # after the assignment, whose own update clears it
+    elif not self.enabled and self.mode_from_tick:
+        self.property_unset('target_mode')
+        self.mode_from_tick = False
+    changed(self, context)
+
+
+def mode_chosen(self, context):
+    self.mode_from_tick = False
+    changed(self, context)
+
+
 def definition_changed(self, context):
     # Editing an anatomical definition/source invalidates the previous case review.
     self.definition_reviewed = False
@@ -83,13 +101,15 @@ class GNMCranialPoint(PropertyGroup):
 
 class GNMCranialBinding(PropertyGroup):
     measurement: StringProperty()
-    enabled: BoolProperty(name='Use skin-distance control', default=False, update=changed)
+    enabled: BoolProperty(name='Use skin-distance control', default=False, update=binding_enabled)
     marker_a: StringProperty(name='Skin marker A', update=changed)
     marker_b: StringProperty(name='Skin marker B', update=changed)
     target_mode: EnumProperty(name='Skin target', items=[
-        ('skin_markers', 'Distance between reviewed skin targets', 'Dependent on the existing marker observations'),
+        ('skin_markers', 'Distance between reviewed skin targets (refused by the fit)',
+         'Dependent on the existing marker observations'),
         ('reviewed_prediction', 'Documented skin-distance prediction', 'Enter a case-specific skin prediction and its method')],
-        default='skin_markers', update=changed)
+        default='skin_markers', update=mode_chosen)
+    mode_from_tick: BoolProperty(default=False, options={'HIDDEN'})     # never in the document
     target_mm: FloatProperty(name='Predicted skin distance (mm)', default=0., min=0., update=changed)
     # 0 = not entered: the chord is skipped. Rows saved with the old 2 mm default keep it unconfirmed.
     sigma_mm: FloatProperty(name='Tolerance σ (mm)', default=0., min=0., update=sigma_changed)
@@ -386,8 +406,8 @@ def snapshot_eyes(scene, doc=None):
 
     Returns (observations, rows). Only a case with the eyes in the fit builds the document, with
     the scene's current bone-source manifest; `doc` is a live_document already built for this
-    snapshot. The age is the declaration that Apply or the marker export last read
-    (blender_tissue.declared_age_range), so no file is read here.
+    snapshot. The age is blender_tissue.declared_age_range: the declaration last read from the age
+    file or the years typed at the Case step, so no file is read here.
     """
     if not eyes_in_fit(scene):
         # Rows only ('eyes not enabled for the fit'); the topology is checked for enabled eyes only.
@@ -975,6 +995,8 @@ class GNM_PT_craniometry(Panel):
                     box.prop(binding, 'target_mode')
                     if binding.target_mode == 'reviewed_prediction':
                         box.prop(binding, 'target_mm')
+                    else:
+                        box.label(text='Refused by the fit: it counts the markers twice', icon='ERROR')
                     box.prop(binding, 'sigma_mm'); box.prop(binding, 'influence')
                     draw_sigma_note(box, binding)
                     box.prop(binding, 'method'); box.prop(binding, 'mapping_reviewed')
@@ -1053,9 +1075,7 @@ class GNM_PT_eyes(Panel):
         layout.label(text=PUBLISHED_SEE_TEXT)
         for line in textwrap.wrap(rule_status(), width=48):
             layout.label(text=line)
-        age = _api._core_module('blender_tissue').declared_age_range(scene)
-        lines = [f'Age for the fit: {age[0]:g}-{age[1]:g} years' if age is not None
-                 else 'Age for the fit: not read; tissue Apply or marker export reads the age file']
+        lines = [_api._core_module('blender_tissue').eye_age_text(scene)]
         for line in lines + (scene.gnm_live.eye_status.splitlines() or ['Eyes: no preview result yet']):
             for part in textwrap.wrap(line, width=48):
                 layout.label(text=part)

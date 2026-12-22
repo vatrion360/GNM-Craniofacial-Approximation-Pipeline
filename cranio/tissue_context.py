@@ -14,22 +14,38 @@ def normalized_posture(value):
     return None if text in UNKNOWN_POSTURES else text
 
 
+def reviewed_with_eyes(metadata):
+    """A guided case reviewed with the eyes enabled for the fit; the age may still have kept them out."""
+    return 'eye_age_range_years' in ((metadata.get('workflow') or {}).get('skull') or {})
+
+
 def with_case_metadata(metadata, path):
-    """External case precedence, but never erase or override a declared age."""
+    """External case precedence, but never erase or override a documented age.
+
+    An age typed at the Case step gives way to a documented one (age_context.choose), except in an
+    export whose reviewed fit already used it for the eyes.
+    """
     if not path:
         return metadata
     from .tissue import _json
-    from .age_context import KEY, resolve
+    from .age_context import KEY, choose, is_step_estimate, resolve
     with open(path, encoding='utf-8') as stream:
         case = _json(stream.read())
     if not isinstance(case, dict):
         raise ValueError('Case metadata must be a JSON object')
     old = resolve(metadata)['estimate']
     incoming = resolve({KEY: case.get(KEY)})['estimate']
-    if old is not None and incoming is not None and old != incoming:
-        raise ValueError('Conflicting age_at_death_estimate in external case metadata')
+    try:
+        kept = choose(old, incoming)
+    except ValueError as exc:
+        raise ValueError(f'{exc} in external case metadata') from None
+    if (is_step_estimate(old) and kept != old and kept['range_years'] != old['range_years']
+            and reviewed_with_eyes(metadata)):
+        raise ValueError('The case metadata age differs from the Case step age the workflow fitted the eyes with. '
+                         'Run without --case-metadata, or choose the file as Age assessment JSON in Blender, '
+                         'run diagnostics again and export')
     previous = metadata.get('case_metadata') or {}
-    if KEY in previous and case.get(KEY) is None:
+    if KEY in previous and (incoming is None or kept != incoming):
         case[KEY] = copy.deepcopy(previous[KEY])
     result = dict(metadata, case_metadata=case)
     resolve(result)

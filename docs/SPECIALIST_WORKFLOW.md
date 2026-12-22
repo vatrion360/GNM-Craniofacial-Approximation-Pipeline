@@ -15,7 +15,10 @@ refused when opened. Start a new case with
 **New case**; the old scene stays in the file unchanged.
 
 1. **Case** records the case, operator, acquisition conditions, declared age
-   interval and sex assessment, and donor identity.
+   interval and sex assessment, and donor identity. Write the age in years, as
+   `30` or `30-35`: with the eyes in the fit it opens the eye rule, valid from
+   18 years. It does not age the face
+   ([NOSE_EYE_CONSTRUCTIONS](NOSE_EYE_CONSTRUCTIONS.md)).
 2. **Skull** registers the observed meshes and checks metric scale. Pick the
    two endpoints of a known length with the eyedropper beside A and B: a click
    on the registered skull puts the endpoint on the nearest vertex of the
@@ -23,7 +26,10 @@ refused when opened. Start a new case with
    reference distance and its tolerance. Record the laterality review. The
    mandible articulation and the anatomical reference frame are here too.
 3. **Craniometry** holds the cranial measurements (Table 3), the cranial
-   features and the eyes. A distance constraint needs its tolerance σ.
+   features and the eyes. A distance constraint needs its tolerance σ. A ticked
+   distance that is not filled in yet is named here with the missing entry, and
+   a warning names a right–left distance that leaves no room for soft tissue
+   ([CRANIOMETRY](CRANIOMETRY.md)).
 4. **Markers** places each included marker and enters its values. **Add
    missing markers** adds the catalogue markers not yet in the case, unplaced;
    markers copied from Craniometry and entered values are kept, and a marker
@@ -74,6 +80,9 @@ refused when opened. Start a new case with
    Subspinale; Midphiltrum and Subspinale; Orbitale and Zygoorbitale;
    Frontomalare anterior and orbital). Both weigh one region twice in the
    fit: keep one, or check that both placements are intended.
+   Another warning says that the mandible seems open, from the distances between
+   the cranium and mandible markers
+   ([MANDIBLE_ARTICULATION](MANDIBLE_ARTICULATION.md)).
 6. **GNM head and fit** loads the local GNM v3 archive and verifies its hash and
    triangle topology. Select a row
    to inspect its atlas card and donor vertex. Confirming the correspondence
@@ -86,6 +95,14 @@ refused when opened. Start a new case with
    diagnosis are here. **Run diagnostics** fits the case and checks it.
    Inspect findings and record the reason for accepting any that remain.
    Editing the inputs invalidates the diagnostic review.
+   **Run Offline Fit and Import** leaves its result in this panel, and it stays
+   there after the file is saved and reopened: the criteria C1 and C3–C6, a
+   button for each marker over its limit, the mandible warning, the number of
+   skin vertices in the bone and the other warnings of the report. The bone is
+   checked only when the run receives it (**Include registered bones offline**,
+   or skin follows skull); otherwise the count reads *not assessed*. **Previous
+   result · inputs changed** means that the case was edited after the run. This
+   result does not replace **Run diagnostics** and blocks nothing by itself.
 7. **Anatomical information** (optional) shows the nose and eye
    constructions, the anatomical rules and the post-fit presentation.
 8. **Export** writes a ZIP with a world-mm OBJ, displacement PLY, marker CSV

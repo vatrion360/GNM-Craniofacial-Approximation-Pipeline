@@ -21,8 +21,8 @@
 
 1. La pasul 3 (Craniometrie), plasează și confirmă două puncte pe osul observat. Poți folosi puncte din catalog sau puncte denumite pentru caz.
 2. Selectează măsurătoarea și adaug-o în **Constrângeri de distanță fără markeri de țesut**. Verifică punctele A și B. Pentru fiecare capăt alege vârful corespunzător pe donor. Selectarea prin clic devine disponibilă după încărcarea donorului la pasul 6.
-3. Introdu corecția os–piele și toleranța. Ținta pe donor este lungimea osoasă măsurată plus corecția semnată. De exemplu, la o măsurătoare de 84 mm, o corecție de +3 mm cere o lungime de 87 mm între cele două vârfuri. Aceasta este o alegere explicită pentru caz.
-4. Activează fitul dorit. Pentru fitul statistic bifează **Folosește în fitul statistic** și stabilește o pondere pozitivă. La pasul 6, raportul fitului arată lungimea cerută, lungimea obținută și abaterea.
+3. Introdu corecția os–piele și toleranța. Ținta pe donor este lungimea osoasă măsurată plus corecția semnată. De exemplu, la o măsurătoare de 84 mm, o corecție de +3 mm cere o lungime de 87 mm între cele două vârfuri. Aceasta este o alegere explicită pentru caz. Pe o distanță dreapta–stânga, o corecție de 0 sau negativă e semnalată: pielea ar fi trasă la lungimea osului sau sub ea, fără loc pentru țesut.
+4. Lasă bifată distanța. Orice distanță activă intră în fit cu σ ei, după ce ai introdus-o; nu mai există un comutator separat sau o pondere globală. La pasul 6, raportul fitului arată lungimea cerută, lungimea obținută și abaterea.
 
 Pragul **strict sub 1 mm** se aplică atunci când o pereche de markeri tisulari folosește punctele craniometrice ca ancore pe aceeași sursă osoasă actuală. O distanță independentă între două vârfuri GNM folosește propriile capete osoase confirmate. [Protocol și condiții de folosire](CRANIOMETRY.md)
 
@@ -30,7 +30,7 @@ Pragul **strict sub 1 mm** se aplică atunci când o pereche de markeri tisulari
 
 **Normala** este perpendiculara locală pe suprafața osului. **Planul tangent** conține direcțiile de-a lungul suprafeței în acel punct. Cele două valori σ exprimă toleranțele introduse pentru aceste componente. Tipul I descrie o joncțiune anatomică, tipul II un reper definit prin forma locală, iar tipul III o poziție definită relativ la alte repere sau la un extrem.
 
-În deformarea manuală, opțiunea **Adu pielea la capetele markerilor** este activă implicit. Cu **Full 3D**, vârful asociat ajunge la ținta de la capătul markerului. Cu **Normal only**, se impune componenta pe normală. Cu **Minimum along normal**, pielea poate trece dincolo de limita minimă. Dacă protecția unei regiuni intră în conflict cu ținta, pasul 6 (Cap GNM și fit) identifică reperul. [Normalele markerilor](MARKER_NORMALS.md) · [Direcții pentru valorile tisulare](TISSUE_DIRECTIONS.md)
+Numai într-un caz semnat cu metoda veche (donor) apare opțiunea **Adu pielea la capetele markerilor**, activă implicit. Cu **Full 3D**, vârful asociat ajunge la ținta de la capătul markerului. Cu **Normal only**, se impune componenta pe normală. Cu **Minimum along normal**, pielea poate trece dincolo de limita minimă. Dacă protecția unei regiuni intră în conflict cu ținta, pasul 6 (Cap GNM și fit) identifică reperul. [Normalele markerilor](MARKER_NORMALS.md) · [Direcții pentru valorile tisulare](TISSUE_DIRECTIONS.md)
 
 ## Salvare și reproducere
 

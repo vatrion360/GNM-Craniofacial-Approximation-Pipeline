@@ -225,6 +225,35 @@ def test_unreviewed_or_old_age_is_noted_not_refused(tmp_path):
 
 
 @pytest.mark.integration
+def test_the_case_step_age_gives_the_face_of_a_documented_age(tmp_path):
+    from cranio.age_context import step_estimate
+    typed = _run(tmp_path / 'typed', _model_path(), age=step_estimate('30'))
+    documented = _run(tmp_path / 'documented', _model_path(), age=dict(AGE, range_years=[30, 30]))
+    for run in (typed, documented):
+        assert [row['status'] for row in run.report['feature_constructions']['eyes']] == ['in_fit', 'in_fit']
+        assert _eye_warnings(run) == []
+    np.testing.assert_array_equal(typed.vertices, documented.vertices)
+
+
+@pytest.mark.integration
+def test_eyes_left_out_without_an_age_name_the_remedy(tmp_path):
+    run = _run(tmp_path / 'no_age', _model_path(), age=None)
+    assert _eye_warnings(run) == [
+        EYES_LEFT_OUT + f"{EYE_LABEL['L']} (age not declared); {EYE_LABEL['R']} (age not declared). "
+        'Enter the age in years at the Case step before the export, or pass --case-metadata']
+
+
+@pytest.mark.integration
+def test_eyes_left_out_by_an_age_file_without_a_range(tmp_path):
+    """Neither the Case step, which the chosen file overrules, nor another age file, a conflict, can help."""
+    run = _run(tmp_path / 'no_range', _model_path(), age=dict(AGE, range_years=None, reviewed=False))
+    warning, = _eye_warnings(run)
+    assert warning.endswith('(age not declared). The age file has no range in years. Add it to the file, or clear '
+                            'the file in Blender to use the years of the Case step; then run diagnostics again and '
+                            'export')
+
+
+@pytest.mark.integration
 def test_eye_points_need_the_current_csv_manifest(tmp_path):
     """A CSV without a bone-source manifest refuses the eye points, as it refuses the chords."""
     run = _run(tmp_path / 'no_manifest', _model_path(), manifest=False)

@@ -90,3 +90,25 @@ def test_full_checks_require_observed_bone_and_report_scope():
     assert 'sample count: 1' in offline_qc_summary(report)
     report['solver']['converged'] = False
     assert 'QC: needs review' in offline_qc_summary(report) and 'did not converge' in offline_qc_summary(report)
+
+
+def test_the_summary_says_how_much_skin_is_in_the_bone():
+    from cranio.report import offline_qc_summary
+    skin = np.array([[0., 0., 5.], [4., 0., 5.], [0., 4., 5.]])
+    triangles = np.array([[0, 1, 2]])
+    report = dict(geometry_quality=geometry_quality(skin, skin, skin, triangles), solver=dict(converged=True),
+                  warnings=[])
+    # A report written before the count keeps its text.
+    assert offline_qc_summary(report) == 'QC: basic checks only · bone clearance not assessed'
+    report['skin_in_bone'] = dict(count=1, reason=None, tolerance_mm=.05, within_mm=30.)
+    assert offline_qc_summary(report) == 'QC: basic checks only · skin in bone: 1'
+    report['skin_in_bone'].update(count=0)
+    assert offline_qc_summary(report) == 'QC: basic checks only · skin in bone: 0'
+    report['skin_in_bone'].update(count=None, reason='no bone supplied (--skull)')
+    assert offline_qc_summary(report) == 'QC: basic checks only · skin in bone: not assessed'
+    # The sampled clearance of a full check stays beside it.
+    report['geometry_quality'] = geometry_quality(skin, skin, skin, triangles, 'full',
+        skull_points=np.array([[1., 1., 0.]]), skull_normals=np.array([[0., 0., 1.]]))
+    report['skin_in_bone'].update(count=2, reason=None)
+    assert offline_qc_summary(report) == ('QC: passed full checks · bone clearance sample count: 1 '
+                                          '· skin in bone: 2')

@@ -17,15 +17,44 @@ def offline_qc_summary(report):
                     'not_assessed': 'incomplete'}
     clearance = quality.get('final', {}).get('bone_clearance') or {}
     samples = clearance.get('sample_indices')
-    scope = (f'bone clearance sample count: {len(samples)}' if samples and clearance.get('status') != 'not_assessed'
-             else 'bone clearance not assessed')
     converged = report.get('solver', {}).get('converged')
-    fields = [f"QC: {descriptions['block' if converged is False else gate['status']]}", scope]
+    fields = [f"QC: {descriptions['block' if converged is False else gate['status']]}"]
+    sampled = samples and clearance.get('status') != 'not_assessed'
+    if sampled:
+        fields.append(f'bone clearance sample count: {len(samples)}')
+    skin = report.get('skin_in_bone')           # absent from reports before 5.4
+    if skin is not None:
+        fields.append(f"skin in bone: {'not assessed' if skin['count'] is None else skin['count']}")
+    elif not sampled:
+        fields.append('bone clearance not assessed')
     if converged is False:
         fields.append('solver did not converge')
     if report.get('warnings'):
         fields.append(f"{len(report['warnings'])} report warnings")
     return ' · '.join(fields)
+
+
+OFFLINE_SUMMARY_SCHEMA = 1
+
+
+def offline_summary(report):
+    """What the Blender panel keeps in the scene of a completed report, older ones included.
+
+    ``warnings`` leaves out what the panel shows on its own: the acceptance flags and the open mandible.
+    """
+    from .checks import JAW_OPEN
+    from .skull_follow.run import flagged_after
+    criteria = report.get('acceptance') or None
+    # Skin follows skull moves the face after C1 is judged; a marker past its limit on that face blocks as well.
+    blocking = list(criteria['blocking_markers']) if criteria else []
+    blocking += [label for label in flagged_after(report.get('skull_follow') or {}) if label not in blocking]
+    return dict(
+        schema=OFFLINE_SUMMARY_SCHEMA, jaw_open=report.get('jaw_open_pairs') or [],
+        acceptance=criteria and dict({key: {'status': criteria[key]['status']}
+                                      for key in ('c1', 'c3', 'c4', 'c5', 'c6')}, flags=criteria['flags']),
+        blocking_markers=blocking,
+        skin_in_bone=(report.get('skin_in_bone') or {}).get('count'),
+        warnings=[text for text in report.get('warnings', []) if not text.startswith((JAW_OPEN, 'Acceptance '))])
 
 
 def _sigma_text(provenance):
@@ -87,7 +116,8 @@ def _feature_lines(feature_report):
 
 def write_stats(path, cfg, targets, skipped, observations, solution, coefficients, acceptance, res_final,
                 warnings_list, extra, *, active_count, consistency=None, excluded=None, feature_report=None,
-                craniometry_report=None, profile_report=None, sigma_provenance=None, skull_follow_report=None, diagnosis_report=None):
+                craniometry_report=None, profile_report=None, sigma_provenance=None, skull_follow_report=None, diagnosis_report=None,
+                skin_in_bone=None):
     """Raport complet de reconstructie (reproductibilitate / publicatie).
 
     ``cfg`` este un PipelineConfig; ``solution`` este rezultatul lui cranio.solver.solve.
@@ -163,6 +193,8 @@ def write_stats(path, cfg, targets, skipped, observations, solution, coefficient
         lines.append(craniometry_report['interpretation'])
     if skull_follow_report is not None:
         lines.extend(_skull_follow_lines(skull_follow_report))
+    elif skin_in_bone is not None:
+        lines.append(_skin_in_bone_line(skin_in_bone))
     if diagnosis_report is not None:
         from .marker_diagnosis import text_lines
         lines.extend(text_lines(diagnosis_report))
@@ -190,6 +222,13 @@ def write_stats(path, cfg, targets, skipped, observations, solution, coefficient
     from .export import atomic_text
     with atomic_text(path) as f:
         f.write("\n".join(lines))
+
+
+def _skin_in_bone_line(skin):
+    if skin['count'] is None:
+        return f"Skin in bone: not assessed ({skin['reason']})"
+    return (f"Skin in bone: {skin['count']} skin_exterior vertices more than {skin['tolerance_mm']:g} mm inside the "
+            f"bone, within {skin['within_mm']:g} mm")
 
 
 def _skull_follow_lines(r):
@@ -233,7 +272,8 @@ def _skull_follow_lines(r):
 
 def write_run_json(cfg, metadata, model_hash, targets, skipped, excluded, observations, solution, coefficients,
                    acceptance, final, displacement, warnings_list, sigma_provenance, chords_skipped, *,
-                   feature_constructions=None, skull_follow=None, marker_diagnosis=None):
+                   feature_constructions=None, skull_follow=None, marker_diagnosis=None, jaw_open_pairs=(),
+                   skin_in_bone=None):
     """Machine-readable audit trail. Written last; its presence marks completion."""
     import json
     import platform
@@ -298,6 +338,10 @@ def write_run_json(cfg, metadata, model_hash, targets, skipped, excluded, observ
         "craniometry": metadata.get("craniometry_result"),
         # {'eyes': Guyomarc'h rows (in the fit when enabled), 'nose': diagnostic rows (never in the fit)}.
         "feature_constructions": feature_constructions,
+        # Cranium-mandible marker pairs that read as an open mandible; empty when the rule is silent.
+        "jaw_open_pairs": [list(pair) for pair in jaw_open_pairs],
+        # C2 of the exported face: {'count': int | None, 'reason', 'tolerance_mm', 'within_mm'}; informative.
+        "skin_in_bone": skin_in_bone,
         "landmarks": [{"label": t.label, "vertex": t.vertex, "target_mm": t.xyz.tolist(),
                        "weight": sigmas[t.label].weight, "sigma_n_mm": sigmas[t.label].sigma_n,
                        "sigma_t_mm": sigmas[t.label].sigma_t, "constraint": markers[t.label].constraint,

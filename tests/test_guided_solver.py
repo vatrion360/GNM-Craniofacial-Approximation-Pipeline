@@ -11,6 +11,7 @@ import pytest
 
 from cranio import craniometry as cm
 from cranio import donor_fit, guided_solver, workflow
+from cranio.age_context import step_estimate
 from cranio.backend import GNMBackend
 from cranio.export import export_obj
 from cranio.io_csv import write_marker_csv_v3, write_marker_csv_v4
@@ -409,6 +410,24 @@ def test_guided_export_equals_cli_on_exported_csv(tmp_path, mm_model, monkeypatc
     assert not any('cranio.donor_fit' in warning for warning in cli.get('warnings', []))
 
 
+@pytest.mark.parametrize('extra_mm, signs', [(0., '='), (-3., '<'), (3., '')])
+def test_cli_warns_once_about_a_skin_distance_without_room_for_tissue(tmp_path, mm_model, extra_mm, signs):
+    import gnm_reconstruct
+    state = chord_case(GNMBackend(str(mm_model)).load(), sha256_file(mm_model))
+    bone = float(np.linalg.norm(np.subtract(state['markers']['Eurion_Right']['bone'],
+                                            state['markers']['Eurion_Left']['bone'])))
+    state['skull']['craniometry']['bindings'][0]['target_mm'] = bone + extra_mm
+    state['diagnostic']['inputs'] = workflow.input_digest(state)
+    csv, output = tmp_path / 'markers.csv', tmp_path / 'cli' / 'face.obj'
+    write_marker_csv_v4(csv, *exported_rows(state))
+    assert gnm_reconstruct.main(['--input', str(csv), '--npz', str(mm_model), '--output', str(output)]) == 0
+    cli = json.loads(output.with_name('face_report.json').read_text(encoding='utf-8'))
+    named = [warning for warning in cli['warnings'] if warning.startswith(cm.BONE_LENGTH_TARGET)]
+    assert named == [f'{cm.BONE_LENGTH_TARGET}: eu-eu · {bone + extra_mm:.2f} {sign} {bone:.2f} mm' for sign in signs]
+    assert not any(cm.BONE_LENGTH_OFFSET in warning for warning in cli['warnings'])     # g – op is no pair
+    assert 'eu-eu' in [chord['name'] for chord in cli['solver']['chords']]
+
+
 def test_v4_exchange_checks_sigma_constraint_and_normal(tmp_path, mm_model):
     model = GNMBackend(str(mm_model)).load()
     state = chord_case(model, sha256_file(mm_model))
@@ -611,15 +630,10 @@ def test_exchange_carries_the_eyes_of_the_reviewed_fit(tmp_path, mm_model):
         write_marker_csv_v4(tmp_path / 'eyes-outside.csv', rows, meta)
 
 
-@pytest.mark.integration
-def test_guided_eyes_equal_cli_on_exported_csv(tmp_path, monkeypatch):
-    """C6 with the eyes in the fit: the guided face and the CLI on the exported CSV v4 are bit-identical."""
-    import gnm_reconstruct
-    from cranio import pipeline
-    from cranio.eye_observations import CORNEA_VERTEX, EYE_LABELS
+def _exported_eye_case(path, model, estimate, csv):
+    """A reviewed case with the eyes in the fit on the official model, exported to `csv`; returns its state."""
+    from cranio.eye_observations import CORNEA_VERTEX
     from test_constructions_eyes import P
-    path = _official_model()
-    model = GNMBackend(path).load()
     mu = model.mu.astype(float)
     # The hand fixture P is (left, anterior, superior); the model frame is (left, up, anterior).
     # A similarity copy puts each oa 3 mm anterior of the template cornea.
@@ -629,16 +643,32 @@ def test_guided_eyes_equal_cli_on_exported_csv(tmp_path, monkeypatch):
               - scale * to_model @ np.array([0., 80.468, 20.124]))
     points = {code: origin + scale * to_model @ np.asarray(xyz, dtype=float) for code, xyz in P.items()}
     digest = sha256_file(path)
-    state = eye_case(model, digest, points)
+    years = None if estimate is None else estimate['range_years']
+    state = eye_case(model, digest, points, age=years)
+    if years is not None:
+        state['skull']['eye_age_reviewed'] = estimate['reviewed']
     # On the official donor a reviewed correspondence carries its receipt.
     from cranio.mapping import correspondence_key
     for label, row in state['markers'].items():
         row['mapping_receipt'] = correspondence_key(label, row['vertex'], digest)
     state['diagnostic']['inputs'] = workflow.input_digest(state)
     rows, meta = exported_rows(state)
-    meta['age_at_death_estimate'] = EYE_AGE
-    csv = tmp_path / 'markers.csv'
+    if estimate is not None:
+        meta['age_at_death_estimate'] = estimate
     write_marker_csv_v4(csv, rows, meta)
+    return state
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize('estimate', [EYE_AGE, step_estimate('30')], ids=['age-file', 'case-step'])
+def test_guided_eyes_equal_cli_on_exported_csv(tmp_path, monkeypatch, estimate):
+    """C6 with the eyes in the fit: the guided face and the CLI on the exported CSV v4 are bit-identical."""
+    import gnm_reconstruct
+    from cranio import pipeline
+    from cranio.eye_observations import EYE_LABELS
+    path, csv = _official_model(), tmp_path / 'markers.csv'
+    model = GNMBackend(path).load()
+    state = _exported_eye_case(path, model, estimate, csv)
     guided, _, report = guided_solver.deform(model, state)
     assert set(EYE_LABELS) <= set(report['markers'])
     assert [row['status'] for row in report['eyes']] == ['in_fit', 'in_fit']
@@ -655,6 +685,23 @@ def test_guided_eyes_equal_cli_on_exported_csv(tmp_path, monkeypatch):
     cli = json.loads(output.with_name('face_report.json').read_text(encoding='utf-8'))
     assert [row['status'] for row in cli['feature_constructions']['eyes']] == ['in_fit', 'in_fit']
     assert set(EYE_LABELS) <= {marker['label'] for marker in cli['solver']['markers']}
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize('estimate, cause', [
+    (None, 'The case was reviewed without an age. Enter the years in Blender at the Case step'),
+    (dict(EYE_AGE, range_years=None, reviewed=False), 'The age file has no range in years. Add it to the file, or clear '
+                                                      'the file in Blender to use the years of the Case step')],
+    ids=['no-age', 'file-without-range'])
+def test_a_reviewed_case_without_an_age_goes_back_to_blender(tmp_path, estimate, cause):
+    """--case-metadata would put the eyes in a face other than the reviewed one, so it is not the advice here."""
+    import gnm_reconstruct
+    path, csv, output = _official_model(), tmp_path / 'markers.csv', tmp_path / 'cli' / 'face.obj'
+    _exported_eye_case(path, GNMBackend(path).load(), estimate, csv)
+    assert gnm_reconstruct.main(['--input', str(csv), '--npz', path, '--output', str(output)]) == 0
+    report = json.loads(output.with_name('face_report.json').read_text(encoding='utf-8'))
+    warning, = (text for text in report['warnings'] if 'age not declared' in text)
+    assert warning.endswith(f'(age not declared). {cause}; then run diagnostics again and export')
 
 
 @pytest.mark.integration

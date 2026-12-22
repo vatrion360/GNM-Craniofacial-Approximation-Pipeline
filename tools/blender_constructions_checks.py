@@ -72,6 +72,53 @@ def _draw_eye_panel(module):
     return layout
 
 
+def _panel_shows(module, text):
+    """The eye panel shows `text`, which it wraps over several labels (also at a hyphen)."""
+    return ''.join(text.split()) in ''.join(''.join(_draw_eye_panel(module).labels).split())
+
+
+def _age_line(module, english, romanian):
+    """The eye panel shows this line about the age, in both languages."""
+    view = bpy.context.preferences.view
+    language = view.language
+    try:
+        for view.language, text in (('en_US', english), ('ro_RO', romanian)):
+            assert _panel_shows(module, text), (text, _draw_eye_panel(module).labels)
+    finally:
+        view.language = language
+
+
+def _check_typed_age(addon, scene, cm):
+    """Without an age file the years typed at the Case step open the eye rule; other text is never guessed.
+    Editing the field asks for a refit only while the eyes are in the fit."""
+    tissue, case = addon._core_module('blender_tissue'), scene.workflow
+    _age_line(cm, 'Age for the eyes: enter the years at the Case step (30 or 30-35)',
+              'Vârsta pentru ochi: scrie anii la pasul Caz (30 sau 30-35)')
+    for text, years, reason in (('30', (30, 30), None), ('30-35 ani', (30, 35), None),
+                                ('12-15', (12, 15), 'declared age below 18 years'),
+                                ('adult', None, 'age not declared')):
+        case.age_range = text
+        assert tissue.declared_age_range(scene) == years, text
+        assert tissue.declared_age_reviewed(scene) is (None if years is None else False), text
+        snap = addon._build_snapshot(scene)
+        assert [row['reason'] for row in snap['feature_rows']] == [reason] * 2, (text, snap['feature_rows'])
+        assert len(snap['feature_observations']) == (2 if reason is None else 0), text
+    calls, request = [], addon._request_refit
+    addon._request_refit = calls.append
+    try:
+        case.age_range = '30'
+        assert calls == [scene], calls
+        _age_line(cm, 'Age for the eyes: 30 years (Case step)', 'Vârsta pentru ochi, în ani: 30 (pasul Caz)')
+        scene.gnm_eyes.in_fit = False
+        calls.clear()
+        case.age_range = '31'
+        assert calls == [], calls
+        scene.gnm_eyes.in_fit = True
+        case.age_range = '30'
+    finally:
+        addon._request_refit = request
+
+
 def _check_manifest_cache(addon, scene, bone, expected):
     """Only the live timer's snapshot (cached=True) reuses a bone-source digest; it is dropped on a
     geometry or transform update and on a frame change. Every other snapshot hashes each source,
@@ -216,7 +263,9 @@ def check_snapshot_eye_observations(addon, directory):
         assert abs(block['sigma_ap_mm'] - SIGMA_AP_MM) < 1e-6 and abs(block['sigma_frontal_mm'] - SIGMA_FRONTAL_MM) < 1e-6
         assert cm.document(scene)['feature_rules'] == {RULE: block}
 
-        # The age file is read by Apply and the marker export only, never by the live snapshot.
+        _check_typed_age(addon, scene, cm)
+        # A chosen age file decides alone, read or not. It is read by Apply, diagnostics and the marker
+        # export only, never by the live snapshot.
         age_path = Path(directory) / 'eye-age.json'
         age = dict(addon._core_module('age_context').empty_estimate(), range_years=list(AGE),
                    method='Synthetic age method', source='Synthetic age source', reviewed=True)
@@ -225,8 +274,26 @@ def check_snapshot_eye_observations(addon, directory):
         snap = addon._build_snapshot(scene)
         assert snap['feature_observations'] == []
         assert [row['reason'] for row in snap['feature_rows']] == ['age not declared'] * 2
+        unread = ('Age for the eyes: age file not read; run diagnostics',
+                  'Vârsta pentru ochi: fișierul de vârstă nu e citit; rulează diagnosticul')
+        _age_line(cm, *unread)
         assert tissue.scene_age_metadata(scene)['age_at_death_estimate'] == age
         assert tissue.declared_age_range(scene) == AGE and tissue.declared_age_reviewed(scene) is True
+        _age_line(cm, 'Age for the eyes: 30\u201350 years (age file)',
+                  'Vârsta pentru ochi, în ani: 30\u201350 (fișierul de vârstă)')
+        # A file that was read but names no interval is not replaced by the typed years, and says so.
+        empty_path = Path(directory) / 'eye-age-empty.json'
+        empty_path.write_text(json.dumps({'age_at_death_estimate': None}), encoding='utf-8')
+        scene.gnm_settings.age_context_path = str(empty_path)
+        _age_line(cm, *unread)
+        tissue.scene_age_metadata(scene)
+        assert tissue.declared_age_range(scene) is None
+        _age_line(cm, 'Age for the eyes: the age file has no range',
+                  'Vârsta pentru ochi: fișierul de vârstă nu are interval')
+        romanian = addon._core_module('workflow_ro')._ro
+        assert scene.gnm_settings.bl_rna.properties['age_context_path'].description in romanian
+        scene.gnm_settings.age_context_path = str(age_path)
+        tissue.scene_age_metadata(scene)
 
         scene.gnm_craniometry.export_path = str(Path(directory) / 'eye-craniometry.json')
         assert bpy.ops.gnm.craniometry(action='EXPORT') == {'FINISHED'}
@@ -430,19 +497,32 @@ def check_guided_eyes(addon, directory):
         tissue = addon._core_module('blender_tissue')
         scene.pop(tissue.AGE_RECORD)
         assert tissue.declared_age_range(scene) is None
-        seen, original_snapshot = [], adapter.snapshot
 
-        def stop(*args, **kwargs):
-            seen.append((tissue.declared_age_range(scene), tissue.declared_age_reviewed(scene)))
-            raise ValueError('stop: the age check needs only the state build')
-        adapter.snapshot = stop
-        try:
-            adapter.diagnose(scene)
-        except ValueError as exc:
-            assert str(exc).startswith('stop:'), exc
-        finally:
-            adapter.snapshot = original_snapshot
-        assert seen == [(AGE, True)], seen
+        def ages_diagnostics_uses():
+            seen, original_snapshot = [], adapter.snapshot
+
+            def stop(*args, **kwargs):
+                seen.append((tissue.declared_age_range(scene), tissue.declared_age_reviewed(scene)))
+                raise ValueError('stop: the age check needs only the state build')
+            adapter.snapshot = stop
+            try:
+                adapter.diagnose(scene)
+            except ValueError as exc:
+                assert str(exc).startswith('stop:'), exc
+            finally:
+                adapter.snapshot = original_snapshot
+            return seen
+        assert ages_diagnostics_uses() == [(AGE, True)]
+        # Without an age file the guided fit uses the years typed at the Case step, as the live preview does.
+        scene.gnm_settings.age_context_path = ''
+        scene.workflow.age_range = '30'
+        assert ages_diagnostics_uses() == [((30, 30), False)]
+        state = adapter.snapshot(scene, verify_placements=True)
+        assert state['skull']['eye_age_range_years'] == [30, 30] and state['skull']['eye_age_reviewed'] is False
+        typed_observations, rows = guided.eyes_from_state(state, model.vertex_count)
+        assert [row['status'] for row in rows] == ['in_fit', 'in_fit'], rows
+        _same_observations(typed_observations, observations)      # the age moves no target
+        _same_observations(typed_observations, addon._build_snapshot(scene)['feature_observations'])
 
         # Without the eyes the guided state and fit are as before: no document, no eye observation.
         settings.in_fit = False
@@ -1149,10 +1229,10 @@ def _run_cli_in_blender(addon, arguments):
         return code, log.getvalue(), calls, faces
 
 
-def check_c6_eyes(addon, directory):
+def check_c6_eyes(addon, directory, typed=''):
     """C6 end to end with the eyes in the fit: the package the Blender flow exports (markers.csv and
     the craniometry document, with sk, dlom and feature_rules) and the CLI on that package alone give
-    Blender's eye observations, eye rows and face."""
+    Blender's eye observations, eye rows and face. `typed`: the age is the text of the Case step, not a file."""
     path = os.environ.get('GNM_MODEL_PATH')
     if not path:
         print('C6 EYES NOT TESTED: set GNM_MODEL_PATH')
@@ -1165,8 +1245,12 @@ def check_c6_eyes(addon, directory):
     meshes = []
     try:
         model = _live_eye_case(addon, scene, directory, path)
+        if typed:
+            scene.gnm_settings.age_context_path = ''
+            scene.workflow.age_range = typed
+        suffix = '-typed' if typed else ''
         # The package: the marker CSV v4 of the offline fit and the craniometry export.
-        package = Path(directory) / 'c6-eye-package'
+        package = Path(directory) / f'c6-eye-package{suffix}'
         package.mkdir()
         csv, document_path = package / 'markers.csv', package / 'craniometry.json'
         addon._export_markers(scene, str(csv))
@@ -1184,7 +1268,16 @@ def check_c6_eyes(addon, directory):
                 dict(document, bone_sources=meta['bone_sources']), eyes.GUYOMARCH_CODES)
             assert set(accepted) == set(P) and not refused, refused
         # The age the eyes need travels in the CSV: the CLI needs no --case-metadata.
-        assert meta['age_at_death_estimate']['range_years'] == list(AGE), meta.get('age_at_death_estimate')
+        if typed:
+            assert meta.get('age_at_death_estimate') == addon._core_module('age_context').step_estimate(typed), meta
+            # Without the eyes the typed age stays out of the CSV: it is a fit input of the eye rule alone.
+            settings.in_fit = False
+            addon._export_markers(scene, str(package / 'without-eyes.csv'))
+            _, _, plain = addon._core_module('io_csv').read_marker_csv(package / 'without-eyes.csv', {}, {})
+            assert 'age_at_death_estimate' not in plain
+            settings.in_fit = True
+        else:
+            assert meta['age_at_death_estimate']['range_years'] == list(AGE), meta.get('age_at_death_estimate')
 
         # Blender: the live snapshot's eye observations and the face of its solver (live and finalize).
         snap = addon._build_snapshot(scene)
@@ -1212,7 +1305,7 @@ def check_c6_eyes(addon, directory):
 
         # The CLI on the package alone, in Blender's runtime: bit for bit.
         arguments = ['--input', str(csv), '--craniometry', str(document_path), '--npz', path]
-        here = Path(directory) / 'c6-cli-blender-runtime'
+        here = Path(directory) / f'c6-cli-blender-runtime{suffix}'
         code, log, calls, faces = _run_cli_in_blender(addon, arguments + ['--output', str(here / 'face.obj')])
         assert code == 0, log
         report = json.loads((here / 'face_report.json').read_text(encoding='utf-8'))
@@ -1231,7 +1324,7 @@ def check_c6_eyes(addon, directory):
         # The CLI in its own environment: within 0.001 mm (Blender's NumPy and the CLI's).
         python = os.environ.get('GNM_EXTERNAL_PYTHON')
         if python:
-            external = Path(directory) / 'c6-cli-external'
+            external = Path(directory) / f'c6-cli-external{suffix}'
             process = subprocess.run(
                 [python, str(Path(addon.__file__).with_name('gnm_reconstruct.py')), *arguments,
                  '--output', str(external / 'face.obj')], capture_output=True, text=True, encoding='utf-8',
@@ -1256,7 +1349,7 @@ def check_c6_eyes(addon, directory):
                         f"eye targets {'bit for bit' if np.array_equal(other_targets, targets) else 'differ'}, "
                         f"max eye target {target_mm:.3g} mm, max vertex {vertex_mm:.3g} mm "
                         f"(OBJ 6 decimals) <= {RUNTIME_TOLERANCE_MM} mm")
-        print(f'BLENDER_C6_EYES_PASS: package markers.csv + craniometry.json carry sk/dlom, feature_rules and '
+        print(f'BLENDER_C6_EYES{"_TYPED_AGE" if typed else ""}_PASS: package markers.csv + craniometry.json carry sk/dlom, feature_rules and '
               f'the age; CLI on the package in Blender\'s runtime: eye observations, eye rows and {len(face)} '
               f'vertices bit for bit; {runtimes}')
     finally:
@@ -1284,3 +1377,4 @@ def run_constructions_checks(addon, directory):
     check_live_layer(addon)
     check_constructions_not_exported(addon, directory)
     check_c6_eyes(addon, directory)
+    check_c6_eyes(addon, directory, typed='30')

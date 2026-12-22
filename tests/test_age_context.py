@@ -5,7 +5,8 @@ import hashlib
 import json
 from pathlib import Path
 import pytest
-from cranio.age_context import KEY, LIMITATION, empty_estimate, validate_estimate, resolve, describe_age, is_declared, load_case_age, main
+from cranio.age_context import (KEY, LIMITATION, STEP_METHOD, describe_age, empty_estimate, is_declared, is_step_estimate,
+                                load_case_age, main, parse_years, resolve, step_estimate, validate_estimate, years_text)
 from cranio.tissue import empty_table, load_table, write_table
 from cranio.tissue_context import with_case_metadata, describe_context, context_text
 from cranio.config import PipelineConfig
@@ -90,6 +91,96 @@ def test_external_metadata_never_erases_embedded_age(tmp_path,external):
     result=with_case_metadata(metadata,path)
     assert resolve(result)['estimate']==metadata['case_metadata'][KEY]
     assert metadata==before
+
+
+@pytest.mark.parametrize('text, years', [('30', [30, 30]), (' 30-35 ', [30, 35]), ('30–35 ani', [30, 35]),
+    ('30 — 35', [30, 35]), ('30 years', [30, 30]), ('18-95 Yrs', [18, 95]), ('120', [120, 120]),
+    ('30 de ani', [30, 30]), ('30–35 de ani', [30, 35])])
+def test_step_text_is_read(text, years):
+    assert parse_years(text) == years and validate_estimate(step_estimate(text))['range_years'] == years
+
+
+@pytest.mark.parametrize('text', ['', 'undeclared', 'adult', '>50', '50+', '35-30', '30 35', '3035', '121', '30-', '30.5',
+                                  'circa 30'])
+def test_step_text_is_never_guessed(text):
+    assert parse_years(text) is None and step_estimate(text) is None
+
+
+def test_step_estimate_says_where_the_age_comes_from():
+    typed = step_estimate('30-35 ani')
+    assert typed == dict(schema_version=1, range_years=[30, 35], method=STEP_METHOD, source='30-35 ani', reviewed=False)
+    assert is_step_estimate(typed)
+    assert not any(map(is_step_estimate, (None, empty_estimate(), estimate(), estimate(reviewed=True))))
+    # An assessment someone reviewed is documented, whatever its method says.
+    assert not is_step_estimate(dict(typed, reviewed=True))
+    assert [years_text(bounds) for bounds in ([30, 30], [30, 35], [30.0, 35.5])] == ['30', '30–35', '30–35.5']
+
+
+def _external(tmp_path, **document):
+    path = tmp_path / 'external.json'
+    path.write_text(json.dumps(document))
+    return path
+
+
+def test_documented_age_replaces_the_step_age(tmp_path):
+    documented = estimate(reviewed=True)
+    path = _external(tmp_path, **{KEY: documented})
+    for metadata in ({KEY: step_estimate('30'), 'case_metadata': {KEY: documented}},
+                     {KEY: documented, 'case_metadata': {KEY: step_estimate('30')}},
+                     with_case_metadata({KEY: step_estimate('30')}, path)):
+        assert resolve(metadata)['estimate'] == documented
+        assert describe_age(metadata)['warnings'][0] == 'Case step age 30 replaced by the documented case age 30–35'
+    # The same interval is no replacement worth a warning; two typed ages that differ stay a conflict.
+    same = with_case_metadata({KEY: step_estimate('30 - 35')}, path)
+    assert resolve(same)['estimate'] == documented
+    assert not any('replaced' in text for text in describe_age(same)['warnings'])
+    with pytest.raises(ValueError, match='Conflicting'):
+        resolve({KEY: step_estimate('30'), 'case_metadata': {KEY: step_estimate('40')}})
+
+
+@pytest.mark.parametrize('external', [{}, {KEY: None}, {KEY: empty_estimate()},
+                                      {KEY: dict(empty_estimate(), method='dental', source='report')}])
+@pytest.mark.parametrize('place', [lambda typed: {KEY: typed}, lambda typed: {'case_metadata': {KEY: typed}}])
+def test_case_file_without_range_keeps_the_step_age(tmp_path, external, place):
+    typed = step_estimate('30')
+    result = with_case_metadata(place(typed), _external(tmp_path, **external))
+    assert resolve(result)['estimate'] == typed
+    assert not any('replaced' in text for text in describe_age(result)['warnings'])
+
+
+def test_a_step_age_in_the_case_file_never_replaces_a_documented_one(tmp_path):
+    documented = estimate(reviewed=True)
+    path = _external(tmp_path, **{KEY: step_estimate('40')})
+    for metadata in ({KEY: documented}, {'case_metadata': {KEY: documented}}):
+        assert resolve(with_case_metadata(metadata, path))['estimate'] == documented
+
+
+def test_reviewed_package_refuses_another_age(tmp_path):
+    package = {KEY: step_estimate('30'), 'workflow': dict(skull=dict(eye_age_range_years=[30, 30]))}
+    with pytest.raises(ValueError, match='run diagnostics again'):
+        with_case_metadata(package, _external(tmp_path, **{KEY: estimate((30, 35), reviewed=True)}))
+    same = estimate((30, 30), reviewed=True)
+    assert resolve(with_case_metadata(package, _external(tmp_path, **{KEY: same})))['estimate'] == same
+    # Without the eyes in the reviewed fit the age is reporting only: the documented one replaces it.
+    package['workflow'] = dict(skull={})
+    other = estimate((30, 35), reviewed=True)
+    assert resolve(with_case_metadata(package, _external(tmp_path, **{KEY: other})))['estimate'] == other
+
+
+def test_the_cli_report_names_both_ages(model_file, marker_file, tmp_path):
+    from cranio.io_csv import read_marker_csv, write_marker_csv_v3
+    targets, _, metadata = read_marker_csv(marker_file, {}, {})
+    rows = [dict(label=t.label, vertex=t.vertex, placed=1, x=t.xyz[0], y=t.xyz[1], z=t.xyz[2],
+                 bone_x=t.xyz[0], bone_y=t.xyz[1], bone_z=t.xyz[2] - 2, tissue_depth_mm=2,
+                 weight=t.weight, tissue_source='synthetic fixture') for t in targets]
+    write_marker_csv_v3(marker_file, rows, dict(metadata, **{KEY: step_estimate('30')}))
+    cfg = PipelineConfig(input=str(marker_file), npz=str(model_file), output=str(tmp_path / 'face.obj'),
+                         case_metadata=str(_external(tmp_path, **{KEY: estimate(reviewed=True)})),
+                         sigma_n_mm=1., sigma_t_mm=1.)
+    assert run_pipeline(cfg) == 0
+    text = 'Case step age 30 replaced by the documented case age 30–35'
+    assert text in json.loads(Path(cfg.output_json).read_text(encoding='utf-8'))['warnings']
+    assert text in Path(cfg.output_stats).read_text(encoding='utf-8')
 
 
 def test_cli_determinism_hashes_and_no_overwrite(tmp_path,table,user_tissue_table):

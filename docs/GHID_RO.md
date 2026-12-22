@@ -1,4 +1,4 @@
-# Ghid rapid în română: 5.3.1 / addon 23.0.1
+# Ghid rapid în română: 5.4.0 / addon 23.1.0
 
 Addon-ul oferă **un singur set de 80 de markeri**, pipeline offline și verificarea mediului Python înainte de calcul. Tabelul 2 din PDF are 21 de tipuri anatomice, adică **32 de poziții**: 10 mediane și 11 perechi bilaterale. Reunirea lor cu cei 27 de markeri anteriori a dat 48 de poziții; cu cele 32 de poziții din tabelul autorului, catalogul actual are 80.
 
@@ -10,12 +10,12 @@ Panoul **GNM Markers** urmează ordinea în care lucrezi pe un caz:
 
 | Pas | Ce faci |
 |---|---|
-| **1. Caz** | Datele cazului, operatorul, condițiile de achiziție, vârsta și sexul declarate. |
+| **1. Caz** | Datele cazului, operatorul, condițiile de achiziție, vârsta și sexul declarate. Scrie vârsta în ani („30” sau „30-35”): cu ochii în fit, ea deschide regula ochilor. |
 | **2. Craniu** | Înregistrezi craniul, scara metrică, lungimea cunoscută (capetele A și B se aleg cu pipeta direct pe craniu: punctul ajunge pe cel mai apropiat vârf al triunghiului pe care ai dat clic) și lateralitatea; aici sunt și articulația mandibulei și cadrul anatomic de referință. |
-| **3. Craniometrie** | Măsurătorile din Table 3, trăsăturile craniene și ochii. O distanță are nevoie de σ-ul ei. |
+| **3. Craniometrie** | Măsurătorile din Table 3, trăsăturile craniene și ochii. O distanță are nevoie de σ-ul ei. O distanță bifată, dar neterminată, e numită aici, cu ce îi lipsește. |
 | **4. Markeri** | **Adaugă markerii lipsă** pune în caz markerii din catalog care lipsesc, neplasați (cei copiați din craniometrie rămân, fără dubluri). Plasezi markerii pe os și introduci valorile: adâncimea, direcția, σ, sursa și nota. Lângă câmpurile σ ai explicația de mai jos. |
-| **5. Verificări markeri** | Ținte, lățimi bilaterale, diferențe de adâncime, excluderi cu motiv, dentiția și geometria de poză. Doar verificări pe os. Un avertisment (nu un blocaj) arată doi markeri folosiți aproape suprapuși: puncte osoase la sub 4 mm sau aproape același vârf GNM (de exemplu Acanthion și Nasospinale, Orbitale și Zygoorbitale). Amândoi trag de aceeași zonă în fit. |
-| **6. Cap GNM și fit** | Modelul GNM, cardurile atlas și corespondențele, skin follows skull, live-ul, previzualizarea manuală, diagnosticul, diagnoza markerilor și sensibilitatea. |
+| **5. Verificări markeri** | Ținte, lățimi bilaterale, diferențe de adâncime, excluderi cu motiv, dentiția și geometria de poză. Doar verificări pe os. Un avertisment (nu un blocaj) arată doi markeri folosiți aproape suprapuși: puncte osoase la sub 4 mm sau aproape același vârf GNM (de exemplu Acanthion și Nasospinale, Orbitale și Zygoorbitale). Amândoi trag de aceeași zonă în fit. Alt avertisment spune că mandibula pare deschisă. |
+| **6. Cap GNM și fit** | Modelul GNM, cardurile atlas și corespondențele, skin follows skull, live-ul, previzualizarea manuală, diagnosticul, fitul offline cu rezultatul lui, diagnoza markerilor și sensibilitatea. |
 | **7. Informații anatomice** (opțional) | Construcțiile pentru nas și ochi, regulile anatomice și prezentarea după fit. |
 | **8. Export** | Pachetul revizuit, a doua revizuire, raportul și capturile. |
 
@@ -25,6 +25,16 @@ Panoul **GNM Markers** urmează ordinea în care lucrezi pe un caz:
 - **Un caz salvat cu un add-on dinaintea acestui flux e refuzat la deschidere.** Datele din scenă rămân neatinse; butonul **Caz nou** pornește un caz într-o scenă nouă.
 
 **Cum alegi σ (pasul 4).** σ normal este incertitudinea adâncimii de-a lungul normalei osului. Dintr-un tabel de țesut, este abaterea standard (SD) pentru grupul declarat. Dacă tabelul dă doar percentilele 10 și 90, σ normal ≈ (p90 − p10) / 2,56, presupunând o distribuție normală. σ tangențial arată cât de precis poate fi localizat punctul pe os; e mai mare pentru reperele de tip II și III decât pentru tipul I. Markerii `NORMAL` și `MINIMUM` nu au nevoie de el.
+
+## Ce aduce versiunea 5.4.0
+
+- **Mandibula care pare deschisă.** La **Verificări markeri** și în raportul fitului offline apare un avertisment când distanțele dintre markerii craniului și cei ai mandibulei sunt mult mai mari decât la fața medie GNM. Înainte, programul bănuia plasarea unor markeri corecți, ca Prosthion sau Pogonion. Verifică articulația mandibulei la pasul Craniu. Dacă scanarea are craniul și mandibula într-un singur mesh, separ-o întâi. O deschidere mică poate trece neobservată, iar uneori avertismentul apare și cu gura închisă; atunci verifică plasarea markerilor numiți. [Detalii și limite](MANDIBLE_ARTICULATION.md)
+- **Vârsta scrisă la pasul Caz intră în regula ochilor.** Se citesc un număr de ani sau un interval („30”, „30-35”, „30 de ani”); un text ca „adult” sau „>50” nu e ghicit. Regula e valabilă de la 18 ani și contează numai cu **Eyes in the fit** bifat. Un fișier de vârstă ales are prioritate. Pasul **Craniometrie** te avertizează când lipsește vârsta, când fișierul ales nu e citit sau când cele două vârste nu se potrivesc.
+- **Rezultatul fitului offline rămâne în panou**, sub **Cap GNM și fit**, și se păstrează în fișierul salvat: criteriile C1 și C3–C6, câte un buton pentru fiecare marker peste limită, mandibula, vertecșii de piele din os și celelalte avertismente din raport. Dacă modifici cazul după rulare, apare „Rezultat anterior · date modificate”. Rezultatul nu înlocuiește diagnosticul și nu blochează exportul.
+- **Vertecșii de piele din os.** Fiecare rulare offline care primește craniul (`--skull` în CLI, **Include registered bones offline** în Blender sau pielea urmărește craniul) numără vertecșii de piele aflați la peste 0,05 mm în interiorul osului. Numărul e informativ.
+- **Distanțele craniometrice.** O distanță bifată, dar neterminată, nu mai golește panoul: pasul **Craniometrie** arată ce lipsește, iar previzualizarea, diagnosticul și exportul așteaptă. Prima bifare alege direct predicția documentată, singurul mod acceptat de fit. Un rând bifat doar ca să te uiți la el, apoi debifat, nu schimbă un caz verificat. Un avertisment apare când o distanță dreapta–stânga nu lasă loc țesutului moale: pielea ar fi trasă la lungimea osului sau sub ea. La `ec-ec` e semnalată numai lungimea osului, fiindcă acolo reperele GNM sunt colțurile externe ale ochilor și pielea poate fi mai scurtă decât osul.
+
+**Ce scene cer un diagnostic nou.** Numai cele cu **Eyes in the fit** bifat, cu ani scriși la pasul Caz și fără fișier de vârstă ales: acolo ochii intră acum în fit, deci fața se schimbă. Restul cazurilor, CSV-urile și pachetele deja exportate dau aceeași față ca în 5.3.1.
 
 ## Solverul statistic unic (5.3.0a1 / addon 22.0.0)
 
@@ -42,7 +52,7 @@ Toate căile care transformă markerii într-o față (CLI-ul offline, previzual
 ## Construcțiile pentru nas și ochi
 
 - **Nasul** (Gerasimov în interpretarea Ullrich & Stephan 2011, Rynn 2010, Tedeschi-Oliveira 2016) se construiește doar pentru verificare: e desenat și raportat, cu abaterea feței fitate (vertexul 12296) pe axele fiecărei metode, dar nu mută niciodată fața. Formulele vin dintr-o interpretare încă neverificată pe articolele originale și poartă eticheta „source not verified”.
-- **Ochii** (Guyomarc'h et al. 2012, varianta proporțională) intră în fit doar dacă: cele 12 puncte de craniometrie `po`, `or`, `d`, `ec`, `sk`, `dlom` (ambele părți) sunt plasate și confirmate pe o sursă osoasă înregistrată (**Add Extended Bone References (+16)** adaugă `sk` și `dlom`); ambele σ sunt introduse în panoul **Eyes (Guyomarc'h 2012)**; **Eyes in the fit** e bifat; vârsta declarată are limita inferioară de cel puțin 18 ani. Fișierul de vârstă se citește numai la **Apply** (țesuturi), la exportul markerilor și la **Run diagnostics** din fluxul ghidat. SEE-ul publicat (1,4 / 1,3 / 2,3 mm) e doar text de referință.
+- **Ochii** (Guyomarc'h et al. 2012, varianta proporțională) intră în fit doar dacă: cele 12 puncte de craniometrie `po`, `or`, `d`, `ec`, `sk`, `dlom` (ambele părți) sunt plasate și confirmate pe o sursă osoasă înregistrată (**Add Extended Bone References (+16)** adaugă `sk` și `dlom`); ambele σ sunt introduse în panoul **Eyes (Guyomarc'h 2012)**; **Eyes in the fit** e bifat; vârsta declarată are limita inferioară de cel puțin 18 ani. Vârsta se scrie la pasul Caz, în ani („30”, „30-35”), sau vine din fișierul **Age assessment JSON**, care are prioritate când e ales. Fișierul se citește numai la **Apply** (țesuturi), la exportul markerilor și la **Run diagnostics** din fluxul ghidat. Vârsta doar deschide regula ochilor: nu mută țintele și nu îmbătrânește fața. SEE-ul publicat (1,4 / 1,3 / 2,3 mm) e doar text de referință.
 - Raportul spune pentru fiecare ochi de ce e sau nu e în fit și dă abaterea pe sus–jos, medial–lateral și antero-posterior. Stratul de construcții are câte un comutator pe metodă și nu ascultă de **Show GNM Ghosts**. O vârstă dată CLI-ului cu `--case-metadata`, absentă din pachet, poate pune ochii în fitul CLI deși Blender i-a lăsat afară.
 - Detalii, motivele din raport și limite: [NOSE_EYE_CONSTRUCTIONS](NOSE_EYE_CONSTRUCTIONS.md) (în engleză).
 
@@ -130,8 +140,8 @@ corespondența numai după verificare. Actualizarea nu inventează surse și nu
 marchează automat osul sau corespondențele drept verificate.
 
 Pentru a continua numai cu măsurarea osului, dezactivează **Use skin-distance
-control** pentru perechea incomplet documentată sau setează global
-**Skin-distance strength = 0**. Punctele și măsurătorile se păstrează. Afișarea
+control** pentru perechea incomplet documentată.
+Punctele și măsurătorile se păstrează. Afișarea
 diagnosticelor nu recitește mesh-ul sau modelul GNM; verificarea sursei și a
 ancorării se execută la cererea unui fit.
 
@@ -168,7 +178,7 @@ py -3.12 -m venv .venv
 ```
 
 2. Obține modelul oficial conform [INSTALL](INSTALL.md), apoi verifică-l cu `.\.venv\Scripts\python.exe -m cranio.doctor --npz models\gnm_head.npz`. Modelul se păstrează local și nu este inclus în addon.
-3. Instalează `gnm_cranio-5.3.1.zip` în Blender prin **Install from Disk** și activează **GNM Scientific Markers**. Dezactivează copia veche înainte de înlocuire. Pentru construirea ZIP-ului din surse: `python tools/build_addon.py`.
+3. Instalează `gnm_cranio-5.4.0.zip` în Blender prin **Install from Disk** și activează **GNM Scientific Markers**. Dezactivează copia veche înainte de înlocuire. Pentru construirea ZIP-ului din surse: `python tools/build_addon.py`.
 4. La **Python executable / venv folder**, selectează `python.exe` din `.venv\Scripts`, sau directorul `.venv` creat pe Windows. Poți lipi calea afișată de ultima comandă de mai sus.
 5. Apasă **Check Python Environment**. Rezultatul trebuie să confirme Python 3.10+ pe 64 de biți și `numpy/scipy/trimesh OK`.
 
@@ -222,7 +232,7 @@ Fitul offline aplică aceeași regulă pentru valorile vechi. Un rând plasat cu
 - `fata.obj`: rezultatul final; identic implicit cu cel statistic.
 - `fata_heatmap.ply`: amplitudinea corecției locale, nu incertitudinea sau eroarea față de fața reală.
 - `fata_statistici.txt`: diagnostice pentru specialist.
-- `fata_report.json`: parametri, versiuni, amprente, proveniență, repere excluse și reziduuri.
+- `fata_report.json`: parametri, versiuni, amprente, proveniență, repere excluse și reziduuri. Cheia `jaw_open_pairs` numește perechile care dau mandibula deschisă, iar `skin_in_bone` numără vertecșii de piele din os.
 
 RMSE mic arată potrivirea la țintele introduse. Numărul mai mare de markeri nu demonstrează automat acuratețe mai bună. Verificarea interactivă pe stația de lucru și validarea pe cazuri independente rămân necesare. [Protocolul bazat pe PDF](PDF_PROTOCOL.md) delimitează implementarea de metodele anatomice și artistice care nu au fost automatizate.
 

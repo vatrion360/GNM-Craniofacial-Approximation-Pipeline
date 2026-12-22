@@ -1,4 +1,4 @@
-"""GNM Craniofacial Markers 23.0.1 / software package 5.3.1.
+"""GNM Craniofacial Markers 23.1.0 / software package 5.4.0.
 
 Install the complete ZIP built with tools/build_addon.py. The bundled numerical
 core is imported under the add-on namespace. Optional previews run serially in
@@ -41,7 +41,7 @@ from bpy_extras import view3d_utils
 bl_info = {
     "name": "GNM Scientific Markers",
     "author": "VATRION",
-    "version": (23, 0, 1),
+    "version": (23, 1, 0),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar > GNM Markers",
     "category": "3D View",
@@ -388,7 +388,8 @@ class GNMSettings(PropertyGroup):
     acquisition_posture: StringProperty(name='Case acquisition posture', default='',
         description='Optional declared posture; leave empty if unknown. No CT inference or geometric correction')
     age_context_path: StringProperty(name='Age assessment JSON', subtype='FILE_PATH', default='',
-        description='Optional age_at_death_estimate case document; read on Apply/export only, no ageing or automatic table selection')
+        description='Optional age_at_death_estimate case document; read on Apply, export and diagnostics only. '
+                    'It replaces the Case step age for the eyes; no ageing or automatic table selection')
     observer_id: StringProperty(name='Observer ID')
     protocol_id: StringProperty(name='Protocol / revision')
     offline_dense: BoolProperty(name='Include registered bones offline', default=False,
@@ -428,6 +429,8 @@ class GNMSettings(PropertyGroup):
     python_executable: StringProperty(name="Python executable / venv folder", subtype="FILE_PATH", description="Windows: select .venv/Scripts/python.exe, not gnm_reconstruct.py or blender.exe")
     case_directory: StringProperty(name="Case output folder", subtype="DIR_PATH")
     offline_status: StringProperty(default="Ready")
+    # JSON of the last imported offline fit: report.offline_summary, its folder and offline_inputs at the launch.
+    offline_summary: StringProperty(options={'HIDDEN'})
     marker_size_mm: FloatProperty(name="Marker Radius (mm)", default=1.5, min=0.1)
     peg_thickness_mm: FloatProperty(name="Peg Thickness (mm)", default=0.5, min=0.1)
     depth_adjust_percent: FloatProperty(name='Change (%)', default=10., min=0., soft_max=100.,
@@ -3467,7 +3470,7 @@ def _export_markers(scene, path, *, workflow_state=None):
     meta.update(_core_module('blender_surface_origin').metadata(scene,manifest))
     meta.update(_core_module('blender_scenarios').metadata(scene))
     meta.update(_core_module('blender_proposal_review').export_receipts(scene))
-    meta.update(_core_module('blender_tissue').scene_age_metadata(scene))
+    meta.update(_core_module('blender_tissue').export_age_metadata(scene))
     articulation = _core_module('blender_articulation').snapshot(scene)
     if articulation is not None:
         meta['mandible_pose'] = articulation
@@ -3512,7 +3515,7 @@ def _export_markers(scene, path, *, workflow_state=None):
     # The shared writer validates the closed temporary before publishing it.
 
 
-_OFFLINE = {"process": None, "log": None, "scene": None, "folder": None}
+_OFFLINE = {"process": None, "log": None, "scene": None, "folder": None, "inputs": ""}
 
 
 def _stop_offline():
@@ -3559,6 +3562,8 @@ def _offline_poll():
             raise ValueError('Output checksum mismatch')
         qc_summary = _core_module('report').offline_qc_summary(report)
         status = f"Completed; {qc_summary} · marker RMSE {report['metrics']['final_fit']['rmse_mm']:.2f} mm"
+        summary = json.dumps(dict(_core_module('report').offline_summary(report), folder=folder.name,
+                                  inputs=_OFFLINE['inputs']), allow_nan=False)
         # Our OBJ writer uses world-mm v/f records; do not invoke an importer
         # whose axis/unit defaults may silently rotate or rescale the result.
         vertices, faces = [], []
@@ -3576,6 +3581,7 @@ def _offline_poll():
         obj['gnm_report'] = str(folder / 'face_report.json')
         scene.collection.objects.link(obj)
         scene.gnm_settings.offline_status = status
+        scene.gnm_settings.offline_summary = summary
     except Exception as exc:
         scene.gnm_settings.offline_status = f"Result import failed: {exc}"
     return None
@@ -3667,6 +3673,12 @@ class GNM_OT_run_offline(Operator):
                 datetime.datetime.now().strftime('%Y%m%dT%H%M%S') + '_' + uuid.uuid4().hex[:8])
             folder.mkdir(parents=True, exist_ok=False)
             _export_markers(scene, str(folder / 'markers.csv'))
+            # After the export, which reads a chosen age file: the state then holds what this fit uses.
+            adapter = _core_module('blender_workflow')
+            try:
+                inputs = adapter.offline_inputs(scene, adapter.snapshot(scene, verify_placements=True))
+            except Exception:
+                inputs = ''     # the fit still runs; the panel then says nothing about its inputs
             # The CSV v4 carries every marker's sigma; the fit settings match the live preview.
             arguments = ['--input', str(folder / 'markers.csv'),
                        '--npz', bpy.path.abspath(scene.gnm_live.npz_path),
@@ -3709,8 +3721,8 @@ class GNM_OT_run_offline(Operator):
                 log.close()
                 raise
             _OFFLINE.update(process=process, log=log, folder=str(folder), scene=scene.name,
-                            prior_compare=bool(self.prior_compare))
-            settings.offline_status = 'Running; ' + str(folder)
+                            prior_compare=bool(self.prior_compare), inputs=inputs)
+            settings.offline_status, settings.offline_summary = 'Running; ' + str(folder), ''
             bpy.app.timers.register(_offline_poll, first_interval=0.5)
             return {'FINISHED'}
         except (ValueError, OSError, ImportError) as exc:

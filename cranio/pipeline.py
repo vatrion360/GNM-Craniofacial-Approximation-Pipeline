@@ -23,14 +23,13 @@ logger = logging.getLogger(__name__)
 
 from .acceptance import evaluate
 from .backend import GNMBackend
-from .checks import check_landmark_consistency, check_side_swap
+from .checks import check_landmark_consistency, check_side_swap, open_jaw_pairs, placement_warnings
 from .config import PipelineConfig
 from .eye_observations import (CORNEA_VERTEX, EYE_LABELS, GNM_V3_VERTEX_COUNT, RULE_ID as EYE_RULE_ID,
                                eye_observations, eyes_in_fit, residual_axes_mm)
 from .export import export_heatmap_ply, export_obj
 from .geometry import gerasimov_pronasale, load_skull_samples
 from .io_csv import read_marker_csv
-from .landmarks import PLACEMENT_HINTS
 from .observations import from_csv
 from .report import write_stats
 from .report import write_run_json
@@ -83,6 +82,22 @@ _NOT_VERIFIED = 'source not verified'
 EYE_REFINED_NOTE = ('fitted_mm and residual_axes_mm: the exported face after profile refinement; '
                     'z: the solver fit before refinement')
 EYES_LEFT_OUT = "Guyomarc'h eyes are enabled for the fit, but left out: "
+
+
+def _eye_age_remedy(estimate, metadata):
+    """What to do about the age the eye rule misses, for the declaration and the CSV of this run.
+
+    A chosen age file overrules the Case step and conflicts with another file, so only the file itself helps.
+    A reviewed case goes back to Blender: --case-metadata would put the eyes in a face nobody reviewed.
+    """
+    from .tissue_context import reviewed_with_eyes
+    again = '; then run diagnostics again and export'
+    if estimate is not None:
+        return ('. The age file has no range in years. Add it to the file, or clear the file in Blender to use the '
+                'years of the Case step' + again)
+    if reviewed_with_eyes(metadata):
+        return '. The case was reviewed without an age. Enter the years in Blender at the Case step' + again
+    return '. Enter the age in years at the Case step before the export, or pass --case-metadata'
 
 
 def _source_labels():
@@ -190,6 +205,25 @@ def _skull_follow_bone(cfg):
     if cfg.skull_flip_normals:
         bone = BoneMesh(bone.vertices, bone.triangles[:, ::-1])
     return bone
+
+
+def _skin_in_bone(cfg, model, vertices, counted=None):
+    """C2 of the exported face: skin_exterior vertices inside the --skull bone. An informative count: a bone
+    or a model it cannot read leaves it unassessed, with the reason, and never stops the run.
+
+    ``counted`` is the number skin-follows-skull already measured on this face.
+    """
+    from .skull_follow import projection, run
+    reason = None
+    if not cfg.skull:
+        reason = 'no bone supplied (--skull)'
+    elif counted is None:
+        try:
+            counted = projection.c2_count(model, vertices, run.index_for(_skull_follow_bone(cfg)))
+        except Exception as exc:
+            reason = f'{type(exc).__name__}: {exc}'
+    return dict(count=counted, reason=reason, tolerance_mm=projection.C2_TOLERANCE_MM,
+                within_mm=projection.C2_SET_DISTANCE_MM)
 
 
 def _skull_follow_warnings(report):
@@ -512,6 +546,8 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     # template): markerii suspecti sunt semnalati INAINTE de orice fit.
     cons_rows, cons_suspect = check_landmark_consistency(
         targets, mu, label_to_vertex)
+    # The same rule as the marker checks of the Blender workflow: catalog vertices, markers of the fit.
+    jaw_pairs = open_jaw_pairs({t.label: t.xyz for t in targets})
     if cons_rows:
         n_flag = sum(1 for r in cons_rows if r[5])
         logger.info(f"[0] Placement consistency check: {len(cons_rows)} pairs, "
@@ -520,13 +556,7 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
             if flag:
                 logger.info(f"    [!] {a} - {b}: {dc:.1f} mm vs {dg:.1f} mm "
                       f"expected ({dev:+.0%})")
-        for label in sorted(cons_suspect):
-            hint = PLACEMENT_HINTS.get(label)
-            msg = f"Marker suspected of misplacement: {label}"
-            if hint:
-                msg += f". Correct position: {hint}"
-            msg += " (check in Blender; you can use --exclude or --exclude-outliers)"
-            warnings_list.append(msg)
+        warnings_list.extend(placement_warnings(cons_rows, cons_suspect, jaw_pairs))
 
     # --- Craniu (optional): distanta marker-craniu, QC piele-os, profil osos ---
     sk_points = sk_normals = None
@@ -594,7 +624,9 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     # exclusion) is named in the warnings too, not only in its report row.
     left_out = [row for row in eye_rows if row['status'] != 'in_fit']
     if eyes_in_fit(eye_document) and left_out:
-        warnings_list.append(EYES_LEFT_OUT + '; '.join(f"{row['label']} ({row['reason']})" for row in left_out))
+        no_age = any(row['reason'] == 'age not declared' for row in left_out)
+        warnings_list.append(EYES_LEFT_OUT + '; '.join(f"{row['label']} ({row['reason']})" for row in left_out)
+                             + (_eye_age_remedy(age, _csv_meta) if no_age else ''))
     if excluded:
         warnings_list.append('Automatically excluded markers (--exclude-outliers), in order: ' + ', '.join(
             f"{row['label']} (z = {row['z']:.2f} > {row['limit']:g})" for row in excluded)
@@ -604,6 +636,8 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
                                  f"weakly constrained reconstruction.")
     if chords_skipped:
         warnings_list.append('Chords skipped: ' + '; '.join(f'{name} ({reason})' for name, reason in chords_skipped))
+    if document is not None:
+        warnings_list.extend(f'{message}: {detail}' for message, detail in craniometry.bone_length_targets(document))
     labels = [t.label for t in targets]
     lm_idx = np.array([t.vertex for t in targets], dtype=np.int64)
     targets_xyz = np.array([t.xyz for t in targets], dtype=np.float64)
@@ -646,6 +680,8 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
     acceptance = evaluate(model, solution, observations)
     for flag in acceptance['flags']:
         warnings_list.append('Acceptance ' + flag)
+    skin_in_bone = _skin_in_bone(cfg, model, v_final, None if skull_follow_result is None
+                                 else skull_follow_result.report['step3']['c2_after'])
     from .quality import geometry_quality
     quality = geometry_quality(posed, v_final, v_final, triangles, cfg.geometry_qc,
         skin_mask=model.group_mask('skin_exterior') if 'skin_exterior' in model.vertex_group_names else None,
@@ -749,14 +785,16 @@ def _run_pipeline(cfg: PipelineConfig) -> int:
                 else model.identity_dim, consistency=cons_rows, excluded=excluded,
                 feature_report=feature_constructions, craniometry_report=measurement_report,
                 profile_report=profile_report, sigma_provenance=sigma_provenance,
-                skull_follow_report=None if skull_follow_result is None else skull_follow_result.report, diagnosis_report=diagnosis_report)
+                skull_follow_report=None if skull_follow_result is None else skull_follow_result.report, diagnosis_report=diagnosis_report,
+                skin_in_bone=skin_in_bone if cfg.skull else None)
     logger.info(f"    Statistics: {cfg.output_stats}")
     write_run_json(cfg, _csv_meta, model_hash, targets, skipped, excluded, observations, solution, coefficients,
                    acceptance, res_final, displacement, warnings_list, sigma_provenance, chords_skipped,
                    feature_constructions=feature_constructions,
                    skull_follow=None if skull_follow_result is None else dict(
                        skull_follow_result.report, correction_ply=dict(
-                           path=os.path.abspath(correction_ply), sha256=sha256_file(str(correction_ply)))), marker_diagnosis=diagnosis_report)
+                           path=os.path.abspath(correction_ply), sha256=sha256_file(str(correction_ply)))), marker_diagnosis=diagnosis_report,
+                   jaw_open_pairs=jaw_pairs, skin_in_bone=skin_in_bone)
     logger.info(f"    Reproducibility report: {cfg.output_json}")
     logger.info("Done.")
     return 3 if (cfg.require_qc or cfg.protocol) and quality['status'] != 'passed_full_checks' else 0

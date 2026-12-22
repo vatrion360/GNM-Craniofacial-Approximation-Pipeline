@@ -4,6 +4,9 @@ This is a descriptive audit of operator-supplied metadata. It does not estimate
 age from a skull, modify GNM identity/expression, simulate ageing, change tissue
 depths or select a tissue table. Overlapping age ranges do not establish biological
 applicability or reconstruction accuracy. Other source criteria still need review.
+The age has one effect on the fit: it opens the Guyomarc'h eye rule, valid for adults
+only, when the case enables it ([NOSE_EYE_CONSTRUCTIONS](NOSE_EYE_CONSTRUCTIONS.md)).
+It never makes the face look older.
 
 ## Declare the case assessment
 
@@ -45,7 +48,17 @@ python gnm_reconstruct.py --input markers.csv --npz models/gnm_head.npz --output
 A v3 marker CSV can also carry `age_at_death_estimate` in its metadata. If the CSV
 and external case document contain different non-null declarations, the run fails
 before fitting. Differences in source, method or review status count as conflicts;
-no declaration is averaged or silently preferred. An external document with no age
+no declaration is averaged or silently preferred.
+
+The one exception is an age typed at the **Case** step of the Blender workflow
+(method `Operator-declared interval, Case step`, never reviewed). A documented
+declaration that names a range replaces it, and the report names both intervals when
+they differ. One without a range does not. The run still stops when the CSV comes from
+a guided case whose reviewed fit already used the typed age for the eyes and the
+document names another range: run without `--case-metadata`, or choose the file in
+Blender, run diagnostics again and export.
+
+An external document with no age
 (or a null age) does not erase an existing nested case estimate. Remove/reconcile
 an old declaration explicitly when correcting it. Other external case fields keep
 their existing precedence. Duplicate JSON keys and non-finite constants in external
@@ -90,7 +103,14 @@ No age field means no age audit or extra warnings on the legacy/default path.
 The tissue panel has an optional **Age assessment JSON** file field, empty by
 default. Select the case document above. Reading happens only on explicit tissue
 **Apply** or marker/offline **Export**, never during redraw or live fitting.
-Changing the field/file does not move markers or refit the mesh.
+Choosing or clearing the file moves no marker. With the eyes in the fit it can change
+the face, because the age opens or closes the eye rule: the live preview fits again, and
+the case needs new diagnostics. The guided **Run diagnostics** then reads the file too.
+
+The tissue audit uses this file alone. The text typed in **Declared age interval** at
+the Case step is not compared with a tissue table. With the eyes in the fit and no file
+chosen, `30`, `30-35`, `30 years` or `30 de ani` there opens the eye rule, and the marker
+CSV carries it as an unreviewed declaration.
 
 Apply records a snapshot of the age comparison and source-file hash in the
 existing marker history. Editing the file later cannot rewrite that history.

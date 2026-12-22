@@ -122,7 +122,7 @@ Scenes and CSV files written before the catalog may hold depths that the softwar
 
 - it stays visible with its number and is never deleted;
 - it stays out of the fit and does not position the preview target; the marker behaves as "placed, no depth";
-- at step 5, **Confirm** keeps the value and its source as an entered value for the selected marker, and **Confirm all legacy values** (the count is shown) does the same for all of them;
+- at step 4, **Confirm** keeps the value and its source as an entered value for the selected marker, and **Confirm all legacy values** (the count is shown) does the same for all of them;
 - editing the value by hand confirms it implicitly;
 - a depth with a documented source counts as entered by the user.
 

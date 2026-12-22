@@ -1,3 +1,21 @@
+# 5.4.0 / add-on 23.1.0
+
+Released 22 December 2026. Problems are named before the fit rather than after it, the age typed at the Case step reaches the eye rule, and the offline result stays in the panel. From the same CSV the face is bit-identical to 5.3.1; the solver, the limits C1-C6 and the marker catalog are unchanged.
+
+**Run diagnostics again only in these scenes:** **Eyes in the fit** ticked, years typed in **Declared age interval** at the Case step, and no age file chosen. There the eyes now enter the fit, so the face and the stored fingerprint change. CSV files and packages already exported give the same face as before.
+
+**The mandible seems open.** Marker checks and the CLI warn when the skin targets put the mandible much farther from the cranium than on the GNM mean face: at least two of Prosthion-Pogonion, Nasion-Pogonion, Nasion-Menton and Prosthion-Infradentale more than 20% too long at the scale of the case. Before, the placement check blamed correctly placed markers of such a case ("suspected of misplacement"); markers suspect only because of these distances are no longer named there. A small opening can pass unnoticed, and a closed mouth can trigger the warning: see [MANDIBLE_ARTICULATION](docs/MANDIBLE_ARTICULATION.md).
+
+**The Case step age opens the eye rule.** `30`, `30-35`, `30 years` or `30 de ani` in **Declared age interval** now counts for the Guyomarc'h eye rule (adults, from 18 years), in the live and manual previews, diagnostics, Finalize, the exported CSV and, through it, the CLI. Until now only an age file did. A chosen age file still decides alone. Any other text (`adult`, `>50`) is not guessed. The age moves no target and does not age the face. With the eyes in the fit, the Craniometry step warns when there is no age in years, when the chosen file has not been read, and when the two ages have no year in common. In the CLI a documented `--case-metadata` age replaces the one typed at the Case step, and the report names both; it is still refused for a guided case already reviewed with the eyes in the fit and another age. See [AGE_CONTEXT](docs/AGE_CONTEXT.md).
+
+**The offline result in the panel.** **Run Offline Fit and Import** leaves its result at the GNM head and fit step, and it is saved with the file: the criteria C1 and C3-C6, a button for each marker over its limit (with skin follows skull, also for one that passes it only on the corrected face), the mandible warning, the skin vertices in the bone, the other warnings of the report, and a note when the case was edited after the run. For an eye over its limit the button, in the diagnostics too, leads to the orbital points of the Craniometry step.
+
+**Skin in bone, counted.** With `--skull`, every run counts the `skin_exterior` vertices more than 0.05 mm inside the bone (within 30 mm of it), the same C2 count that skin follows skull uses. It is informative and never stops a run: without a bone, or with one it cannot read, it is `not assessed`, with the reason.
+
+**Craniometric distances.** A ticked distance that is not filled in yet no longer leaves the panel blank: the Craniometry step names what is missing, and the preview, diagnostics and export wait. The first tick selects the documented prediction, the only target the fit accepts; the other one is labelled as refused. A row ticked only to be looked at, then unticked, does not change a reviewed case. A warning, also in the CLI, names a right-left distance that leaves no room for soft tissue: a skin length shorter than the bone or at most 0.5 mm longer (at ectoconchion, whose GNM vertices are the eye corners, only within 0.5 mm of the bone).
+
+**New keys in the JSON report:** `jaw_open_pairs` (marker pairs, empty when the rule is silent) and `skin_in_bone` (`count`, `reason`, `tolerance_mm`, `within_mm`). No key was removed.
+
 # 5.3.1 / add-on 23.0.1
 
 Released 30 November 2026. A fix for 5.3.0.

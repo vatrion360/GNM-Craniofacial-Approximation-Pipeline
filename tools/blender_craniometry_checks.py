@@ -2,12 +2,122 @@
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import bpy
 import numpy as np
 from mathutils import Vector
 
+from blender_layout_stub import RecordingLayout
+
+
+def check_unfinished_distance(addon):
+    """A ticked row that is not filled in yet is an issue of its step: the panels are drawn, the fit waits."""
+    adapter, module, ui, workflow = (addon._core_module(name) for name in (
+        'blender_workflow', 'blender_craniometry', 'workflow_ui', 'workflow'))
+    previous, scene = bpy.context.window.scene, bpy.data.scenes.new('Unfinished craniometry distance')
+    bpy.context.window.scene = scene
+    step = next(panel for panel in ui.PANELS if panel.key == 'craniometry')
+
+    def drawn(panel):
+        layout = RecordingLayout()
+        panel.draw(SimpleNamespace(layout=layout, key=getattr(panel, 'key', ''), number=getattr(panel, 'number', 0)),
+                   bpy.context)
+        return ''.join(''.join(layout.labels).split())
+
+    def shown(text):
+        return ''.join(text.split()) in drawn(step)
+    try:
+        scene.unit_settings.system, scene.unit_settings.scale_length = 'METRIC', .001
+        scene.gnm_settings.case_id = 'unfinished-distance'
+        assert bpy.ops.gnm.craniometry(action='INIT') == {'FINISHED'}
+        scene.workflow.step = workflow.number('craniometry')
+        untouched = workflow.input_digest(adapter.snapshot(scene))
+        # The first tick picks the only target the fit accepts; an explicit choice is kept and named as refused.
+        row, chosen = scene.gnm_cranial_bindings['zy-zy'], scene.gnm_cranial_bindings['eu-eu']
+        assert row.target_mode == 'skin_markers' and not row.is_property_set('target_mode')
+        chosen.target_mode = 'skin_markers'
+        row.enabled = chosen.enabled = True
+        assert (row.target_mode, row.target_mm) == ('reviewed_prediction', 0.) and chosen.target_mode == 'skin_markers'
+        refused = 'Refused by the fit: it counts the markers twice'
+        for key, expected in (('eu-eu', True), ('zy-zy', False)):
+            scene.gnm_craniometry.active_measurement = scene.gnm_cranial_bindings.find(key)
+            assert (''.join(refused.split()) in drawn(module.GNM_PT_craniometry)) is expected, key
+        chosen.enabled = False
+        for change, reason in (
+                (dict(), 'zy-zy: reviewed skin target must be finite and positive'),
+                (dict(target_mm=130.), 'zy-zy: document marker_a'),
+                (dict(marker_a='Zygion_Right', marker_b='Zygion_Left'), 'zy-zy: document method')):
+            for name, value in change.items():
+                setattr(row, name, value)
+            assert drawn(ui.GNM_PT_panel) is not None and shown(workflow.CRANIOMETRY_INCOMPLETE) and shown(reason), reason
+            state = adapter.snapshot(scene, draft=True)
+            assert state['skull']['craniometry_problem'] == reason, state['skull']['craniometry_problem']
+            assert ui.started(workflow.number('craniometry'), state)
+            for refuses in (adapter.snapshot, adapter.diagnose):
+                try:
+                    refuses(scene)
+                except ValueError as exc:
+                    assert str(exc) == reason, exc
+                else:
+                    raise AssertionError(f'{refuses.__name__} accepted an unfinished distance')
+        row.method = 'Synthetic documented prediction'
+        state = adapter.snapshot(scene, draft=True)
+        assert 'craniometry_problem' not in state['skull'] and state == adapter.snapshot(scene)
+        assert not shown(workflow.CRANIOMETRY_INCOMPLETE)
+        row.enabled = False
+        assert workflow.input_digest(adapter.snapshot(scene)) == untouched
+        print('BLENDER_UNFINISHED_DISTANCE_PASS')
+    finally:
+        bpy.context.window.scene = previous
+        bpy.data.scenes.remove(scene)
+
+
+def check_ticked_and_unticked(addon):
+    """With the eyes in the fit all 14 rows are inputs of the case. A row ticked only to be looked at leaves
+    them as they were; what the user typed or chose stays."""
+    adapter, workflow = addon._core_module('blender_workflow'), addon._core_module('workflow')
+    previous, scene = bpy.context.window.scene, bpy.data.scenes.new('Ticked and unticked distance')
+    bpy.context.window.scene = scene
+
+    def inputs():
+        state = adapter.snapshot(scene)
+        assert len(state['skull']['craniometry']['bindings']) == 14
+        return workflow.input_digest(state)
+    try:
+        scene.unit_settings.system, scene.unit_settings.scale_length = 'METRIC', .001
+        scene.gnm_settings.case_id = 'ticked-distance'
+        assert bpy.ops.gnm.craniometry(action='INIT') == {'FINISHED'}
+        scene.gnm_eyes.in_fit = True
+        row, before = scene.gnm_cranial_bindings['zy-zy'], inputs()
+        row.enabled = True
+        assert row.target_mode == 'reviewed_prediction'
+        row.enabled = False
+        assert inputs() == before and not row.is_property_set('target_mode')
+        # What was typed comes back with the next tick.
+        row.enabled = True
+        row.target_mm, row.marker_a, row.marker_b, row.method = 130., 'Zygion_Right', 'Zygion_Left', 'Synthetic method'
+        filled = inputs()
+        row.enabled = False
+        row.enabled = True
+        assert row.target_mode == 'reviewed_prediction' and inputs() == filled
+        # A mode the user picks, also while the row is ticked, is theirs.
+        for mode in ('skin_markers', 'reviewed_prediction'):
+            row.target_mode = mode
+            row.enabled = False
+            chosen = inputs()
+            row.enabled = True
+            row.enabled = False
+            assert row.is_property_set('target_mode') and row.target_mode == mode and inputs() == chosen, mode
+            row.enabled = True
+        print('BLENDER_TICKED_DISTANCE_PASS')
+    finally:
+        bpy.context.window.scene = previous
+        bpy.data.scenes.remove(scene)
+
 
 def run_craniometry_checks(addon, directory):
+    check_unfinished_distance(addon)
+    check_ticked_and_unticked(addon)
     previous = bpy.context.window.scene
     scene = bpy.data.scenes.new('Craniometry software checks')
     bpy.context.window.scene = scene

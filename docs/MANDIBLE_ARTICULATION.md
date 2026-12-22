@@ -45,6 +45,26 @@ not bypass this gate. Existing sessions that have never used the tool retain
 legacy behavior. A new preview also blocks fit/export until cancelled or applied
 and reviewed. Undo/Redo restores geometry, pending preview and record state.
 
+## The "mandible seems open" warning
+
+The **Marker checks** step and the CLI report warn when the skin targets put the
+mandible much farther from the cranium than on the GNM mean face. The rule uses the
+four marker distances that join the two: Prosthion–Pogonion, Nasion–Pogonion,
+Nasion–Menton and Prosthion–Infradentale. Each is compared with the GNM mean face at
+the scale of the case (the median over all marker pairs). The warning appears when at
+least two of them are more than 20% too long; it needs at least four other pairs.
+
+- It is a warning. It moves nothing, blocks nothing, and appears whether or not
+  **Mandible articulated with cranium** is ticked.
+- Check the articulation at the **Skull** step. If the scan holds the cranium and an
+  open mandible as one mesh, separate the mandible first, then use the tool above. If
+  the occlusion is correct, check the placement of the markers the warning names.
+- **A small opening can pass unnoticed.** No warning is not proof of correct occlusion.
+- A closed mouth can trigger it. Among 3000 simulated GNM faces it did on under 1%
+  without placement error, 3–4% with 2 mm of error per axis and about 7% with 3 mm.
+- The JSON report lists the pairs in `jaw_open_pairs`. Markers that are suspect only
+  because these distances are too long no longer get "suspected of misplacement".
+
 ## Ownership, provenance and stale data
 
 Objects must be static and independent: Object Mode, no parenting/children,

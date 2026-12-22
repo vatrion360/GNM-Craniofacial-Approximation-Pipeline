@@ -2,21 +2,21 @@
 
 Interchange protocol `table3-chords-v1`. Manual donor distance controls are available from add-on 21.0.8.
 
-## Using a measured length on the manual donor
+## Using a measured length without tissue markers
 
-From 21.0.10, choose **Add missing counterpart markers** in step 2 to populate missing placements from a saved case. Dacryon right and left correspond to the medial orbital bone sites. For an uncatalogued counterpart, choose the step 4 marker for the case and apply the placement. The step 4 list **Placed points from step 2** also shows the bone-only sites.
+From 21.0.10, choose **Add missing counterpart markers** in step 3 or 4 to populate missing placements from a saved case. Dacryon right and left correspond to the medial orbital bone sites. For an uncatalogued counterpart, choose the step 4 marker for the case and apply the placement. The step 4 list **Placed points from Craniometry** also shows the bone-only sites.
 
-The manual donor fits each included full 3D target at the peg tip by default. A normal-only target fixes the projected position, and a minimum target sets a lower bound. A target incompatible with an enabled protected region is flagged during diagnostics. Disabling **Fit skin to marker tips** restores the weighted solution. Historical exported CSVs select their recorded solver.
+In a case signed with the earlier donor method, the manual donor fits each included full 3D target at the peg tip by default. A normal-only target fixes the projected position, and a minimum target sets a lower bound. A target incompatible with an enabled protected region is flagged during diagnostics. Disabling **Fit skin to marker tips** restores the weighted solution. Historical exported CSVs select their recorded solver.
 
-Each independent donor distance has separate manual and statistical switches. For the statistical fit, enable **Use in statistical fit** and set a positive statistical distance strength. Both fit paths use the measured bone chord plus the case adjustment as the donor target. Neither endpoint requires a tissue marker.
+Every distance with **Use in fit** ticked enters the fit with its own tolerance σ, once you have entered it. There is no separate switch and no global strength. Its target is a length on the skin: the measured bone chord plus the case adjustment. Neither endpoint requires a tissue marker.
 
-1. In step 2, initialize the bone references. Select a catalogued reference or enter a name and choose **Add case point**. Place each endpoint on the observed skull and confirm its definition and position.
+1. In step 3, initialize the bone references. Select a catalogued reference or enter a name and choose **Add case point**. Place each endpoint on the observed skull and confirm its definition and position.
 2. Select a measurement and choose **Add distance from selected measurement**. Its two bone points are editable. Either can be a case point. The panel shows their straight-line distance in world millimetres.
-3. Choose two vertices on the GNM surface. **Pick on donor** uses the donor loaded in step 3. You can also enter its zero-based vertex indices. These endpoints are independent of the tissue marker list.
-4. Set the signed length adjustment and tolerance. The target on the skin equals the measured bone length plus this adjustment. Zero requests the measured length itself. The operator supplies this case-specific relationship. The software does not estimate a tissue correction from the bone endpoints.
-5. Preview in steps 4–6 and run step 7 to see the target, fitted length and signed residual. The global pose uses the usual marker observations. The additional scalar length fit preserves their fitted positions and respects the protected mask. Overlapping distances can compete, and tolerance controls their relative influence. The same inputs are written to CSV v3 for the offline manual fit.
+3. Choose two vertices on the GNM surface. **Pick on donor** uses the GNM head loaded in step 6. You can also enter its zero-based vertex indices. These endpoints are independent of the tissue marker list.
+4. Set the signed length adjustment and tolerance. The target on the skin equals the measured bone length plus this adjustment. Zero requests the measured length itself, a negative adjustment a shorter one; on a right–left distance neither leaves room for soft tissue at the ends, so the Craniometry step and the offline report warn about both. The operator supplies this case-specific relationship. The software does not estimate a tissue correction from the bone endpoints.
+5. Preview and run the diagnostics in step 6 to see the target, fitted length and signed residual. The distances are solved together with the markers, the pose and the identity, so they compete with the markers and with each other; the tolerance controls their influence. The same inputs are written to CSV v4 for the offline fit.
 
-Placing Nasion, Glabella, Nasospinale, either Eurion or either Zygion also places the corresponding step 4 bone marker. Catalogued extended references with an existing counterpart use that marker. Check the construction used for Nasospinale. In step 4, review the normal and expand **Values for this marker** to enter its data. Step 5 edits the same fields. An independent step 4 placement is preserved with a message. Choose **Apply this position to step 4** to replace it. Clearing the measurement leaves its copied marker available.
+Placing Nasion, Glabella, Nasospinale, either Eurion or either Zygion also places the corresponding step 4 bone marker. Catalogued extended references with an existing counterpart use that marker. Check the construction used for Nasospinale. In step 4, review the normal and expand **Values for this marker** to enter its data. An independent step 4 placement is preserved with a message. Choose **Apply this position to step 4** to replace it. Clearing the measurement leaves its copied marker available.
 
 The catalogue follows Table 3 in the supplied article,
 [DOI 10.4995/var.2024.24796](https://doi.org/10.4995/var.2024.24796), which attributes
@@ -96,11 +96,11 @@ For an optional skin-distance control, select a measurement and enable **Use
 skin-distance control**. Bind both endpoints to included skin markers anchored
 less than 1 mm from the corresponding bone references. Each marker requires a
 reviewed GNM vertex, a tissue source and observed bone. Both cranial references
-must have current source hashes and reviewed definitions. Enter the method,
-tolerance and influence; explicitly confirm the bone-to-skin mapping. The global
-**Skin-distance strength** starts at **0**, so measurement alone does not change
-the face. Tolerance defaults to 2 mm as an editable engineering setting, not a
-population-derived uncertainty estimate.
+must have current source hashes and reviewed definitions. Enter the method, the
+predicted skin distance, the tolerance σ and the influence; explicitly confirm the
+bone-to-skin mapping. Measurement alone does not change the face: a ticked
+measurement enters the fit only after its tolerance has been entered. The tolerance
+has no default.
 
 ### Endpoint metadata errors (18.0.2)
 
@@ -122,9 +122,8 @@ until you confirm or replace it (see [MARKERS](MARKERS.md)). Document
 the actual source/method and inspect the correspondence before confirming it.
 Blank, whitespace-only, non-text and reserved source placeholders are rejected.
 No review, tissue depth or source is supplied automatically by this patch.
-Until a control is documented, disable its **Use skin-distance control**, or
-set **Skin-distance strength** to zero for bone measurements without skin-distance
-conditioning. The measurement points and values are retained. The fitting
+Until a control is documented, disable its **Use skin-distance control**.
+The measurement points and values are retained. The fitting
 solver and the source/anchor requirements are unchanged.
 
 New anatomy without an existing skin marker can use **Create a custom skin
@@ -137,13 +136,22 @@ bone; basion/opisthion controls are unsupported.
 
 Two target modes are available:
 
-- **Distance between reviewed skin targets:** calculated from the existing skin
-  targets. This emphasizes their mutual separation but supplies no independent
-  observation. Review depth and normal direction first.
+- **Distance between reviewed skin targets (refused by the fit):** calculated from
+  the existing skin targets, so it is not an independent observation. The unified
+  solver refuses it: it would count the markers twice.
 - **Documented skin-distance prediction:** an explicit case-specific predicted
   *skin* distance. Record the equation/reference, applicability and tolerance in
   the method field. The software does not supply a skull-to-skin prediction model
-  or a universal multiplier.
+  or a universal multiplier. Ticking a measurement whose mode was never chosen selects
+  this one; unticking it restores the row, so a look at a measurement does not change a
+  reviewed case.
+  A right–left prediction shorter than the bone, or at most 0.5 mm longer, is named as a
+  warning: the skin would be pulled to the bone width or inside it. For `ec-ec` only a
+  prediction within 0.5 mm of the bone length is named: its GNM vertices are the outer
+  corners of the eyes, inside the orbital rims, so a shorter skin distance can be right.
+
+A ticked measurement that is not filled in yet is named at the Craniometry step with
+the missing entry; the preview, the diagnostics and the export wait for it.
 
 The three measurements involving basion/opisthion (`ba-n`, `ba-b`, `l-o`) remain
 bone-only because this release has no defensible exterior-skin correspondence.
@@ -154,8 +162,8 @@ see [Madsen et al. (2018)](https://shapemodelling.cs.unibas.ch/gravis-site-archi
 
 ## Offline interface and reproducibility
 
-The Blender offline button forwards the same global strength and embeds the
-same point/control snapshot. CLI usage, after the above review:
+The Blender offline button embeds the same point/control snapshot. CLI usage,
+after the above review:
 
 ```bash
 python gnm_reconstruct.py --input case/markers.csv --npz models/gnm_head.npz \

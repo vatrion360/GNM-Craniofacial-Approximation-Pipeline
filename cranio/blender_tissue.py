@@ -108,20 +108,42 @@ def scene_age_metadata(scene):
     return metadata
 
 
-def _declared_estimate(scene):
+def export_age_metadata(scene):
+    """The age metadata of the marker CSV: the chosen age file or, without one, the years typed at the
+    Case step. These are a fit input of the eye rule alone, so they are written only with the eyes in the fit."""
+    from .age_context import KEY
+    from .blender_craniometry import eyes_in_fit
+    metadata = scene_age_metadata(scene)
+    if scene.gnm_settings.age_context_path.strip() or not eyes_in_fit(scene):
+        return metadata
+    estimate = _declared_estimate(scene)
+    return metadata if estimate is None else {KEY: estimate}
+
+
+def _file_record(scene):
+    """What was last read from the age file the scene names now, or None while that file is unread."""
     raw = scene.get(AGE_RECORD)
-    path = scene.gnm_settings.age_context_path
-    if not raw or not path.strip():
+    if not raw:
         return None
     import bpy
     record = json.loads(raw)
-    return record.get('estimate') if record.get('path') == bpy.path.abspath(path) else None
+    return record if record.get('path') == bpy.path.abspath(scene.gnm_settings.age_context_path) else None
+
+
+def _declared_estimate(scene):
+    """A chosen age file decides alone, read or not; without one, the years typed at the Case step."""
+    if scene.gnm_settings.age_context_path.strip():
+        return (_file_record(scene) or {}).get('estimate')
+    from .age_context import step_estimate
+    case = getattr(scene, 'workflow', None)
+    return None if case is None else step_estimate(case.age_range)
 
 
 def declared_age_range(scene):
-    """(lower, upper) years of the age declaration Apply/export last read, or None. Reads no file.
+    """(lower, upper) years the eye rule uses, or None. Reads no file.
 
-    The declaration counts only while the scene still names the file it was read from.
+    They come from the age file that Apply, diagnostics or the marker export last read, while the scene
+    still names that file; with no file chosen, from the text of the Case step.
     """
     estimate = _declared_estimate(scene)
     bounds = None if estimate is None else estimate.get('range_years')
@@ -134,6 +156,24 @@ def declared_age_reviewed(scene):
     if estimate is None or estimate.get('range_years') is None:
         return None
     return estimate.get('reviewed')
+
+
+def eye_age_text(scene):
+    """The age the eye rule uses and where it comes from, or what is missing. Reads no file.
+
+    Translated here, because the panel wraps the text and Blender would look up each line on its own.
+    """
+    import bpy
+    from .age_context import years_text
+    tr = bpy.app.translations.pgettext_iface
+    age, chosen = declared_age_range(scene), scene.gnm_settings.age_context_path.strip()
+    if age is not None:
+        return tr('Age for the eyes: {years} years (age file)' if chosen else
+                  'Age for the eyes: {years} years (Case step)').format(years=years_text(age))
+    if not chosen:
+        return tr('Age for the eyes: enter the years at the Case step (30 or 30-35)')
+    return tr('Age for the eyes: age file not read; run diagnostics' if _file_record(scene) is None
+              else 'Age for the eyes: the age file has no range')
 
 
 def latest_context_messages(scene):

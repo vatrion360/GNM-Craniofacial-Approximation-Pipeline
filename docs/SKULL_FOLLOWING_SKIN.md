@@ -65,7 +65,7 @@ With the feature off, the face, document hashes, CSVs and report `config` are un
   - the timings.
 - **The text report** has a matching section. The warnings name conflicts, markers flagged after the correction, open boundaries and skin left inside the bone.
 
-**C2** counts the `skin_exterior` vertices within 30 mm of the bone that are more than 0.05 mm inside it. The closest point is exact on the bone triangles. The inside/outside sign uses the face normal inside a triangle, and the angle-weighted pseudo-normal on an edge or vertex, so it is correct at sharp creases.
+**C2** counts the `skin_exterior` vertices within 30 mm of the bone that are more than 0.05 mm inside it. The closest point is exact on the bone triangles. The inside/outside sign uses the face normal inside a triangle, and the angle-weighted pseudo-normal on an edge or vertex, so it is correct at sharp creases. With `--skull`, every run reports this count for the exported face as `skin_in_bone` in the JSON report, also when skin follows skull is off. It is informative: it blocks nothing, and a bone the count cannot read leaves it `not assessed`, with the reason.
 
 ## The author's manual case with the background table (29.11.2026, R = 20 mm)
 

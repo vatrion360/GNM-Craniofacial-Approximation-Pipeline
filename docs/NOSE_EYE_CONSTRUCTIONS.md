@@ -63,13 +63,20 @@ and the report says why.
    craniometry document, block `feature_rules.eyes_guyomarch_2012` (`in_fit`,
    `sigma_ap_mm`, `sigma_frontal_mm`). With the defaults the block is omitted, so a case
    that never used the eyes keeps its document and SHA-256.
-4. **A declared adult age.** The case's `age_at_death_estimate` (`range_years`) must
-   have a lower bound of at least 18 years (the article sample is 18-95). In Blender the
-   age file named in **Age assessment JSON** is read only by explicit actions: tissue
-   **Apply**, the marker export and the guided **Run diagnostics**. The live preview and
-   the panel use the declaration last read, and only while the scene still names that
-   file. An unreviewed estimate, or an upper bound above 95 years, is noted in the eye
-   rows, not refused.
+4. **A declared adult age.** Its lower bound must be at least 18 years (the article
+   sample is 18-95). It opens the rule and nothing else: it does not move the eye targets
+   and does not age the face. In Blender it comes from one of two places, and the panel
+   says which:
+   - **the Case step**: years typed in **Declared age interval**, as `30`, `30-35`,
+     `30 years` or `30 de ani`. Any other text (`adult`, `>50`) is not guessed;
+   - **an age file** named in **Age assessment JSON** (the case's
+     `age_at_death_estimate`). A chosen file decides alone, even before it is read. It is
+     read only by explicit actions: tissue **Apply**, the marker export and the guided
+     **Run diagnostics**. The live preview and the panel use the declaration last read,
+     and only while the scene still names that file.
+
+   An unreviewed estimate (the Case step age always is one), or an upper bound above 95
+   years, is noted in the eye rows, not refused.
 
 The exported marker CSV v4 carries the craniometry document and the age, so the CLI
 needs no extra option: `python gnm_reconstruct.py --input markers.csv ...` rebuilds the
@@ -82,11 +89,14 @@ towards the marker minimum.
 **Different ages give different fits.** A CLI `--case-metadata` file whose age the
 package does not carry can put the eyes in the CLI fit although Blender left them out
 (no age was read there). The CLI report records the declaration it read; give both
-sides the same one. A CSV and a case file that declare different ages are refused.
+sides the same one. A CSV and a case file that declare different ages are refused,
+except that a documented age replaces one typed at the Case step
+([AGE_CONTEXT](AGE_CONTEXT.md)).
 
-**Live preview and the age file.** Editing the age file does not refresh the live
-preview until an explicit action reads it again (the preview never reads files). Run
-Apply, the export or diagnostics after changing it.
+**Live preview and the age.** Editing the Case step age asks for a new live fit while
+the eyes are in the fit. Editing the age file does not refresh the live preview until an
+explicit action reads it again (the preview never reads files). Run Apply, the export or
+diagnostics after changing it.
 
 ## Report rows
 
@@ -119,7 +129,8 @@ The reasons an eye stays out:
 | `sigma not entered` | Enter both sigmas |
 | `bone point refused: sk_L (definition not reviewed), ...` | Place, confirm or re-place the named points; `missing or stale bone source` means the source geometry changed or the CSV has no current manifest |
 | `construction failed: ...` | The 12 points give no valid frame (mirrored or misplaced labels, coincident porions) |
-| `age not declared` / `declared age below 18 years` | Declare an adult age range and read it (Apply, export or diagnostics) |
+| `age not declared` | Enter the age in years at the Case step, or choose an age file that names a range, and run diagnostics. For a CSV that was not reviewed in Blender, `--case-metadata` can give the age to the CLI. A reviewed case goes back to Blender: the eyes would change the reviewed face |
+| `declared age below 18 years` | The rule is valid for adults only: leave the eyes out |
 | `missing: ...` | A point of that side is absent |
 | `rule not authorized for the fit: ...` | The registry row lost its verified source or tested implementation |
 | `excluded by --exclude-outliers (z = ...)` | The CLI removed the eye as the worst flagged observation |

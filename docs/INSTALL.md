@@ -43,7 +43,7 @@ Use `--npz` for every command, or set `GNM_MODEL_PATH` to an absolute filename. 
 python tools/build_addon.py
 ```
 
-In Blender: Preferences → Add-ons → Install from Disk → select `dist/gnm_cranio-5.3.1.zip` → enable **GNM Scientific Markers**. The sidebar is **GNM Markers**. Disable previous copies to avoid duplicate operator registrations.
+In Blender: Preferences → Add-ons → Install from Disk → select `dist/gnm_cranio-5.4.0.zip` → enable **GNM Scientific Markers**. The sidebar is **GNM Markers**. Disable previous copies to avoid duplicate operator registrations.
 
 Select `gnm_head.npz`. Import a skull and explicitly select mm/cm/m according to the source file. The resulting scene uses **one Blender coordinate = one millimetre**, represented by metric scale `0.001`. Check a known anatomical/scanner measurement after import; STL/OBJ do not reliably carry physical units.
 
@@ -68,7 +68,7 @@ Add-on 15 rejects scripts, activation files, installers, `blender.exe`, `pythonw
 
 Create each virtualenv on its target operating system; copying a Linux/macOS `.venv` onto Windows cannot make its interpreter a Windows executable. If a binary-format error persists after choosing the correct interpreter, use the full path and diagnostic shown by **Check Python Environment** to check that installation and CPU/OS compatibility.
 
-The default **Run Offline Fit and Import** creates a unique subfolder, exports v3 markers, runs the marker-only statistical fit, writes `run.log`, and imports the resulting OBJ without axis conversion. Cancellation terminates the process and retains partial files. A completed JSON report is the completion marker. Advanced CLI settings do not silently carry over from the preview controls.
+The default **Run Offline Fit and Import** creates a unique subfolder, exports v4 markers, runs the marker-only statistical fit, writes `run.log`, and imports the resulting OBJ without axis conversion. The panel then shows the result: the acceptance criteria, the markers over their limit, the skin vertices in the bone and the warnings of the report ([SPECIALIST_WORKFLOW](SPECIALIST_WORKFLOW.md)). Cancellation terminates the process and retains partial files. A completed JSON report is the completion marker. Advanced CLI settings do not silently carry over from the preview controls.
 
 Since 5.3.0a1 the button runs the unified solver: it passes the prior strength and the identity subspace, and the CSV v4 carries each marker's sigma (adaptive lambda and LOO were removed). Other advanced preview options are not implicitly applied to the offline run. See [FRAGMENT_RESTORATION](FRAGMENT_RESTORATION.md) for duplicate checks and mixed-fragment restoration.
 
@@ -88,7 +88,7 @@ On the offline workstation, create/activate a fresh virtualenv, then:
 
 ```bash
 python -m pip install --no-index --find-links wheelhouse --require-hashes --only-binary=:all: -r requirements-tested-py312.txt
-python -m pip install --no-index --no-deps dist/gnm_craniofacial-5.3.1-py3-none-any.whl
+python -m pip install --no-index --no-deps dist/gnm_craniofacial-5.4.0-py3-none-any.whl
 python -m cranio.doctor --npz models/gnm_head.npz
 ```
 

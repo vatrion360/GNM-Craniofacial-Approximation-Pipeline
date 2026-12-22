@@ -125,6 +125,35 @@ _ro = {
     'twice; keep one or check both':
         'Cade pe aproape același punct de piele GNM ca alt marker folosit: amândoi trag de aceeași zonă '
         'în fit; păstrează unul sau verifică-i pe amândoi',
+    'The mandible seems open: the distances below, between cranium and mandible, are much longer than on '
+    'the GNM reference. Check the mandible articulation at the Skull step. If the mandible is fused to the '
+    'cranium in the mesh, separate it first. If the occlusion is correct, check the placement of these '
+    'markers.':
+        'Mandibula pare deschisă: distanțele de mai jos, dintre craniu și mandibulă, sunt mult mai mari decât '
+        'pe referința GNM. Verifică articulația mandibulei la pasul Craniu. Dacă mandibula e lipită de craniu în '
+        'mesh, separ-o întâi. Dacă ocluzia e corectă, verifică plasarea acestor markeri.',
+    'Eyes in the fit: no age in years. Enter it at the Case step (30 or 30-35). If an age file is chosen, run '
+    'diagnostics to read it':
+        'Ochii sunt în fit, dar lipsește vârsta în ani. Scrie-o la pasul Caz (30 sau 30-35). Dacă e ales un fișier '
+        'de vârstă, rulează diagnosticul ca să fie citit',
+    'Eyes in the fit: the chosen age file is not read or has no range. Run diagnostics to read it, or clear the '
+    'file to use the Case step age':
+        'Ochii sunt în fit, dar fișierul de vârstă ales nu e citit sau nu are interval. Rulează diagnosticul ca să '
+        'fie citit sau golește câmpul fișierului ca să se folosească vârsta de la pasul Caz',
+    'The Case step and the age file name different ages. The eyes use the file':
+        'Pasul Caz și fișierul de vârstă dau vârste diferite. Ochii o folosesc pe cea din fișier',
+    'Age for the eyes: {years} years (age file)': 'Vârsta pentru ochi, în ani: {years} (fișierul de vârstă)',
+    'Age for the eyes: {years} years (Case step)': 'Vârsta pentru ochi, în ani: {years} (pasul Caz)',
+    'Age for the eyes: enter the years at the Case step (30 or 30-35)':
+        'Vârsta pentru ochi: scrie anii la pasul Caz (30 sau 30-35)',
+    'Age for the eyes: age file not read; run diagnostics':
+        'Vârsta pentru ochi: fișierul de vârstă nu e citit; rulează diagnosticul',
+    'Age for the eyes: the age file has no range': 'Vârsta pentru ochi: fișierul de vârstă nu are interval',
+    'Optional age_at_death_estimate case document; read on Apply, export and diagnostics only. It replaces the Case '
+    'step age for the eyes; no ageing or automatic table selection':
+        'Document de caz opțional, cu age_at_death_estimate; se citește numai la aplicarea tabelului de țesut, la '
+        'export și la diagnostic. Pentru ochi înlocuiește vârsta de la pasul Caz; nu îmbătrânește fața și nu alege '
+        'automat un tabel',
     'Pick Vertex': 'Alege vârful',
     'Click the registered skull: the endpoint goes to the nearest vertex of the clicked triangle. '
     'Right click or Esc cancels':
@@ -149,6 +178,10 @@ _ro = {
     'Case acquisition posture': 'Postura la achiziție', 'Acquisition posture': 'Postura la achiziție',
     'Declared sex assessment': 'Evaluarea declarată a sexului',
     'Declared age interval': 'Interval de vârstă declarat', 'Donor ID': 'ID donor',
+    'Age at death in years: 30 or 30-35. With the eyes in the fit it opens the eye rule, valid from 18 years, '
+    'unless an age file is chosen. It does not age the face':
+        'Vârsta la deces, în ani: 30 sau 30-35. Cu ochii în fit, deschide regula ochilor, valabilă de la 18 ani, '
+        'dacă nu e ales un fișier de vârstă. Nu îmbătrânește fața',
     'Expected donor SHA-256': 'SHA-256 așteptat pentru donor', 'Donor SHA-256': 'SHA-256 donor',
     'Import skull': 'Importă craniul', 'Measurement endpoint A': 'Capătul A al măsurătorii',
     'Measurement endpoint B': 'Capătul B al măsurătorii', 'Known length (mm)': 'Lungime cunoscută (mm)',
@@ -213,6 +246,24 @@ _ro = {
     'Declare σ for markers without σ': 'Declară σ pentru markerii fără σ',
     'Prepare bone samples for the nasal diagnostic': 'Pregătește eșantioanele osoase pentru diagnosticul nazal',
     'Reposition or exclude': 'Repoziționează sau exclude', 'Pass': 'Trece', 'Flagged': 'Semnalat',
+    'A craniometry entry is incomplete or invalid. The preview, diagnostics and export wait for it':
+        'O intrare de craniometrie e incompletă sau greșită. Previzualizarea, diagnosticul și exportul așteaptă '
+        'completarea ei',
+    'The predicted skin distance leaves no room for soft tissue: the skin would be pulled to the bone width or '
+    'inside it. Enter the skin prediction or turn the distance off':
+        'Distanța de piele prezisă nu lasă loc țesutului moale: pielea ar fi trasă la lățimea osului sau în '
+        'interiorul lui. Scrie predicția pentru piele sau oprește distanța',
+    'The bone-to-skin adjustment leaves no room for soft tissue: the skin would be pulled to the bone width or '
+    'inside it. Enter the adjustment or turn the distance off':
+        'Corecția os–piele nu lasă loc țesutului moale: pielea ar fi trasă la lățimea osului sau în interiorul lui. '
+        'Scrie corecția sau oprește distanța',
+    'Distance between reviewed skin targets (refused by the fit)':
+        'Distanța dintre țintele de piele revizuite (refuzată de fit)',
+    'Documented skin-distance prediction': 'Predicție documentată a distanței pe piele',
+    'Refused by the fit: it counts the markers twice': 'Refuzată de fit: ar număra markerii de două ori',
+    'Check the orbital points': 'Verifică punctele orbitale', 'Offline fit': 'Fit offline',
+    'The mandible seems open': 'Mandibula pare deschisă', 'Skin vertices in bone': 'Vertecși de piele în os',
+    'not assessed': 'neevaluat', 'Other warnings': 'Alte avertismente',
 }
 translations = {'ro_RO': {(context, key): value for context in ('*', 'Operator')
                           for key, value in _ro.items()}}
